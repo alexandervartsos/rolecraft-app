@@ -1,0 +1,167 @@
+#rolecraft-ext-root {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483640;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #16202c;
+}
+
+.rc-ext-card {
+  width: 344px;
+  background: #ffffff;
+  border: 1px solid #dfe4ea;
+  border-radius: 12px;
+  box-shadow: 0 18px 42px rgba(20, 28, 38, 0.24), 0 2px 8px rgba(20, 28, 38, 0.08);
+  overflow: hidden;
+}
+
+.rc-ext-header {
+  background: #771331;
+  color: #ffffff;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rc-ext-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.rc-ext-badge {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.rc-ext-min-btn {
+  background: rgba(0, 0, 0, 0.24);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.rc-ext-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rc-ext-role {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: #16202c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rc-ext-btn {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 8.5px 11px;
+  font-size: 12.25px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 120ms ease;
+}
+
+.rc-ext-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rc-ext-btn-primary {
+  background: #771331;
+  color: #ffffff;
+}
+
+.rc-ext-btn-primary:hover:not(:disabled) {
+  background: #620f27;
+}
+
+.rc-ext-btn-secondary {
+  background: #eef1f4;
+  color: #16202c;
+  border-color: #c4cdd6;
+}
+
+.rc-ext-btn-secondary:hover:not(:disabled) {
+  background: #e2e6ec;
+}
+
+.rc-ext-btn-success {
+  background: #eafaf2;
+  color: #0f7043;
+  border-color: #b6e7cf;
+}
+
+.rc-ext-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.rc-ext-status {
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: #f2f4f7;
+  border: 1px solid #dfe4ea;
+  color: #495869;
+}
+
+.rc-ext-status.ok {
+  background: #eafaf2;
+  border-color: #b6e7cf;
+  color: #0f7043;
+  font-weight: 500;
+}
+
+.rc-ext-status.err {
+  background: #feeff2;
+  border-color: #f3bfcb;
+  color: #a21637;
+}
+
+.rc-ext-pill-collapsed {
+  background: #771331;
+  color: #ffffff;
+  border: 1px solid #4c0a1e;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-weight: 700;
+  font-size: 12.5px;
+  box-shadow: 0 8px 24px rgba(119, 19, 49, 0.32);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}

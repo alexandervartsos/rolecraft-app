@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>RoleCraft LinkedIn Auto-Attach</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 14px;
+      width: 292px;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f2f4f7;
+      color: #16202c;
+      font-size: 13px;
+    }
+    .title {
+      font-weight: 700;
+      font-size: 14px;
+      color: #771331;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .sub {
+      color: #495869;
+      font-size: 12px;
+      margin-bottom: 11px;
+      line-height: 1.45;
+    }
+    .pill {
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      border: 1px solid #dfe4ea;
+      background: #fff;
+    }
+    .pill.ok {
+      background: #eafaf2;
+      border-color: #b6e7cf;
+      color: #0f7043;
+    }
+    button {
+      width: 100%;
+      padding: 8.5px 10px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: 12.25px;
+      cursor: pointer;
+      margin-bottom: 6px;
+    }
+    .primary {
+      background: #771331;
+      color: #fff;
+    }
+    .secondary {
+      background: #fff;
+      border-color: #c4cdd6;
+      color: #16202c;
+    }
+  </style>
+</head>
+<body>
+  <div class="title">RoleCraft Auto-Attach</div>
+  <div class="sub">Automatically attaches your newly drafted CV PDFs directly into LinkedIn Easy Apply &amp; Saved Resumes.</div>
+  <div id="conn" class="pill ok">✓ Ready — Connected to RoleCraft Browser Studio</div>
+  <button id="autofill-btn" class="primary" type="button">⚡ Tailor &amp; Auto-Attach on Active Tab</button>
+  <button id="open-studio-btn" class="secondary" type="button">Open RoleCraft Browser Studio</button>
+  <script src="popup.js"></script>
+</body>
+</html>
