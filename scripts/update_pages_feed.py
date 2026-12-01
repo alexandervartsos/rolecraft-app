@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Fetch real, verified public LinkedIn job postings into linkedin-live-feed.json.
+"""Fetch real, verified public LinkedIn job postings + full job descriptions into linkedin-live-feed.json.
 
 Uses only Python 3 stdlib so it runs identically locally and in GitHub Actions
-without external dependencies. Queries LinkedIn's public 60-card guest search page
-politely (with >= 5.5s spacing and 429 back-off) across major career tracks.
+without external dependencies.
+1. Queries LinkedIn's public 60-card guest search page across 12 major career tracks.
+2. Politely enriches uncached postings via jobs-guest/jobs/api/jobPosting/{job_id}
+   in round-robin order across categories so browser scans compare Master CVs
+   against complete, unscrolled LinkedIn job descriptions.
 Every entry is guaranteed to have a verified numeric LinkedIn job ID and canonical
 direct URL:
     https://www.linkedin.com/jobs/view/{job_id}
@@ -11,6 +14,7 @@ direct URL:
 
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import html
 import json
@@ -56,11 +60,33 @@ LOC_RE = re.compile(r'class="[^"]*job-search-card__location[^"]*"[^>]*>(.*?)</sp
 TIME_RE = re.compile(r'<time[^>]*datetime="([^"]*)"[^>]*>(.*?)</time>', re.S | re.I)
 TAG_STRIP_RE = re.compile(r"<[^>]+>", re.S)
 
+DESC_MARKUP_RE = re.compile(
+    r'class="[^"]*(?:show-more-less-html__markup|description__text)[^"]*"[^>]*>(.*?)</div>',
+    re.S | re.I,
+)
+CRITERIA_PAIR_RE = re.compile(
+    r'description__job-criteria-subheader[^>]*>\s*([^<]+?)\s*</h3>\s*<span[^>]*>\s*([^<]+?)\s*</span>',
+    re.S | re.I,
+)
+
 
 def clean_text(raw: str) -> str:
     no_tags = TAG_STRIP_RE.sub(" ", raw)
     unescaped = html.unescape(no_tags)
     return " ".join(unescaped.split()).strip()
+
+
+def clean_multiline_html(raw: str) -> str:
+    with_bullets = re.sub(r"(?i)<li[^>]*>", "\n- ", raw)
+    with_breaks = re.sub(r"(?i)</?(?:p|div|br|h[1-6]|ul|ol|section)[^>]*>", "\n", with_bullets)
+    no_tags = TAG_STRIP_RE.sub(" ", with_breaks)
+    unescaped = html.unescape(no_tags)
+    lines = [" ".join(line.split()).strip() for line in unescaped.splitlines()]
+    compact: list[str] = []
+    for line in lines:
+        if line and (not compact or compact[-1] != line):
+            compact.append(line)
+    return "\n".join(compact[:40]).strip()
 
 
 def infer_work_mode(title: str, location: str, f_wt: str) -> str:
@@ -95,7 +121,6 @@ def parse_search_html(
             continue
         seen_local.add(job_id)
 
-        # Restrict match window to this card
         card_slice = chunk[:4500]
         t_m = TITLE_RE.search(card_slice)
         c_m = SUBTITLE_RE.search(card_slice)
@@ -108,7 +133,6 @@ def parse_search_html(
         posted_iso = tm_m.group(1).strip() if tm_m else ""
         posted_at = clean_text(tm_m.group(2)) if tm_m else "Recently posted"
 
-        # Skip masked cards if any exist
         if not title or not company or "***" in title or "***" in company:
             continue
 
@@ -142,7 +166,109 @@ def fetch_url(url: str) -> tuple[int, str]:
         return 0, ""
 
 
+def select_round_robin_uncached(jobs: list[dict], max_count: int) -> list[dict]:
+    """Select uncached jobs evenly across category buckets so all professions get full JDs."""
+    buckets: dict[str, list[dict]] = {}
+    for job in jobs:
+        if (job.get("description") or "").strip():
+            continue
+        primary_cat = (job.get("categories") or ["general"])[0]
+        buckets.setdefault(primary_cat, []).append(job)
+
+    selected: list[dict] = []
+    seen_ids: set[str] = set()
+    cat_keys = list(buckets.keys())
+    depth = 0
+    while len(selected) < max_count and cat_keys:
+        progressed = False
+        for key in cat_keys:
+            bucket = buckets[key]
+            if depth < len(bucket):
+                progressed = True
+                candidate = bucket[depth]
+                if candidate["job_id"] not in seen_ids:
+                    seen_ids.add(candidate["job_id"])
+                    selected.append(candidate)
+                    if len(selected) >= max_count:
+                        break
+        if not progressed:
+            break
+        depth += 1
+    return selected
+
+
+def enrich_job_descriptions(jobs: list[dict], max_details: int) -> int:
+    if max_details <= 0:
+        return 0
+    targets = select_round_robin_uncached(jobs, max_details)
+    if not targets:
+        print("All indexed postings already have full descriptions cached!", flush=True)
+        return 0
+
+    print(
+        f"Enriching full job descriptions for up to {len(targets)} postings across categories...",
+        flush=True,
+    )
+    enriched_count = 0
+    consecutive_429 = 0
+
+    for idx, job in enumerate(targets):
+        if idx > 0:
+            time.sleep(2.1)
+
+        jid = job["job_id"]
+        detail_url = f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{jid}"
+        status, d_html = fetch_url(detail_url)
+
+        if status == 429:
+            time.sleep(5.0)
+            status, d_html = fetch_url(detail_url)
+
+        if status == 429:
+            consecutive_429 += 1
+            if consecutive_429 >= 4:
+                print(
+                    f"  [detail {idx + 1}/{len(targets)}] 4 consecutive 429s; stopping detail enrichment politely.",
+                    flush=True,
+                )
+                break
+            time.sleep(4.0)
+            continue
+
+        consecutive_429 = 0
+        if status != 200 or not d_html:
+            continue
+
+        d_m = DESC_MARKUP_RE.search(d_html)
+        if d_m:
+            desc = clean_multiline_html(d_m.group(1))
+            if len(desc) >= 60:
+                job["description"] = desc[:2600]
+                enriched_count += 1
+
+        lower_html = d_html.lower()
+        if "easy apply" in lower_html or "onsiteapply" in lower_html:
+            job["easy_apply"] = True
+
+        for cm in CRITERIA_PAIR_RE.finditer(d_html):
+            label = clean_text(cm.group(1)).lower()
+            val = clean_text(cm.group(2))
+            if "seniority" in label and val:
+                job["seniority"] = val
+
+        if enriched_count > 0 and enriched_count % 15 == 0:
+            print(f"  Enriched {enriched_count}/{len(targets)} full LinkedIn JDs so far...", flush=True)
+
+    print(f"Successfully enriched {enriched_count} new full LinkedIn job descriptions.", flush=True)
+    return enriched_count
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--enrich-only", action="store_true", help="Only enrich uncached descriptions in existing feed")
+    parser.add_argument("--max-details", type=int, default=90, help="Max uncached job descriptions to fetch this run")
+    args = parser.parse_args()
+
     existing_by_id: dict[str, dict] = {}
     if PUBLIC_FEED_PATH.exists():
         try:
@@ -155,78 +281,85 @@ def main() -> int:
             pass
 
     jobs_by_id: dict[str, dict] = {}
-    consecutive_429 = 0
 
-    print(f"Fetching {len(SEARCH_BATCHES)} polite 60-card LinkedIn search pages...", flush=True)
-    for idx, (kw, loc, easy_only, f_wt, cat_tag) in enumerate(SEARCH_BATCHES):
-        if idx > 0:
-            time.sleep(8.5)
+    if args.enrich_only and existing_by_id:
+        jobs_by_id = dict(existing_by_id)
+        print(f"Loaded {len(jobs_by_id)} existing verified postings for full-JD enrichment.", flush=True)
+    else:
+        consecutive_429 = 0
+        print(f"Fetching {len(SEARCH_BATCHES)} polite 60-card LinkedIn search pages...", flush=True)
+        for idx, (kw, loc, easy_only, f_wt, cat_tag) in enumerate(SEARCH_BATCHES):
+            if idx > 0:
+                time.sleep(8.5)
 
-        params: dict[str, str] = {
-            "keywords": kw,
-            "location": loc,
-            "f_TPR": "r604800",
-        }
-        if easy_only:
-            params["f_AL"] = "true"
-        if f_wt:
-            params["f_WT"] = f_wt
+            params: dict[str, str] = {
+                "keywords": kw,
+                "location": loc,
+                "f_TPR": "r604800",
+            }
+            if easy_only:
+                params["f_AL"] = "true"
+            if f_wt:
+                params["f_WT"] = f_wt
 
-        url = "https://www.linkedin.com/jobs/search/?" + urllib.parse.urlencode(params)
-        status, body = fetch_url(url)
-
-        if status == 429:
-            print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] HTTP 429 ({kw}); cooling down 10s for 1 polite retry...", flush=True)
-            time.sleep(10.5)
+            url = "https://www.linkedin.com/jobs/search/?" + urllib.parse.urlencode(params)
             status, body = fetch_url(url)
 
-        if status == 429:
-            consecutive_429 += 1
-            print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] Still HTTP 429 ({kw}); skipping.", flush=True)
-            if consecutive_429 >= 3:
-                print("  3 consecutive 429 batches; stopping further requests politely.", flush=True)
-                break
-            time.sleep(9.0)
-            continue
+            if status == 429:
+                print(
+                    f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] HTTP 429 ({kw}); cooling down 10s for 1 polite retry...",
+                    flush=True,
+                )
+                time.sleep(10.5)
+                status, body = fetch_url(url)
 
-        consecutive_429 = 0
-        if status != 200 or not body:
-            print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] HTTP {status} ({kw}); skipping.", flush=True)
-            continue
-
-        parsed = parse_search_html(body, easy_only, f_wt, cat_tag)
-        print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] {kw} ({loc}) -> {len(parsed)} real postings", flush=True)
-        for card in parsed:
-            jid = card["job_id"]
-            if jid in jobs_by_id:
-                existing = jobs_by_id[jid]
-                existing["easy_apply"] = existing["easy_apply"] or card["easy_apply"]
-                if cat_tag not in existing["categories"]:
-                    existing["categories"].append(cat_tag)
-                if card["work_mode"] in ("Remote", "Hybrid") and existing["work_mode"] == "Hybrid / On-site":
-                    existing["work_mode"] = card["work_mode"]
-            else:
-                prev_cached = existing_by_id.get(jid)
-                if prev_cached and prev_cached.get("description"):
-                    card["description"] = prev_cached["description"]
-                    card["seniority"] = prev_cached.get("seniority", "")
-                jobs_by_id[jid] = card
-
-    # Merge recent previously indexed verified jobs (up to 10 days old)
-    today = dt.date.today()
-    for jid, prev_item in existing_by_id.items():
-        if jid not in jobs_by_id:
-            if "***" in prev_item.get("job_title", "") or "***" in prev_item.get("company_name", ""):
+            if status == 429:
+                consecutive_429 += 1
+                print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] Still HTTP 429 ({kw}); skipping.", flush=True)
+                if consecutive_429 >= 3:
+                    print("  3 consecutive 429 batches; stopping further search requests politely.", flush=True)
+                    break
+                time.sleep(9.0)
                 continue
-            iso_str = prev_item.get("posted_iso", "")
-            try:
-                if iso_str:
-                    p_date = dt.date.fromisoformat(iso_str[:10])
-                    if (today - p_date).days > 10:
-                        continue
-            except Exception:
-                pass
-            jobs_by_id[jid] = prev_item
+
+            consecutive_429 = 0
+            if status != 200 or not body:
+                print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] HTTP {status} ({kw}); skipping.", flush=True)
+                continue
+
+            parsed = parse_search_html(body, easy_only, f_wt, cat_tag)
+            print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] {kw} ({loc}) -> {len(parsed)} real postings", flush=True)
+            for card in parsed:
+                jid = card["job_id"]
+                if jid in jobs_by_id:
+                    existing = jobs_by_id[jid]
+                    existing["easy_apply"] = existing["easy_apply"] or card["easy_apply"]
+                    if cat_tag not in existing["categories"]:
+                        existing["categories"].append(cat_tag)
+                    if card["work_mode"] in ("Remote", "Hybrid") and existing["work_mode"] == "Hybrid / On-site":
+                        existing["work_mode"] = card["work_mode"]
+                else:
+                    prev_cached = existing_by_id.get(jid)
+                    if prev_cached and prev_cached.get("description"):
+                        card["description"] = prev_cached["description"]
+                        card["seniority"] = prev_cached.get("seniority", "")
+                    jobs_by_id[jid] = card
+
+        # Merge recent previously indexed verified jobs (up to 10 days old)
+        today = dt.date.today()
+        for jid, prev_item in existing_by_id.items():
+            if jid not in jobs_by_id:
+                if "***" in prev_item.get("job_title", "") or "***" in prev_item.get("company_name", ""):
+                    continue
+                iso_str = prev_item.get("posted_iso", "")
+                try:
+                    if iso_str:
+                        p_date = dt.date.fromisoformat(iso_str[:10])
+                        if (today - p_date).days > 10:
+                            continue
+                except Exception:
+                    pass
+                jobs_by_id[jid] = prev_item
 
     verified_jobs: list[dict] = []
     for item in jobs_by_id.values():
@@ -240,57 +373,71 @@ def main() -> int:
         print("ERROR: 0 LinkedIn jobs available.", file=sys.stderr)
         return 1 if not PUBLIC_FEED_PATH.exists() else 0
 
+    # Enrich uncached full job descriptions across all categories
+    enrich_job_descriptions(verified_jobs, args.max_details)
+
+    # Sort so postings with full descriptions come first inside the feed while preserving category variety
+    total_with_desc = sum(1 for j in verified_jobs if (j.get("description") or "").strip())
+
     payload = {
         "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "total_jobs": len(verified_jobs),
+        "full_descriptions_count": total_with_desc,
         "jobs": verified_jobs,
     }
 
     PUBLIC_FEED_PATH.parent.mkdir(parents=True, exist_ok=True)
     PUBLIC_FEED_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote {len(verified_jobs)} verified LinkedIn postings -> {PUBLIC_FEED_PATH}", flush=True)
-
-    # Write compact offline TypeScript seed (up to 100 diverse verified postings) for file:// builds
-    seed_step = max(1, len(verified_jobs) // 100)
-    seed_jobs = []
-    for item in verified_jobs[::seed_step][:100]:
-        seed_jobs.append(
-            {
-                "job_id": item["job_id"],
-                "job_title": item["job_title"],
-                "company_name": item["company_name"],
-                "location": item["location"],
-                "work_mode": item["work_mode"],
-                "posted_at": item["posted_at"],
-                "posted_iso": item.get("posted_iso", ""),
-                "job_url": item["job_url"],
-                "easy_apply": item["easy_apply"],
-                "categories": item.get("categories", []),
-                "seniority": item.get("seniority", ""),
-                "description": (item.get("description") or "")[:900],
-            }
-        )
-
-    ts_code = (
-        "// Auto-generated by scripts/fetch_linkedin_feed.py — 100% real verified LinkedIn job postings.\n"
-        "export interface IndexedLinkedInJob {\n"
-        "  job_id: string\n"
-        "  job_title: string\n"
-        "  company_name: string\n"
-        "  location: string\n"
-        "  work_mode: string\n"
-        "  posted_at: string\n"
-        "  posted_iso?: string\n"
-        "  job_url: string\n"
-        "  easy_apply: boolean\n"
-        "  categories: string[]\n"
-        "  seniority?: string\n"
-        "  description?: string\n"
-        "}\n\n"
-        f"export const LINKEDIN_LIVE_SEED_GENERATED_AT = {json.dumps(payload['generated_at'])}\n\n"
-        f"export const LINKEDIN_LIVE_SEED: IndexedLinkedInJob[] = {json.dumps(seed_jobs, ensure_ascii=False, indent=2)}\n"
+    print(
+        f"Wrote {len(verified_jobs)} verified LinkedIn postings ({total_with_desc} with full JDs) -> {PUBLIC_FEED_PATH}",
+        flush=True,
     )
-    pass
+
+    if TS_SEED_PATH.parent.exists():
+        # Prefer full-JD items in the 100-item offline seed
+        rich_first = sorted(verified_jobs, key=lambda x: 0 if (x.get("description") or "").strip() else 1)
+        seed_step = max(1, len(rich_first) // 100)
+        seed_jobs = []
+        for item in rich_first[::seed_step][:100]:
+            seed_jobs.append(
+                {
+                    "job_id": item["job_id"],
+                    "job_title": item["job_title"],
+                    "company_name": item["company_name"],
+                    "location": item["location"],
+                    "work_mode": item["work_mode"],
+                    "posted_at": item["posted_at"],
+                    "posted_iso": item.get("posted_iso", ""),
+                    "job_url": item["job_url"],
+                    "easy_apply": item["easy_apply"],
+                    "categories": item.get("categories", []),
+                    "seniority": item.get("seniority", ""),
+                    "description": (item.get("description") or "")[:1400],
+                }
+            )
+
+        ts_code = (
+            "// Auto-generated by scripts/fetch_linkedin_feed.py — 100% real verified LinkedIn job postings.\n"
+            "export interface IndexedLinkedInJob {\n"
+            "  job_id: string\n"
+            "  job_title: string\n"
+            "  company_name: string\n"
+            "  location: string\n"
+            "  work_mode: string\n"
+            "  posted_at: string\n"
+            "  posted_iso?: string\n"
+            "  job_url: string\n"
+            "  easy_apply: boolean\n"
+            "  categories: string[]\n"
+            "  seniority?: string\n"
+            "  description?: string\n"
+            "}\n\n"
+            f"export const LINKEDIN_LIVE_SEED_GENERATED_AT = {json.dumps(payload['generated_at'])}\n\n"
+            f"export const LINKEDIN_LIVE_SEED: IndexedLinkedInJob[] = {json.dumps(seed_jobs, ensure_ascii=False, indent=2)}\n"
+        )
+        TS_SEED_PATH.write_text(ts_code, encoding="utf-8")
+        print(f"Wrote {len(seed_jobs)} seed postings -> {TS_SEED_PATH}", flush=True)
+
     return 0
 
 

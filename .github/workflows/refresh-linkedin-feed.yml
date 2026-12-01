@@ -13,11 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch latest verified LinkedIn postings
-        run: python3 scripts/update_pages_feed.py
+      - name: Fetch latest verified LinkedIn postings & enrich full descriptions
+        run: python3 scripts/update_pages_feed.py --max-details 120
       - name: Commit updated feed if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add linkedin-live-feed.json
-          git diff --staged --quiet || (git commit -m "chore(feed): auto-refresh verified LinkedIn direct postings" && git push)
+          git diff --staged --quiet || (git commit -m "chore(feed): auto-refresh verified LinkedIn postings and full JDs" && git push)
