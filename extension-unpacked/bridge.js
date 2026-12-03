@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '0.3.0';
+  const EXT_VERSION = '0.4.0';
 
   function markBridgeReady() {
     if (document.documentElement) {

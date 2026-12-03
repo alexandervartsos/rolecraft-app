@@ -8,13 +8,13 @@ chrome.storage.local.get(
     const draft = res?.rolecraftLatestDraft;
     if (draft?.pdf_filename) {
       connEl.className = 'pill ok';
-      connEl.textContent = `✓ Staged CV: ${draft.pdf_filename}`;
+      connEl.textContent = `✓ Downloaded CV Ready: ${draft.pdf_filename}`;
     } else if (prof && prof.full_name) {
       connEl.className = 'pill ok';
-      connEl.textContent = `✓ Synced Master CV: ${prof.full_name} (v0.3.0)`;
+      connEl.textContent = `✓ Synced Master CV: ${prof.full_name} (v0.4.0)`;
     } else {
       connEl.className = 'pill ok';
-      connEl.textContent = '✓ Auto-Upload Bridge Ready (v0.3.0)';
+      connEl.textContent = '✓ Custom CV Downloader & Uploader Ready (v0.4.0)';
     }
 
     document.getElementById('open-studio-btn').onclick = () => {
