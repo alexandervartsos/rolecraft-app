@@ -1,13 +1,19 @@
 (() => {
+  if (window.__rolecraftContentLoadedV3) return;
+  window.__rolecraftContentLoadedV3 = true;
+
   const SERVER_BASE = 'http://127.0.0.1:8080';
   let minimized = false;
   let busy = false;
   let statusTone = '';
-  let statusText = 'Open any LinkedIn job & click Tailor & Auto-Attach.';
+  let statusText = 'Open any LinkedIn job or Easy Apply modal — RoleCraft auto-uploads your Tailored CV.';
   let cachedPackage = null;
-  let lastJobKey = '';
-  let pdfAttachedForCurrentModal = false;
-  let autoAdvanceArmed = false;
+  let studioLatestDraft = null;
+  let scrapedJobCache = null;
+  let pdfAttachedSignature = '';
+  let autoOpenArmed = false;
+  let autoAdvanceStep1Armed = false;
+  let attachInFlight = false;
 
   function extractJobIdFromHref(href) {
     const viewM = String(href || '').match(/\/jobs\/view\/(?:[^/?#]*?-)?(\d{7,15})/);
@@ -17,104 +23,134 @@
     return '';
   }
 
-  function scrapeActiveLinkedInJob() {
-    if (window.location.pathname.includes('/jobs/application-settings')) {
-      return {
-        job_title: 'LinkedIn Saved Resumes',
-        company_name: 'Job Application Settings',
-        location: 'LinkedIn Account',
-        job_url: window.location.href.split('?')[0],
-        job_description: '',
-      };
+  function collectRootsLocal(startRoot) {
+    const roots = [];
+    const seen = new Set();
+    function visit(root) {
+      if (!root || seen.has(root)) return;
+      seen.add(root);
+      roots.push(root);
+      let walker;
+      try {
+        walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      } catch {
+        return;
+      }
+      let n = walker.nextNode();
+      while (n) {
+        if (n.shadowRoot) visit(n.shadowRoot);
+        if (n.tagName === 'IFRAME') {
+          try {
+            if (n.contentDocument) visit(n.contentDocument);
+          } catch {
+            // Cross-origin iframe
+          }
+        }
+        n = walker.nextNode();
+      }
+    }
+    visit(startRoot || document);
+    return roots;
+  }
+
+  function queryAllDeepLocal(selector, startRoot) {
+    const out = [];
+    for (const r of collectRootsLocal(startRoot)) {
+      try {
+        const list = r.querySelectorAll(selector);
+        for (const el of list) out.push(el);
+      } catch {
+        // Ignore
+      }
+    }
+    return out;
+  }
+
+  function hasVisibleEasyApplyModalLocal() {
+    const dialogs = queryAllDeepLocal(
+      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], [role="dialog"], [aria-modal="true"]',
+    );
+    return dialogs.some((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+      const txt = ((el.getAttribute('aria-label') || '') + ' ' + (el.textContent || '').slice(0, 1200)).toLowerCase();
+      return (
+        txt.includes('apply to ') ||
+        txt.includes('easy apply') ||
+        txt.includes('upload resume') ||
+        txt.includes('resume*') ||
+        txt.includes('contact info')
+      );
+    });
+  }
+
+  function parseTitleAndCompanyFallback() {
+    const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
+    const parts = cleanDocTitle
+      .split(/\s+[|–—-]\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s && !/^linkedin$/i.test(s) && !/^jobs$/i.test(s));
+
+    let modalCompany = '';
+    const headings = queryAllDeepLocal('[role="dialog"] h1, [role="dialog"] h2, [role="dialog"] h3');
+    for (const h of headings) {
+      const m = (h.textContent || '').trim().match(/^Apply to\s+(.+)$/i);
+      if (m && m[1]) {
+        modalCompany = m[1].trim();
+        break;
+      }
     }
 
-    const titleEl =
-      document.querySelector('.job-details-jobs-unified-top-card__job-title') ||
-      document.querySelector('.jobs-unified-top-card__job-title') ||
-      document.querySelector('.top-card-layout__title') ||
-      document.querySelector('h1');
+    const titleEls = queryAllDeepLocal(
+      '.job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, .top-card-layout__title, h1',
+    );
+    const compEls = queryAllDeepLocal(
+      '.job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .topcard__org-name-link, a[href*="/company/"]',
+    );
+    const descEls = queryAllDeepLocal(
+      '#job-details, .jobs-description__content, .jobs-box__html-content, .description__text',
+    );
 
-    const companyEl =
-      document.querySelector('.job-details-jobs-unified-top-card__company-name') ||
-      document.querySelector('.jobs-unified-top-card__company-name') ||
-      document.querySelector('.topcard__org-name-link');
+    const domTitle = (titleEls[0]?.textContent || '').replace(/\s+/g, ' ').trim();
+    const validDomTitle = domTitle && !/^apply to\s+/i.test(domTitle) ? domTitle : '';
+    const domComp = (compEls[0]?.textContent || '').replace(/\s+/g, ' ').trim();
+    const domDesc = (descEls[0]?.innerText || descEls[0]?.textContent || '').trim();
 
-    const locEl =
-      document.querySelector('.job-details-jobs-unified-top-card__primary-description-container') ||
-      document.querySelector('.jobs-unified-top-card__bullet') ||
-      document.querySelector('.topcard__flavor--bullet');
+    const jobTitle =
+      scrapedJobCache?.job_title && scrapedJobCache.job_title !== 'LinkedIn Role'
+        ? scrapedJobCache.job_title
+        : validDomTitle || parts[0] || 'LinkedIn Role';
 
-    const descEl =
-      document.querySelector('#job-details') ||
-      document.querySelector('.jobs-description__content') ||
-      document.querySelector('.description__text');
+    const companyName =
+      modalCompany ||
+      (scrapedJobCache?.company_name && scrapedJobCache.company_name !== 'Hiring Company'
+        ? scrapedJobCache.company_name
+        : '') ||
+      domComp ||
+      parts[1] ||
+      'Hiring Company';
 
-    const jobTitle = (titleEl?.textContent || '').replace(/\s+/g, ' ').trim() || 'LinkedIn Role';
-    const companyName = (companyEl?.textContent || '').replace(/\s+/g, ' ').trim() || 'Hiring Company';
-    const location = (locEl?.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 100);
-    const jobDescription = (descEl?.innerText || descEl?.textContent || '').trim();
+    const jobDescription =
+      scrapedJobCache?.job_description || domDesc || `${jobTitle} at ${companyName}`;
 
     return {
       job_title: jobTitle,
       company_name: companyName,
-      location,
+      location: '',
       job_url: window.location.href.split('?')[0],
-      job_description: jobDescription || `${jobTitle} at ${companyName} (${location})`,
+      job_description: jobDescription,
     };
   }
 
-  function getEasyApplyModal() {
-    return (
-      document.querySelector('.jobs-easy-apply-modal') ||
-      document.querySelector('[data-test-modal-id="easy-apply-modal"]') ||
-      document.querySelector('.artdeco-modal[role="dialog"]')
-    );
-  }
-
-  function findEasyApplyLaunchButton() {
-    const candidates = Array.from(
-      document.querySelectorAll(
-        'button.jobs-apply-button, .jobs-apply-button--top-card button, button[aria-label*="Easy Apply"]',
-      ),
-    );
-    return (
-      candidates.find((btn) => {
-        if (btn.disabled) return false;
-        const txt = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || '')).toLowerCase();
-        return txt.includes('easy apply');
-      }) || null
-    );
-  }
-
-  function collectModalQuestions(modal) {
-    if (!modal) return [];
-    const labels = Array.from(modal.querySelectorAll('label, legend, .fb-dash-form-element__label'));
-    const out = [];
-    for (const lbl of labels) {
-      const text = (lbl.textContent || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim();
-      if (text.length >= 4 && text.length <= 200 && !out.includes(text)) {
-        out.push(text);
+  async function refreshMainWorldJobScrape() {
+    try {
+      const resp = await chrome.runtime.sendMessage({ action: 'ROLECRAFT_SCRAPE_JOB_MAIN_WORLD' });
+      if (resp?.ok && resp.job) {
+        scrapedJobCache = resp.job;
       }
+    } catch {
+      // Service worker may not be needed if local shadow scrape succeeded
     }
-    return out.slice(0, 12);
-  }
-
-  function setNativeValue(el, value) {
-    if (!el || value === undefined || value === null || value === '') return false;
-    const proto =
-      el instanceof HTMLTextAreaElement
-        ? window.HTMLTextAreaElement.prototype
-        : window.HTMLInputElement.prototype;
-    const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
-    if (descriptor && descriptor.set) {
-      descriptor.set.call(el, value);
-    } else {
-      el.value = value;
-    }
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-    el.dispatchEvent(new Event('blur', { bubbles: true }));
-    return true;
   }
 
   function base64ToUint8Array(b64) {
@@ -134,7 +170,6 @@
     return window.btoa(binary);
   }
 
-  /** Lightweight pure-JS PDF 1.4 compiler for standalone in-LinkedIn tailoring when rolecraft.exe is offline */
   function compileSimplePdfBase64(markdown) {
     const esc = (s) =>
       String(s || '')
@@ -210,142 +245,6 @@
     return uint8ArrayToBase64(new TextEncoder().encode(pdf));
   }
 
-  function attachPdfToFileInput(scopeRoot, pkg) {
-    if (!pkg || !pkg.pdf_base64) return false;
-    const fileInputs = Array.from((scopeRoot || document).querySelectorAll('input[type="file"]'));
-    for (const fileInput of fileInputs) {
-      const accept = (fileInput.getAttribute('accept') || '').toLowerCase();
-      if (!accept || accept.includes('pdf') || accept.includes('doc')) {
-        try {
-          const pdfBytes = base64ToUint8Array(pkg.pdf_base64);
-          const file = new File([pdfBytes], pkg.pdf_filename || 'RoleCraft_Tailored_CV.pdf', {
-            type: 'application/pdf',
-            lastModified: Date.now(),
-          });
-          const dt = new DataTransfer();
-          dt.items.add(file);
-          fileInput.files = dt.files;
-          fileInput.dispatchEvent(new Event('input', { bubbles: true }));
-          fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-          return true;
-        } catch (err) {
-          console.warn('RoleCraft file attach warning:', err);
-        }
-      }
-    }
-    return false;
-  }
-
-  function applyPackageToDom(pkg, opts = { attachPdf: true }) {
-    if (!pkg) return { attachedPdf: false, filledCount: 0 };
-    const modal = getEasyApplyModal() || document;
-    let attachedPdf = false;
-    let filledCount = 0;
-
-    if (opts.attachPdf) {
-      attachedPdf = attachPdfToFileInput(modal, pkg);
-      if (attachedPdf) {
-        pdfAttachedForCurrentModal = true;
-      }
-    }
-
-    const fields = pkg.fields || {};
-    const controls = Array.from(
-      modal.querySelectorAll(
-        'input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]), textarea',
-      ),
-    );
-
-    for (const ctrl of controls) {
-      if (ctrl.disabled || ctrl.readOnly) continue;
-      const id = ctrl.id || '';
-      const labelEl = id ? modal.querySelector(`label[for="${CSS.escape(id)}"]`) : ctrl.closest('label');
-      const labelText = (
-        (labelEl?.textContent || '') +
-        ' ' +
-        (ctrl.getAttribute('aria-label') || '') +
-        ' ' +
-        (ctrl.getAttribute('placeholder') || '')
-      )
-        .replace(/\s+/g, ' ')
-        .toLowerCase();
-
-      if (ctrl.tagName === 'TEXTAREA' && (labelText.includes('cover letter') || labelText.includes('summary'))) {
-        if (pkg.cover_letter && setNativeValue(ctrl, pkg.cover_letter)) filledCount++;
-        continue;
-      }
-
-      const matchedQa = (pkg.question_answers || []).find((qa) => {
-        const qLower = String(qa.question || '').toLowerCase().slice(0, 36);
-        return qLower.length > 5 && labelText.includes(qLower);
-      });
-      if (matchedQa && (!ctrl.value || ctrl.tagName === 'TEXTAREA')) {
-        if (setNativeValue(ctrl, matchedQa.answer)) filledCount++;
-        continue;
-      }
-
-      if (ctrl.value && ctrl.value.trim().length > 0) continue;
-
-      if (labelText.includes('first name')) {
-        if (setNativeValue(ctrl, fields.first_name)) filledCount++;
-      } else if (labelText.includes('last name')) {
-        if (setNativeValue(ctrl, fields.last_name)) filledCount++;
-      } else if (labelText.includes('full name') || labelText === ' name ') {
-        if (setNativeValue(ctrl, fields.full_name)) filledCount++;
-      } else if (labelText.includes('email')) {
-        if (setNativeValue(ctrl, fields.email)) filledCount++;
-      } else if (labelText.includes('phone') || labelText.includes('mobile')) {
-        if (setNativeValue(ctrl, fields.phone)) filledCount++;
-      } else if (labelText.includes('city') || labelText.includes('location')) {
-        if (setNativeValue(ctrl, fields.location)) filledCount++;
-      } else if (labelText.includes('linkedin')) {
-        if (setNativeValue(ctrl, fields.linkedin)) filledCount++;
-      } else if (labelText.includes('github')) {
-        if (setNativeValue(ctrl, fields.github)) filledCount++;
-      } else if (labelText.includes('portfolio') || labelText.includes('website')) {
-        if (setNativeValue(ctrl, fields.portfolio || fields.website)) filledCount++;
-      } else if (labelText.includes('salary') || labelText.includes('compensation')) {
-        if (setNativeValue(ctrl, fields.salary_expectations)) filledCount++;
-      } else if (labelText.includes('notice') || labelText.includes('start date')) {
-        if (setNativeValue(ctrl, fields.notice_period)) filledCount++;
-      } else if (labelText.includes('years of experience')) {
-        const digits = String(fields.years_of_experience || '').match(/\d+/);
-        if (setNativeValue(ctrl, digits ? digits[0] : fields.years_of_experience)) filledCount++;
-      }
-    }
-
-    const selects = Array.from(modal.querySelectorAll('select'));
-    const needsSponsorship = /require.*sponsorship|need.*visa/i.test(fields.work_authorization || '');
-    for (const sel of selects) {
-      if (sel.disabled || (sel.value && sel.selectedIndex > 0)) continue;
-      const id = sel.id || '';
-      const labelEl = id ? modal.querySelector(`label[for="${CSS.escape(id)}"]`) : sel.closest('label');
-      const labelText = ((labelEl?.textContent || '') + ' ' + (sel.getAttribute('aria-label') || ''))
-        .replace(/\s+/g, ' ')
-        .toLowerCase();
-
-      const options = Array.from(sel.options);
-      let targetVal = null;
-
-      if (labelText.includes('authorized') || labelText.includes('legally') || labelText.includes('right to work')) {
-        const yesOpt = options.find((o) => /^yes\b/i.test(o.text.trim()));
-        if (yesOpt && !needsSponsorship) targetVal = yesOpt.value;
-      } else if (labelText.includes('sponsorship') || labelText.includes('visa')) {
-        const desired = needsSponsorship ? /^yes\b/i : /^no\b/i;
-        const matchOpt = options.find((o) => desired.test(o.text.trim()));
-        if (matchOpt) targetVal = matchOpt.value;
-      }
-
-      if (targetVal !== null) {
-        sel.value = targetVal;
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-        filledCount++;
-      }
-    }
-
-    return { attachedPdf, filledCount };
-  }
-
   function buildLocalPackageFromStoredProfile(profile, job) {
     const fullName = profile.full_name || 'Candidate';
     const nameParts = fullName.trim().split(/\s+/);
@@ -353,19 +252,25 @@
     const lastName = nameParts.slice(1).join(' ') || '';
     const skills = Array.isArray(profile.core_skills) ? profile.core_skills : [];
     const topSkills = skills.slice(0, 6).join(', ');
-    const execSummary = `${job.job_title} bringing verified experience across ${topSkills || 'core delivery'} tailored for ${job.company_name}.`;
+    const companyClean =
+      job.company_name && job.company_name !== 'Hiring Company' ? job.company_name : 'Target Role';
+    const execSummary = `${job.job_title} bringing verified experience across ${topSkills || 'core delivery'}${
+      companyClean !== 'Target Role' ? ` tailored for ${companyClean}` : ''
+    }.`;
     const contacts = [profile.location, profile.email, profile.phone, profile.links?.linkedin, profile.links?.github]
       .filter(Boolean)
       .join(' • ');
     const md = `# ${fullName}\n**${job.job_title}**\n${contacts}\n\n## Executive Summary\n${execSummary}\n\n## Core Competencies\n${skills.join(' • ')}\n\n${profile.master_cv_text || ''}`;
-    const safeFile = `${fullName}_${job.company_name}_CV.pdf`.replace(/[^a-zA-Z0-9._-]+/g, '_');
+    const safeFile = `${fullName}_${companyClean}_CV.pdf`.replace(/[^a-zA-Z0-9._-]+/g, '_');
 
     return {
       application_id: '',
-      match_score: 88,
+      match_score: 89,
+      company_name: job.company_name,
+      job_title: job.job_title,
       pdf_filename: safeFile,
       pdf_base64: compileSimplePdfBase64(md),
-      cover_letter: `Dear ${job.company_name} Hiring Team,\n\nPlease find attached my tailored CV for the ${job.job_title} role.\n\nSincerely,\n${fullName}`,
+      cover_letter: `Dear ${companyClean} Hiring Team,\n\nPlease find attached my tailored CV for the ${job.job_title} role.\n\nSincerely,\n${fullName}`,
       executive_summary: execSummary,
       fields: {
         full_name: fullName,
@@ -387,74 +292,236 @@
     };
   }
 
+  /** Local Shadow-DOM fallback if chrome.scripting service worker call ever errors */
+  function localShadowAttachFallback(pkg, forceAttach) {
+    if (!pkg?.pdf_base64) return false;
+    const inputs = queryAllDeepLocal('input[type="file"]', document).filter((inp) => {
+      if (inp.disabled) return false;
+      const meta = (
+        (inp.id || '') +
+        ' ' +
+        (inp.name || '') +
+        ' ' +
+        (inp.parentElement?.textContent || '')
+      ).toLowerCase();
+      if (meta.includes('cover letter') && !meta.includes('resume')) return false;
+      return true;
+    });
+    if (inputs.length === 0) return false;
+    const target =
+      inputs.find((i) => ((i.id || '') + ' ' + (i.parentElement?.textContent || '')).toLowerCase().includes('resume')) ||
+      inputs[0];
+    const sig = `${pkg.pdf_filename}:${pkg.pdf_base64.length}`;
+    if (!forceAttach && target.dataset?.rcAttachedSig === sig) return true;
+    const bytes = base64ToUint8Array(pkg.pdf_base64);
+    const file = new File([bytes], pkg.pdf_filename || 'RoleCraft_Tailored_CV.pdf', {
+      type: 'application/pdf',
+      lastModified: Date.now(),
+    });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    target.files = dt.files;
+    if (target.dataset) target.dataset.rcAttachedSig = sig;
+    target.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    target.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+    return true;
+  }
+
+  async function executeAttachStep(pkg, opts = {}) {
+    if (!pkg || !pkg.pdf_base64 || attachInFlight) return null;
+    attachInFlight = true;
+    try {
+      const isSettingsPage = window.location.pathname.includes('/jobs/application-settings');
+      const resp = await chrome.runtime.sendMessage({
+        action: 'ROLECRAFT_ATTACH_PDF_MAIN_WORLD',
+        payload: {
+          pdfBase64: pkg.pdf_base64,
+          pdfFilename: pkg.pdf_filename || 'RoleCraft_Tailored_CV.pdf',
+          fields: pkg.fields || {},
+          questionAnswers: pkg.question_answers || [],
+          coverLetter: pkg.cover_letter || '',
+          autoOpenEasyApply: Boolean(opts.autoOpenEasyApply),
+          autoAdvanceStep1: Boolean(opts.autoAdvanceStep1),
+          isSettingsPage,
+          forceAttach: Boolean(opts.forceAttach),
+        },
+      });
+
+      if (resp?.ok && resp.result) {
+        const res = resp.result;
+        if (res.company && (!scrapedJobCache || scrapedJobCache.company_name === 'Hiring Company')) {
+          scrapedJobCache = {
+            ...(scrapedJobCache || {}),
+            company_name: res.company,
+          };
+        }
+        return res;
+      }
+    } catch {
+      // Fallback to local shadow-piercing attach
+    } finally {
+      attachInFlight = false;
+    }
+
+    if (localShadowAttachFallback(pkg, Boolean(opts.forceAttach))) {
+      return { state: 'attached', filename: pkg.pdf_filename };
+    }
+    return { state: 'no_modal' };
+  }
+
+  function packageSignature(pkg) {
+    if (!pkg || !pkg.pdf_base64) return '';
+    return `${pkg.pdf_filename || 'cv.pdf'}:${pkg.pdf_base64.length}`;
+  }
+
+  async function attachStudioDraftNow(draftPkg, force = true) {
+    if (!draftPkg?.pdf_base64) return;
+    cachedPackage = draftPkg;
+    pdfAttachedSignature = '';
+    autoOpenArmed = true;
+    autoAdvanceStep1Armed = true;
+    statusTone = 'ok';
+    statusText = `Uploading "${draftPkg.pdf_filename}" into LinkedIn Easy Apply…`;
+    renderWidget();
+
+    const res = await executeAttachStep(draftPkg, {
+      autoOpenEasyApply: true,
+      autoAdvanceStep1: true,
+      forceAttach: force,
+    });
+
+    handleDriverResult(draftPkg, res);
+  }
+
+  function handleDriverResult(pkg, res) {
+    if (!res) return;
+    const sig = packageSignature(pkg);
+
+    if (res.state === 'attached' || res.state === 'already_attached') {
+      pdfAttachedSignature = sig;
+      autoOpenArmed = false;
+      autoAdvanceStep1Armed = false;
+      chrome.storage.local.remove('rolecraftPendingDraft');
+      statusTone = 'ok';
+      statusText = `✓ Automatically uploaded "${pkg.pdf_filename}" to LinkedIn! Review & click Next / Submit when ready.`;
+      renderWidget();
+      return;
+    }
+
+    if (res.state === 'clicked_easy_apply') {
+      autoOpenArmed = false;
+      autoAdvanceStep1Armed = true;
+      statusTone = 'ok';
+      statusText = `Opened Easy Apply — waiting for Resume step to upload "${pkg.pdf_filename}"…`;
+      renderWidget();
+      return;
+    }
+
+    if (res.state === 'advanced_step_1') {
+      autoAdvanceStep1Armed = false;
+      statusTone = 'ok';
+      statusText = `Advanced past Contact Info — uploading "${pkg.pdf_filename}" on Resume step…`;
+      renderWidget();
+      return;
+    }
+
+    if (res.state === 'modal_waiting_for_resume_step') {
+      statusTone = 'ok';
+      statusText = `Draft "${pkg.pdf_filename}" armed — as soon as the Resume upload step appears, RoleCraft uploads it automatically!`;
+      renderWidget();
+    }
+  }
+
   async function runTailorAndAutofill() {
     busy = true;
-    pdfAttachedForCurrentModal = false;
+    pdfAttachedSignature = '';
     statusTone = '';
-    statusText = 'Tailoring Master CV & attaching PDF directly to LinkedIn…';
+    statusText = 'Preparing Tailored CV & uploading directly into LinkedIn…';
     renderWidget();
 
     try {
-      const job = scrapeActiveLinkedInJob();
-      const modal = getEasyApplyModal();
-      const formQuestions = collectModalQuestions(modal);
+      await refreshMainWorldJobScrape();
+      const job = parseTitleAndCompanyFallback();
       let pkg = null;
 
-      // 1. Try local RoleCraft server if running (fast 800ms timeout)
-      try {
-        const controller = new AbortController();
-        const t = window.setTimeout(() => controller.abort(), 900);
-        const resp = await fetch(`${SERVER_BASE}/api/extension/prepare-easy-apply`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...job, form_questions: formQuestions }),
-          signal: controller.signal,
-        });
-        window.clearTimeout(t);
-        if (resp.ok) {
-          pkg = await resp.json();
+      // 1. Check if RoleCraft Studio already generated/downloaded a matching Tailored CV!
+      const storedInit = await new Promise((resolve) =>
+        chrome.storage.local.get(['rolecraftLatestDraft', 'rolecraftMasterProfile'], resolve),
+      );
+      const latest = storedInit?.rolecraftLatestDraft;
+      if (latest?.pdf_base64 && Date.now() - (latest.stagedAt || 0) < 30 * 60 * 1000) {
+        const latestComp = String(latest.company_name || '').toLowerCase().trim();
+        const pageComp = String(job.company_name || '').toLowerCase().trim();
+        const sameJobId =
+          latest.job_id &&
+          extractJobIdFromHref(window.location.href) &&
+          latest.job_id === extractJobIdFromHref(window.location.href);
+        const companyMatches =
+          latestComp &&
+          pageComp &&
+          pageComp !== 'hiring company' &&
+          (latestComp.includes(pageComp) || pageComp.includes(latestComp));
+        if (sameJobId || companyMatches) {
+          pkg = latest;
         }
-      } catch {
-        // Fall through to synced Browser Studio Master Profile in chrome.storage.local
       }
 
-      // 2. Fallback to synced Browser Studio Master Profile (zero local server required!)
+      // 2. Try local RoleCraft Rust server if running
       if (!pkg) {
-        const stored = await new Promise((resolve) =>
-          chrome.storage.local.get(['rolecraftMasterProfile'], resolve),
-        );
-        if (!stored?.rolecraftMasterProfile?.master_cv_text && !stored?.rolecraftMasterProfile?.full_name) {
+        try {
+          const controller = new AbortController();
+          const t = window.setTimeout(() => controller.abort(), 900);
+          const resp = await fetch(`${SERVER_BASE}/api/extension/prepare-easy-apply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...job, form_questions: [] }),
+            signal: controller.signal,
+          });
+          window.clearTimeout(t);
+          if (resp.ok) {
+            pkg = await resp.json();
+          }
+        } catch {
+          // Offline / Browser Studio mode
+        }
+      }
+
+      // 3. Otherwise use latest Studio draft if very recent (< 3 min) OR compile from synced Master CV
+      if (!pkg && latest?.pdf_base64 && Date.now() - (latest.stagedAt || 0) < 3 * 60 * 1000) {
+        pkg = latest;
+      }
+
+      if (!pkg) {
+        if (!storedInit?.rolecraftMasterProfile?.master_cv_text && !storedInit?.rolecraftMasterProfile?.full_name) {
           throw new Error(
-            'Open RoleCraft Browser Studio once to sync your Master CV, then click Tailor & Auto-Attach!',
+            'Open RoleCraft Browser Studio once to sync your Master CV (or generate a Tailored CV there first)!',
           );
         }
-        pkg = buildLocalPackageFromStoredProfile(stored.rolecraftMasterProfile, job);
+        pkg = buildLocalPackageFromStoredProfile(storedInit.rolecraftMasterProfile, job);
       }
 
       cachedPackage = pkg;
-      lastJobKey = job.job_url;
+      autoOpenArmed = true;
+      autoAdvanceStep1Armed = true;
 
-      // Open Easy Apply modal automatically if not yet open
-      if (!getEasyApplyModal()) {
-        const launchBtn = findEasyApplyLaunchButton();
-        if (launchBtn) {
-          autoAdvanceArmed = true;
-          launchBtn.click();
-          statusTone = 'ok';
-          statusText = `Opening Easy Apply & auto-attaching ${pkg.pdf_filename}…`;
-          renderWidget();
-          return;
-        }
+      const res = await executeAttachStep(pkg, {
+        autoOpenEasyApply: true,
+        autoAdvanceStep1: true,
+        forceAttach: true,
+      });
+
+      if (res?.state === 'no_modal') {
+        statusTone = 'err';
+        statusText =
+          'Click LinkedIn\'s "Easy Apply" button (or navigate to the Resume step) and RoleCraft will automatically upload ' +
+          pkg.pdf_filename +
+          '!';
+      } else {
+        handleDriverResult(pkg, res);
       }
-
-      const { attachedPdf, filledCount } = applyPackageToDom(pkg, { attachPdf: true });
-      statusTone = 'ok';
-      statusText = attachedPdf
-        ? `✓ Attached ${pkg.pdf_filename} directly to LinkedIn! (${filledCount} field(s) filled)`
-        : `Draft ready (${pkg.pdf_filename}) — advance to the Resume step and RoleCraft will attach it automatically!`;
     } catch (err) {
       statusTone = 'err';
-      statusText = err instanceof Error ? err.message : 'Auto-attach failed.';
+      statusText = err instanceof Error ? err.message : 'Auto-upload failed.';
     } finally {
       busy = false;
       renderWidget();
@@ -462,11 +529,12 @@
   }
 
   function syncCachedDraftToSavedResumes() {
-    if (!cachedPackage) return;
+    const pkg = cachedPackage || studioLatestDraft;
+    if (!pkg) return;
     chrome.storage.local.set(
       {
         rolecraftPendingDraft: {
-          ...cachedPackage,
+          ...pkg,
           mode: 'saved_resumes',
           stagedAt: Date.now(),
         },
@@ -478,177 +546,147 @@
   }
 
   function downloadCachedPdf() {
-    if (!cachedPackage) return;
-    const bytes = base64ToUint8Array(cachedPackage.pdf_base64);
+    const pkg = cachedPackage || studioLatestDraft;
+    if (!pkg) return;
+    const bytes = base64ToUint8Array(pkg.pdf_base64);
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = cachedPackage.pdf_filename;
+    a.download = pkg.pdf_filename;
     a.click();
     URL.revokeObjectURL(url);
   }
 
-  // Watch LinkedIn Easy Apply modal steps & automatically inject PDF as soon as <input type="file"> appears!
-  let stepAdvanceInFlight = false;
-  const modalObserver = new MutationObserver(() => {
-    if (!cachedPackage) return;
-    const modal = getEasyApplyModal();
-    if (!modal) {
-      pdfAttachedForCurrentModal = false;
+  // Continuous Shadow-DOM-aware poller (essential because MutationObserver on document never sees #interop-outlet.shadowRoot!)
+  window.setInterval(async () => {
+    const onJobsSurface =
+      window.location.pathname.startsWith('/jobs') || hasVisibleEasyApplyModalLocal();
+    const rootEl = document.getElementById('rolecraft-ext-root');
+    if (!onJobsSurface) {
+      if (rootEl) rootEl.style.display = 'none';
       return;
     }
-
-    const { attachedPdf, filledCount } = applyPackageToDom(cachedPackage, {
-      attachPdf: !pdfAttachedForCurrentModal,
-    });
-
-    if (attachedPdf) {
-      autoAdvanceArmed = false;
-      statusTone = 'ok';
-      statusText = `✓ Automatically attached "${cachedPackage.pdf_filename}" into LinkedIn Easy Apply! Review & click Submit when ready.`;
-      renderWidget();
-      return;
+    if (rootEl && rootEl.style.display === 'none') {
+      rootEl.style.display = '';
     }
 
-    // If launched via RoleCraft Auto-Attach and Step 1 is Contact Info (no file input yet), advance once to Step 2 (Resume)
-    if (autoAdvanceArmed && !pdfAttachedForCurrentModal && !stepAdvanceInFlight) {
-      const nextBtn =
-        modal.querySelector('button[aria-label*="Continue to next step"]') ||
-        Array.from(modal.querySelectorAll('button')).find((b) => /^next$/i.test((b.textContent || '').trim()));
-      if (nextBtn && !nextBtn.disabled) {
-        stepAdvanceInFlight = true;
-        autoAdvanceArmed = false;
-        window.setTimeout(() => {
-          nextBtn.click();
-          stepAdvanceInFlight = false;
-        }, 420);
+    const activePkg = cachedPackage || studioLatestDraft;
+    if (!activePkg?.pdf_base64) return;
+
+    const modalOpen = hasVisibleEasyApplyModalLocal();
+    const isSettingsPage = window.location.pathname.includes('/jobs/application-settings');
+
+    if (!modalOpen && !isSettingsPage && !autoOpenArmed) {
+      // Reset signature when modal closes so reopening Easy Apply on the next role attaches cleanly
+      if (pdfAttachedSignature) {
+        pdfAttachedSignature = '';
       }
-    } else if (filledCount > 0) {
-      renderWidget();
+      return;
     }
-  });
 
-  modalObserver.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-  });
+    const sig = packageSignature(activePkg);
+    if (pdfAttachedSignature === sig && !autoOpenArmed) {
+      return;
+    }
 
-  // Check for pending auto-attach draft staged from RoleCraft Web App (?rc_auto_attach=1 or ?rc_sync_cv=1)
-  function checkPendingStagedDraft() {
+    const res = await executeAttachStep(activePkg, {
+      autoOpenEasyApply: autoOpenArmed,
+      autoAdvanceStep1: autoAdvanceStep1Armed,
+      forceAttach: false,
+    });
+    handleDriverResult(activePkg, res);
+  }, 750);
+
+  function loadInitialDraftsAndCheckAutoAttach() {
     const params = new URLSearchParams(window.location.search);
     const wantsAutoAttach = params.get('rc_auto_attach') === '1';
     const wantsSyncResumes =
       params.get('rc_sync_cv') === '1' ||
       window.location.pathname.includes('/jobs/application-settings');
 
-    chrome.storage.local.get(['rolecraftPendingDraft'], (res) => {
+    chrome.storage.local.get(['rolecraftPendingDraft', 'rolecraftLatestDraft'], (res) => {
+      if (res?.rolecraftLatestDraft?.pdf_base64) {
+        studioLatestDraft = res.rolecraftLatestDraft;
+      }
+
       const pending = res?.rolecraftPendingDraft;
-      if (!pending || !pending.pdf_base64) return;
-      const ageMs = Date.now() - (pending.stagedAt || 0);
-      if (ageMs > 15 * 60 * 1000) return;
+      if (pending?.pdf_base64 && Date.now() - (pending.stagedAt || 0) < 20 * 60 * 1000) {
+        cachedPackage = pending;
+        pdfAttachedSignature = '';
+        minimized = false;
 
-      const currentId = extractJobIdFromHref(window.location.href);
-      const targetId = pending.job_id || extractJobIdFromHref(pending.job_url || '');
-      if (!wantsAutoAttach && !wantsSyncResumes && currentId && targetId && currentId !== targetId) {
-        return;
-      }
-
-      cachedPackage = pending;
-      lastJobKey = window.location.href.split('?')[0];
-      minimized = false;
-
-      // Mode B: Upload directly into LinkedIn Job Application Settings (Saved Resumes)
-      if (window.location.pathname.includes('/jobs/application-settings')) {
-        statusTone = '';
-        statusText = `Uploading "${pending.pdf_filename}" into your LinkedIn Saved Resumes…`;
-        renderWidget();
-
-        let attempts = 0;
-        const timer = window.setInterval(() => {
-          attempts++;
-          if (attachPdfToFileInput(document, pending)) {
-            window.clearInterval(timer);
-            chrome.storage.local.remove('rolecraftPendingDraft');
-            statusTone = 'ok';
-            statusText = `✓ Automatically added "${pending.pdf_filename}" to your LinkedIn Saved Resumes!`;
-            renderWidget();
-          } else if (attempts >= 26) {
-            window.clearInterval(timer);
-            statusTone = 'err';
-            statusText = `Click "Upload resume" on this page or click Attach Now below to inject ${pending.pdf_filename}.`;
-            renderWidget();
-          }
-        }, 300);
-        return;
-      }
-
-      // Mode A: Auto-open Easy Apply & inject newly drafted CV PDF on the job posting page
-      if (wantsAutoAttach || pending.autoOpenEasyApply) {
-        statusTone = '';
-        statusText = `Draft ready (${pending.pdf_filename}) — launching Easy Apply & attaching automatically…`;
-        renderWidget();
-
-        let attempts = 0;
-        const pollTimer = window.setInterval(() => {
-          attempts++;
-          if (getEasyApplyModal()) {
-            window.clearInterval(pollTimer);
-            chrome.storage.local.remove('rolecraftPendingDraft');
-            autoAdvanceArmed = true;
-            const { attachedPdf } = applyPackageToDom(pending, { attachPdf: true });
-            if (attachedPdf) {
-              autoAdvanceArmed = false;
-              statusTone = 'ok';
-              statusText = `✓ Automatically attached "${pending.pdf_filename}" to LinkedIn Easy Apply!`;
-              renderWidget();
-            }
-            return;
-          }
-
-          const easyBtn = findEasyApplyLaunchButton();
-          if (easyBtn) {
-            window.clearInterval(pollTimer);
-            chrome.storage.local.remove('rolecraftPendingDraft');
-            pdfAttachedForCurrentModal = false;
-            autoAdvanceArmed = true;
-            easyBtn.click();
-            statusTone = 'ok';
-            statusText = `✓ Opened Easy Apply — auto-attaching "${pending.pdf_filename}"…`;
-            renderWidget();
-            return;
-          }
-
-          if (attempts >= 24) {
-            window.clearInterval(pollTimer);
-            chrome.storage.local.remove('rolecraftPendingDraft');
-            statusTone = 'err';
-            statusText =
-              'This role uses an External Company Portal (no Easy Apply button). Click "Save to LinkedIn Resumes" or "Save CV .PDF" below!';
-            renderWidget();
-          }
-        }, 320);
-      } else {
+        if (wantsSyncResumes || wantsAutoAttach || pending.autoOpenEasyApply) {
+          autoOpenArmed = !wantsSyncResumes;
+          autoAdvanceStep1Armed = !wantsSyncResumes;
+          statusTone = 'ok';
+          statusText = wantsSyncResumes
+            ? `Uploading "${pending.pdf_filename}" into your LinkedIn Saved Resumes…`
+            : `Staged "${pending.pdf_filename}" from RoleCraft — opening Easy Apply & uploading automatically…`;
+          renderWidget();
+          void executeAttachStep(pending, {
+            autoOpenEasyApply: autoOpenArmed,
+            autoAdvanceStep1: autoAdvanceStep1Armed,
+            forceAttach: true,
+          }).then((r) => handleDriverResult(pending, r));
+          return;
+        }
+      } else if (studioLatestDraft?.pdf_base64 && Date.now() - (studioLatestDraft.stagedAt || 0) < 30 * 60 * 1000) {
+        cachedPackage = studioLatestDraft;
         statusTone = 'ok';
-        statusText = `Staged draft ready: ${pending.pdf_filename}. Open Easy Apply and RoleCraft will attach it automatically!`;
+        statusText = `Ready to auto-upload "${studioLatestDraft.pdf_filename}" whenever Easy Apply opens!`;
+      }
+
+      renderWidget();
+    });
+  }
+
+  // Real-time cross-tab sync: if user generates OR downloads a Tailored CV in RoleCraft tab while LinkedIn is open!
+  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      const newDraft =
+        changes.rolecraftPendingDraft?.newValue || changes.rolecraftLatestDraft?.newValue;
+      if (newDraft?.pdf_base64) {
+        studioLatestDraft = newDraft;
+        cachedPackage = newDraft;
+        pdfAttachedSignature = '';
+        minimized = false;
+        statusTone = 'ok';
+        statusText = `Synced new draft "${newDraft.pdf_filename}" from RoleCraft — auto-uploading to LinkedIn!`;
         renderWidget();
+
+        if (hasVisibleEasyApplyModalLocal() || window.location.pathname.includes('/jobs/application-settings')) {
+          void executeAttachStep(newDraft, {
+            autoOpenEasyApply: false,
+            autoAdvanceStep1: true,
+            forceAttach: true,
+          }).then((r) => handleDriverResult(newDraft, r));
+        }
       }
     });
   }
 
   function renderWidget() {
+    const onJobsSurface =
+      window.location.pathname.startsWith('/jobs') || hasVisibleEasyApplyModalLocal();
     let root = document.getElementById('rolecraft-ext-root');
+    if (!onJobsSurface) {
+      if (root) root.style.display = 'none';
+      return;
+    }
     if (!root) {
       root = document.createElement('div');
       root.id = 'rolecraft-ext-root';
       document.body.appendChild(root);
     }
+    root.style.display = '';
 
     if (minimized) {
       root.innerHTML = `
         <button id="rc-expand-btn" class="rc-ext-pill-collapsed" type="button">
           <span class="rc-ext-badge">RC</span>
-          <span>RoleCraft Auto-Attach</span>
+          <span>RoleCraft Auto-Upload</span>
         </button>
       `;
       document.getElementById('rc-expand-btn').onclick = () => {
@@ -658,15 +696,16 @@
       return;
     }
 
-    const activeJob = scrapeActiveLinkedInJob();
+    const activeJob = parseTitleAndCompanyFallback();
     const isSettingsPage = window.location.pathname.includes('/jobs/application-settings');
+    const activePkg = cachedPackage || studioLatestDraft;
 
     root.innerHTML = `
       <div class="rc-ext-card">
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Copilot</span>
+            <span>RoleCraft LinkedIn Copilot v0.3</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -676,21 +715,31 @@
           </div>
 
           ${
-            !isSettingsPage
+            studioLatestDraft?.pdf_base64
               ? `
-            <button id="rc-tailor-fill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy ? 'disabled' : ''}>
-              ${busy ? 'Tailoring & Attaching…' : '⚡ Tailor CV & Auto-Attach to LinkedIn'}
+            <button id="rc-upload-studio-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" title="Immediately upload ${studioLatestDraft.pdf_filename} from RoleCraft Studio into LinkedIn">
+              📎 Upload Studio CV (${studioLatestDraft.pdf_filename.slice(0, 26)}${studioLatestDraft.pdf_filename.length > 26 ? '…' : ''})
             </button>
           `
               : ''
           }
 
           ${
-            cachedPackage
+            !isSettingsPage
+              ? `
+            <button id="rc-tailor-fill-btn" class="rc-ext-btn ${studioLatestDraft?.pdf_base64 ? 'rc-ext-btn-secondary' : 'rc-ext-btn-primary'}" type="button" ${busy ? 'disabled' : ''}>
+              ${busy ? 'Tailoring & Uploading…' : '⚡ Tailor CV & Auto-Upload to LinkedIn'}
+            </button>
+          `
+              : ''
+          }
+
+          ${
+            activePkg
               ? `
             <div class="rc-ext-row">
-              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Inject ${cachedPackage.pdf_filename} into any visible file input on this page">
-                Attach CV Now
+              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Force-upload ${activePkg.pdf_filename} into the open Resume step right now">
+                Upload CV Now
               </button>
               <button id="rc-dl-pdf-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button">
                 Save CV .PDF
@@ -699,7 +748,7 @@
             ${
               !isSettingsPage
                 ? `
-              <button id="rc-sync-resumes-btn" class="rc-ext-btn rc-ext-btn-success" type="button" title="Upload ${cachedPackage.pdf_filename} permanently into your LinkedIn Job Application Settings">
+              <button id="rc-sync-resumes-btn" class="rc-ext-btn rc-ext-btn-success" type="button" title="Upload ${activePkg.pdf_filename} permanently into your LinkedIn Job Application Settings">
                 ✓ Save Draft to My LinkedIn Resumes
               </button>
             `
@@ -719,19 +768,21 @@
       renderWidget();
     };
 
+    const studioBtn = document.getElementById('rc-upload-studio-btn');
+    if (studioBtn) {
+      studioBtn.onclick = () => {
+        void attachStudioDraftNow(studioLatestDraft, true);
+      };
+    }
+
     const tailorBtn = document.getElementById('rc-tailor-fill-btn');
     if (tailorBtn) tailorBtn.onclick = runTailorAndAutofill;
 
     const stepBtn = document.getElementById('rc-fill-step-btn');
     if (stepBtn) {
       stepBtn.onclick = () => {
-        pdfAttachedForCurrentModal = false;
-        const { attachedPdf, filledCount } = applyPackageToDom(cachedPackage, { attachPdf: true });
-        statusTone = attachedPdf ? 'ok' : '';
-        statusText = attachedPdf
-          ? `✓ Attached "${cachedPackage.pdf_filename}"! (${filledCount} field(s) filled)`
-          : `Filled ${filledCount} field(s) — navigate to the Resume upload step and click Attach CV Now.`;
-        renderWidget();
+        if (!activePkg) return;
+        void attachStudioDraftNow(activePkg, true);
       };
     }
 
@@ -757,12 +808,13 @@
   window.setInterval(() => {
     if (window.location.href !== prevHref) {
       prevHref = window.location.href;
-      pdfAttachedForCurrentModal = false;
-      renderWidget();
-      checkPendingStagedDraft();
+      pdfAttachedSignature = '';
+      scrapedJobCache = null;
+      void refreshMainWorldJobScrape().then(renderWidget);
+      loadInitialDraftsAndCheckAutoAttach();
     }
-  }, 1400);
+  }, 1200);
 
-  renderWidget();
-  checkPendingStagedDraft();
+  void refreshMainWorldJobScrape().then(renderWidget);
+  loadInitialDraftsAndCheckAutoAttach();
 })();

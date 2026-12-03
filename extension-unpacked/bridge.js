@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '0.2.0';
+  const EXT_VERSION = '0.3.0';
 
   function markBridgeReady() {
     if (document.documentElement) {
@@ -16,40 +16,64 @@
     document.addEventListener('DOMContentLoaded', markBridgeReady, { once: true });
   }
 
-  window.addEventListener('message', (event) => {
-    if (event.source !== window || !event.data || typeof event.data !== 'object') return;
-    const msg = event.data;
+  if (!window.__rolecraftBridgeListenerAttached) {
+    window.__rolecraftBridgeListenerAttached = true;
 
-    if (msg.type === 'ROLECRAFT_PING') {
-      markBridgeReady();
-      window.postMessage({ type: 'ROLECRAFT_PONG', version: EXT_VERSION }, '*');
-      return;
-    }
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || !event.data || typeof event.data !== 'object') return;
+      const msg = event.data;
 
-    if (msg.type === 'ROLECRAFT_STAGE_LINKEDIN_DRAFT' && msg.payload) {
-      const payload = {
-        ...msg.payload,
-        stagedAt: Date.now(),
-      };
-      chrome.storage.local.set({ rolecraftPendingDraft: payload }, () => {
-        window.postMessage(
+      if (msg.type === 'ROLECRAFT_PING') {
+        markBridgeReady();
+        window.postMessage({ type: 'ROLECRAFT_PONG', version: EXT_VERSION }, '*');
+        return;
+      }
+
+      if (msg.type === 'ROLECRAFT_STAGE_LINKEDIN_DRAFT' && msg.payload) {
+        const payload = {
+          ...msg.payload,
+          stagedAt: Date.now(),
+        };
+        chrome.storage.local.set(
           {
-            type: 'ROLECRAFT_STAGE_ACK',
-            requestId: payload.requestId || '',
-            ok: !chrome.runtime.lastError,
-            error: chrome.runtime.lastError?.message || null,
+            rolecraftPendingDraft: payload,
+            rolecraftLatestDraft: payload,
           },
-          '*',
+          () => {
+            window.postMessage(
+              {
+                type: 'ROLECRAFT_STAGE_ACK',
+                requestId: payload.requestId || '',
+                version: EXT_VERSION,
+                ok: !chrome.runtime.lastError,
+                error: chrome.runtime.lastError?.message || null,
+              },
+              '*',
+            );
+          },
         );
-      });
-      return;
-    }
+        return;
+      }
 
-    if (msg.type === 'ROLECRAFT_SYNC_MASTER_PROFILE' && msg.profile) {
-      chrome.storage.local.set({
-        rolecraftMasterProfile: msg.profile,
-        rolecraftStudioUrl: window.location.origin + window.location.pathname,
-      });
-    }
-  });
+      if (msg.type === 'ROLECRAFT_SYNC_DOWNLOADED_PDF' && msg.payload) {
+        const payload = {
+          ...msg.payload,
+          autoOpenEasyApply: true,
+          stagedAt: Date.now(),
+        };
+        chrome.storage.local.set({
+          rolecraftPendingDraft: payload,
+          rolecraftLatestDraft: payload,
+        });
+        return;
+      }
+
+      if (msg.type === 'ROLECRAFT_SYNC_MASTER_PROFILE' && msg.profile) {
+        chrome.storage.local.set({
+          rolecraftMasterProfile: msg.profile,
+          rolecraftStudioUrl: window.location.origin + window.location.pathname,
+        });
+      }
+    });
+  }
 })();
