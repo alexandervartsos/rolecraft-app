@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-06T01:20:39Z",
-  "total_jobs": 1186,
-  "full_descriptions_count": 1183,
+  "generated_at": "2026-12-06T07:21:19Z",
+  "total_jobs": 1187,
+  "full_descriptions_count": 1185,
   "jobs": [
     {
       "job_id": "4496784367",
@@ -229,13 +229,14 @@
       "job_title": "Software Engineer",
       "company_name": "Corevia Search",
       "location": "London Area, United Kingdom",
-      "work_mode": "Hybrid / On-site",
+      "work_mode": "Remote",
       "posted_at": "4 days ago",
       "posted_iso": "2026-12-01",
       "job_url": "https://www.linkedin.com/jobs/view/4497088809",
       "easy_apply": true,
       "categories": [
-        "software engineer developer full stack backend frontend typescript python java c# rust"
+        "software engineer developer full stack backend frontend typescript python java c# rust",
+        "software engineer developer remote uk typescript react python rust golang"
       ],
       "seniority": "Mid-Senior level",
       "description": "Software Engineer – Profitable AI Unicorn | London (Hybrid, 1–2 Days a Week) | Up to £100,000 + 10% Bonus + Equity\nThe fastest way to grow as an engineer is to work on systems that can't afford to fail. This platform handles around 5,000 transactions every second, and every feature you ship goes live into that traffic.\nThe company is a profitable AI unicorn with around 600 people, named among the Top 50 companies on the Pre-IPO Watchlist. It's growing quickly and expanding its engineering team, at a stage where the problems are big and the team is still small enough for a mid-level engineer to be trusted with real responsibility from day one.\nWhat's in it for you\n- Experience that accelerates your career. Working at this scale teaches you things most engineers take years to learn.\n- Work you can point to. You'll own features end to end and watch them perform in production.\n- Somewhere to go next. As the team grows, there's a genuine route to Senior Engineer.\nWhat you'll work on\n- Writing and shipping backend services, mainly in Go\n- Building event-driven services on Kafka, Google Pub/Sub or RabbitMQ\n- Making live systems faster, more resilient and easier to monitor\n- Diagnosing production issues and fixing the root cause, not just the symptom\n- Taking part in code reviews, design sessions and technical planning\n- Partnering with product and senior engineers to deliver features from idea to release\nWhat you'll bring\n- 3–5 years' professional software engineering experience\n- Strong backend skills in Go, or in Rust or Java with an interest in moving to Go\n- Hands-on experience with distributed systems\n- Experience with Kafka, Google Pub/Sub, RabbitMQ or similar\n- Experience building and supporting systems in production\n- A curious, hands-on attitude and the drive to keep levelling up\nThe package\n- Salary up to £100,000\n- 10% bonus\n- Equity in a pre-IPO business\n- Hybrid working, with 1–2 days a week in the London office\nIf you want to learn fast, ship code that matters and build towards a Senior role at a profitable unicorn heading for IPO, get in touch for a confidential chat."
@@ -262,7 +263,7 @@
       "company_name": "Addepar",
       "location": "Edinburgh, Scotland, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "9 hours ago",
+      "posted_at": "15 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4483124377",
       "easy_apply": true,
@@ -294,7 +295,7 @@
       "company_name": "Carta",
       "location": "London, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-01",
       "job_url": "https://www.linkedin.com/jobs/view/4494809580",
       "easy_apply": true,
@@ -374,7 +375,7 @@
       "company_name": "Reggie & Cole",
       "location": "London, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "18 hours ago",
+      "posted_at": "1 day ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4498872890",
       "easy_apply": true,
@@ -502,7 +503,7 @@
       "company_name": "Roku",
       "location": "Manchester, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "16 hours ago",
+      "posted_at": "22 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4368183223",
       "easy_apply": true,
@@ -550,7 +551,7 @@
       "company_name": "Mayflower Recruitment Ltd",
       "location": "Poole, England, United Kingdom",
       "work_mode": "Hybrid",
-      "posted_at": "1 day ago",
+      "posted_at": "2 days ago",
       "posted_iso": "2026-12-04",
       "job_url": "https://www.linkedin.com/jobs/view/4495781537",
       "easy_apply": true,
@@ -630,7 +631,7 @@
       "company_name": "Indra Group UK & Ireland",
       "location": "Reading, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "14 hours ago",
+      "posted_at": "20 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4469895774",
       "easy_apply": true,
@@ -1073,22 +1074,6 @@
       "description": "Join our expanding engineering team!\nWe're hiring a Senior Backend Engineers II to join our Asset Sales group as we scale one of the most important parts of M-KOPA's FinTech platform. Build distributed, event-driven microservices and help shape what AI-native engineering looks like at M-KOPA.\nYou might be working at Lead or Principal Engineer level now, or you may be a senior engineer who's ready to step up to it. Either way, we'd love to hear from you.\nThe Impact 💚\nYour code will directly power the systems that put smartphones and e-motorbikes into the hands of Every Day Earners across Africa. We've already helped over 10 million customers access more than $2 billion in credit. It's your chance to be part of something that's literally transforming lives across an entire continent 🌍\nThe Opportunity\n🎯 Mission-driven engineering : Every service you build helps expand financial inclusion for under-banked populations\n🏆 Global recognition : Join a company named by the Financial Times as one of Africa's fastest-growing companies for five consecutive years (2022–2026)\n🚀 Scale challenges : Build backend systems serving millions across multiple African markets\n🤖 AI-native from day one : We're actively embracing AI as part of the engineering craft, not bolting it on\n🌍 Fully distributed : Work remotely with diverse teams across UK, Europe, and Africa\nWhat You'll Do\nAt M-KOPA, you'll build and operate distributed C# and .NET microservices on Azure, working within an event-driven architecture at significant scale. This is an outcomes-driven role: we care far more about the value you create than where you sit or how many hours you're online. You'll own what you build end-to-end — from idea, through implementation and deployment, into production and iteration.\nTechnical Environment 💻\n- Modern C# stack: Distributed C# and .NET microservices\n- Cloud & orchestration: Hosted on Azure using Kubernetes\n- Architecture: Event-driven, supporting products used at significant scale\n- Observability: Grafana, Azure Application Insights, logs, traces, and metrics\n- AI tooling: Claude and other AI tools used throughout the engineering workflow — design exploration, code generation and review, test writing, incident investigation, and technical communication\nOur Engineering Approach 🚀\n- AI-native engineering: We want engineers who tinker — experimenting with new tools, agents, and workflows, and sharing what works\n- Guardrails as we accelerate: Automated tests, SLOs, alerting, observability, and deployment safeguards around everything we ship\n- Own it beyond the pull request: Design f"
     },
     {
-      "job_id": "4496783128",
-      "job_title": "Senior Backend Engineer II (.NET)",
-      "company_name": "M-KOPA",
-      "location": "City Of Bristol, England, United Kingdom",
-      "work_mode": "Remote",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-01",
-      "job_url": "https://www.linkedin.com/jobs/view/4496783128",
-      "easy_apply": false,
-      "categories": [
-        "software engineer developer remote uk typescript react python rust golang"
-      ],
-      "seniority": "Not Applicable",
-      "description": "Join our expanding engineering team!\nWe're hiring a Senior Backend Engineers II to join our Asset Sales group as we scale one of the most important parts of M-KOPA's FinTech platform. Build distributed, event-driven microservices and help shape what AI-native engineering looks like at M-KOPA.\nYou might be working at Lead or Principal Engineer level now, or you may be a senior engineer who's ready to step up to it. Either way, we'd love to hear from you.\nThe Impact 💚\nYour code will directly power the systems that put smartphones and e-motorbikes into the hands of Every Day Earners across Africa. We've already helped over 10 million customers access more than $2 billion in credit. It's your chance to be part of something that's literally transforming lives across an entire continent 🌍\nThe Opportunity\n🎯 Mission-driven engineering : Every service you build helps expand financial inclusion for under-banked populations\n🏆 Global recognition : Join a company named by the Financial Times as one of Africa's fastest-growing companies for five consecutive years (2022–2026)\n🚀 Scale challenges : Build backend systems serving millions across multiple African markets\n🤖 AI-native from day one : We're actively embracing AI as part of the engineering craft, not bolting it on\n🌍 Fully distributed : Work remotely with diverse teams across UK, Europe, and Africa\nWhat You'll Do\nAt M-KOPA, you'll build and operate distributed C# and .NET microservices on Azure, working within an event-driven architecture at significant scale. This is an outcomes-driven role: we care far more about the value you create than where you sit or how many hours you're online. You'll own what you build end-to-end — from idea, through implementation and deployment, into production and iteration.\nTechnical Environment 💻\n- Modern C# stack: Distributed C# and .NET microservices\n- Cloud & orchestration: Hosted on Azure using Kubernetes\n- Architecture: Event-driven, supporting products used at significant scale\n- Observability: Grafana, Azure Application Insights, logs, traces, and metrics\n- AI tooling: Claude and other AI tools used throughout the engineering workflow — design exploration, code generation and review, test writing, incident investigation, and technical communication\nOur Engineering Approach 🚀\n- AI-native engineering: We want engineers who tinker — experimenting with new tools, agents, and workflows, and sharing what works\n- Guardrails as we accelerate: Automated tests, SLOs, alerting, observability, and deployment safeguards around everything we ship\n- Own it beyond the pull request: Design f"
-    },
-    {
       "job_id": "4497621867",
       "job_title": "Backend Software Engineer (Golang)",
       "company_name": "Lloyds Banking Group",
@@ -1103,6 +1088,22 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "JOB TITLE: Backend Software Engineer\nSALARY: Up to £97,870 (London)\nLOCATION: London\nHOURS: Full-Time (35 Hours)\nWORKING PATTERN: Our work style is hybrid, which involves spending at least two days per week, or 40% of our time, at one of our office sites. Colleagues with disabilities can be supported with workplace adjustments including hybrid working expectations in line with our Flexibility Works policy.\nWhat you'll be doing…\nConnected Finance develops and delivers innovative propositions that help customers manage their financial lives more effectively. Curve is a UK and EU fintech with a market leading payment wallet which is launching new products across several areas including the Lloyds Smart Wallet.\nAs a Backend Software Engineer, you'll help design, build and maintain elegant, performant, scalable and secure Golang microservices that power Curve's products and services. Working closely with Product Managers, Engineering Managers and cross-functional teams, you'll contribute to building a connected financial platform that integrates with best-in-class apps and services, brings together financial account and transactional data, and enables personalised insights, recommendations and access to financial products.\nYou'll deliver clean, architecturally sound server-side code, contribute to system design discussions and help balance flexibility, performance and scalability with speed of delivery. You'll champion engineering best practices, explore new technologies, proactively address technical debt and continuously improve development processes while helping the team deliver reliable, high-quality solutions that make managing money simpler for our customers.\nWhy Join us?\nIf you think all banks are the same, you're wrong. We're a pioneering, fast-changing business that's shaping finance as a force for good. If you're after a role where you can have an impact and do the best work of your career, you've just found it\nWhat we're looking for?\n- In-depth knowledge of Golang, with experience developing clean, maintainable and high-performing backend services.\n- Experience designing and building microservices, ideally deployed in containers using Kubernetes.\n- Strong understanding of Agile development practices and experience working within collaborative engineering teams.\n- Experience working with relational databases and NoSQL datastores, such as PostgreSQL and MongoDB.\n- Proven experience designing and building large-scale, concurrent and distributed applications.\n- Strong troubleshooting skills, with the ability to diagnose problems across client, HTTP/ne"
+    },
+    {
+      "job_id": "4496772500",
+      "job_title": "Senior Backend Engineer III (.NET)",
+      "company_name": "M-KOPA",
+      "location": "City Of Bristol, England, United Kingdom",
+      "work_mode": "Remote",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-01",
+      "job_url": "https://www.linkedin.com/jobs/view/4496772500",
+      "easy_apply": false,
+      "categories": [
+        "software engineer developer remote uk typescript react python rust golang"
+      ],
+      "seniority": "Not Applicable",
+      "description": "Join our expanding engineering team!\nWe're hiring a Senior Backend Engineers III to join our Asset Sales group as we scale one of the most important parts of M-KOPA's FinTech platform. Build distributed, event-driven microservices and help shape what AI-native engineering looks like at M-KOPA.\nYou might be working at Lead or Principal Engineer level now, or you may be a senior engineer who's ready to step up to it. Either way, we'd love to hear from you.\nThe Impact 💚\nYour code will directly power the systems that put smartphones and e-motorbikes into the hands of Every Day Earners across Africa. We've already helped over 10 million customers access more than $2 billion in credit. It's your chance to be part of something that's literally transforming lives across an entire continent 🌍\nThe Opportunity\n🎯 Mission-driven engineering : Every service you build helps expand financial inclusion for under-banked populations\n🏆 Global recognition : Join a company named by the Financial Times as one of Africa's fastest-growing companies for five consecutive years (2022–2026)\n🚀 Scale challenges : Build backend systems serving millions across multiple African markets\n🤖 AI-native from day one : We're actively embracing AI as part of the engineering craft, not bolting it on\n🌍 Fully distributed : Work remotely with diverse teams across UK, Europe, and Africa\nWhat You'll Do\nAt M-KOPA, you'll build and operate distributed C# and .NET microservices on Azure, working within an event-driven architecture at significant scale. This is an outcomes-driven role: we care far more about the value you create than where you sit or how many hours you're online. You'll own what you build end-to-end — from idea, through implementation and deployment, into production and iteration.\nTechnical Environment 💻\n- Modern C# stack: Distributed C# and .NET microservices\n- Cloud & orchestration: Hosted on Azure using Kubernetes\n- Architecture: Event-driven, supporting products used at significant scale\n- Observability: Grafana, Azure Application Insights, logs, traces, and metrics\n- AI tooling: Claude and other AI tools used throughout the engineering workflow — design exploration, code generation and review, test writing, incident investigation, and technical communication\nOur Engineering Approach 🚀\n- AI-native engineering: We want engineers who tinker — experimenting with new tools, agents, and workflows, and sharing what works\n- Guardrails as we accelerate: Automated tests, SLOs, alerting, observability, and deployment safeguards around everything we ship\n- Own it beyond the pull request: Design "
     },
     {
       "job_id": "4498596868",
@@ -1238,7 +1239,7 @@
       "company_name": "Archer",
       "location": "Bournemouth, England, United Kingdom",
       "work_mode": "Remote",
-      "posted_at": "18 hours ago",
+      "posted_at": "1 day ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4498891097",
       "easy_apply": false,
@@ -1254,7 +1255,7 @@
       "company_name": "Wise",
       "location": "London Area, United Kingdom",
       "work_mode": "Remote",
-      "posted_at": "10 hours ago",
+      "posted_at": "16 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4481363828",
       "easy_apply": false,
@@ -1270,7 +1271,7 @@
       "company_name": "Klaviyo",
       "location": "London, England, United Kingdom",
       "work_mode": "Remote",
-      "posted_at": "14 hours ago",
+      "posted_at": "20 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4471996822",
       "easy_apply": false,
@@ -1361,22 +1362,6 @@
       "description": "Location: Hybrid | Central Scotland\nSalary: Competitive + Benefits\nWe're looking for a Senior Software Engineer to join a growing product engineering team developing sophisticated software solutions used within highly technical networking and communications environments.\nThis is a hands-on role where you'll be involved throughout the full software development lifecycle, from requirements and design through to implementation, integration and testing. You'll work closely with Product Owners, Software Engineers, Hardware Engineers and Test teams to deliver robust, scalable, and maintainable products.\nAs a senior member of the team, you'll also play an important role in technical decision-making, mentoring engineers, and shaping future software architecture.\nKey Responsibilities\n- Design, develop and maintain software using C# and .NET .\n- Translate product requirements into high-quality software solutions.\n- Contribute to software architecture, technical design and engineering standards.\n- Work closely with multidisciplinary teams to deliver complex product features.\n- Estimate development effort and contribute to project planning.\n- Identify and mitigate technical risks and dependencies.\n- Perform code reviews and support best engineering practices.\n- Mentor and support junior and mid-level engineers.\n- Investigate and resolve complex software and system-level issues.\n- Contribute to continuous improvement of development processes and tools.\nEssential Skills & Experience\n- Strong commercial experience developing software with C#/.NET .\n- Experience designing and delivering complex commercial applications or products.\n- Solid understanding of object-oriented design principles and software architecture.\n- Experience working within Agile development environments.\n- Strong debugging, problem-solving and analytical skills.\n- Experience with automated testing and building maintainable, testable software.\n- Front-end development experience with Angular, TypeScript or JavaScript , or a desire to develop skills in this area.\n- Previous experience mentoring or leading other software engineers.\n- Degree in Computer Science, Software Engineering, or equivalent industry experience.\nDesirable Skills\n- Networking protocols and communications technologies.\n- Git version control.\n- Jira or similar project management tools.\n- CI/CD pipelines and modern software development practices.\n- Secure software development principles.\n- Experience developing complex engineering, networking, telecommunications, or test and measurement products.\n- Technical leadership experience within"
     },
     {
-      "job_id": "4494803863",
-      "job_title": "Senior Backend Engineer",
-      "company_name": "9fin",
-      "location": "London, England, United Kingdom",
-      "work_mode": "Remote",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-01",
-      "job_url": "https://www.linkedin.com/jobs/view/4494803863",
-      "easy_apply": false,
-      "categories": [
-        "software engineer developer remote uk typescript react python rust golang"
-      ],
-      "seniority": "Not Applicable",
-      "description": "About 9fin9fin is the AI platform powering global debt markets — the world’s largest asset class at over $145 trillion.Debt markets are vast, global, and mission-critical, yet still run on fragmented data, PDFs, and manual workflows.\nPlease read the following job description thoroughly to ensure you are the right fit for this role before applying.\n9fin replaces this broken infrastructure with a single platform that centralises proprietary credit data, deep analysis, and high-value workflows across global markets.Today, 9fin powers teams at 300+ blue-chip institutions worldwide, including global banks, asset managers, private equity firms, law firms, and advisors.\nThe business is scaling at exceptional speed, with rapid expansion in the US and best-in-class retention driven by deep workflow adoption.We’re at a defining inflection point.\nWith proven product-market fit and strong, global market pull, 9fin is accelerating toward becoming the category-defining platform for debt markets worldwide.What you'll work onThe team maintains a strong focus on impact, using technology to deliver value for the business.\nWhile we have a high-level vision from the business, we have autonomy to set our team goals and define our own success.\nWe take responsibility for our outcomes and emphasize proactive behaviours like ownership and accountability.As part of a cross functional team, lead projects by defining and designing systems, building proof of concepts, and delivering new service functionality\n- including APIs, data processing and automation\n- while collaborating with Product and ClientsDevelopment and engineering primarily on the backend services and web application hosted tools and systems of the 9fin platform.Play an impactful role within project teams as a senior IC, running code reviews, mentoring other developers, leadership & involvement in early research and experimentation with new technologies providing input for new features and products.Continually improve the 9fin codebase taking the chance to automate, refactor and document when it’s most impactful..Very diverse web platforms, from complex financial data modelling, complex access control business logic, capturing environmental, emission, energy data, incorporation of ML/AI prediction services, data visualisation serving and automation systems.Collaboration and teamwork: Cross functional teams are formed for all projects including the appropriate domain expertise from 9fin financial, legal and editorial colleagues.\nThis allows the best quality information and feedback to go directly to engineering project"
-    },
-    {
       "job_id": "4385063029",
       "job_title": "Software Engineer - Full Stack (London)",
       "company_name": "Edra",
@@ -1414,7 +1399,7 @@
       "company_name": "Wise",
       "location": "London Area, United Kingdom",
       "work_mode": "Remote",
-      "posted_at": "10 hours ago",
+      "posted_at": "16 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4481360899",
       "easy_apply": false,
@@ -1478,7 +1463,7 @@
       "company_name": "Just Eat Takeaway.com",
       "location": "London, England, United Kingdom",
       "work_mode": "Remote",
-      "posted_at": "20 hours ago",
+      "posted_at": "1 day ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4497595991",
       "easy_apply": false,
@@ -1558,7 +1543,7 @@
       "company_name": "Archer",
       "location": "London, England, United Kingdom",
       "work_mode": "Remote",
-      "posted_at": "1 day ago",
+      "posted_at": "2 days ago",
       "posted_iso": "2026-12-04",
       "job_url": "https://www.linkedin.com/jobs/view/4497397516",
       "easy_apply": false,
@@ -1615,22 +1600,6 @@
       ],
       "seniority": "Not Applicable",
       "description": "About The Team\nClickHouse is known for blazing-fast queries at petabyte scale, at a cost that makes real-time analytics practical. ClickHouse Cloud must deliver that promise to every customer, on every cloud, every day. The ClickHouse operator is the heart of ClickHouse Cloud. It turns a customer’s request into a running, performant ClickHouse cluster, then keeps it that way as it grows, upgrades, and changes. Thousands of clusters run under its supervision, across 35+ regions and all major cloud environments.\nWe build the foundational platform behind the most important features in ClickHouse Cloud, including cross-region clusters, stateless workers, and distributed cache. Our team spans India, Europe, and the United States, so we rely on clear writing and self-directed work. Design docs capture our decisions, and engineers own their work from first sketch to production rollout. Your closest collaborators are the teams that build on the operator, along with Product and Support.\nWhat you will do\n- Shape the evolution of the cloud operator and the wider ClickHouse Cloud offering.\n- Design, build, and maintain software for our cloud and on-premises services.\n- Help turn the operator into a modular platform, so other teams can add features with less effort.\n- Review designs and code from other teams, and help them meet our quality bar.\n- Take part in our on-call rotation and solve production incidents.\n- Work with Support engineers to resolve customer problems.\n- Proactively improve our services for security, stability, and reliability.\nWhat we are looking for\n- Professional software development experience in Go, C, C++, Java, or a similar language.\n- Experience building cloud infrastructure services on Kubernetes.\n- A track record of owning complex, cross-team work from design to delivery.\n- Experience running customer-facing cloud services that must stay up, with a strong record in operational excellence.\n- Experience working with large scale distributed data stores.\n- A BS, MS, or PhD in Computer Science, or equivalent practical experience.\nNice to have\n- Experience in security, privacy, and compliance.\n- Experience with Linux and container environments.\n- Contributions to open source projects.\n- Experience working across the major cloud providers.\n- A focus on designing high performance systems.\nPerks\n- Flexible work environment - ClickHouse is a globally distributed company and remote-friendly. We currently operate in over 25 countries.\n- Healthcare - Employer contributions towards your healthcare.\n- Equity in the company - Every new eligible team membe"
-    },
-    {
-      "job_id": "4488241332",
-      "job_title": "Senior Software Developer / Perl Developer",
-      "company_name": "Version 1",
-      "location": "Edinburgh, Scotland, United Kingdom",
-      "work_mode": "Remote",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-03",
-      "job_url": "https://www.linkedin.com/jobs/view/4488241332",
-      "easy_apply": false,
-      "categories": [
-        "software engineer developer remote uk typescript react python rust golang"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Company Description\nVersion 1 has celebrated 30 years in business and continues to be trusted by global brands to deliver technology and transformation solutions that drive customer success. Our deep expertise enables our customers to navigate the rapidly evolving technology landscape. We foster strong partnerships with global technology leaders including Microsoft, AWS, Oracle, Red Hat, OutSystems, Snowflake, ensuring that our customers are provided with the highest quality solutions and services.\nWe’re an award-winning employer reflecting how our employees are at the very heart of what we do:\n- UK & Ireland's premier AWS, Microsoft & Oracle partner\n- 3300+ strong, €350/£300m revenue business\n- 10+ years as a Great Place to Work in Ireland & UK\n- Best Workplace for Women in the UK & Ireland by GPTW\n- Best Workplace for Wellbeing in the UK by GPTW\nWe’re a core values driven company, we hire people who share our values, and we reward those who display and foster them, it’s deeply embedded within our DNA. Invest in us and we’ll invest in you!.\nJob Description\nWe are seeking an experienced Senior Software Engineer with strong Perl development expertise to design, develop, maintain, and enhance business-critical applications and services. The successful candidate will work within Agile delivery teams, contributing to the full software development lifecycle while ensuring high-quality, scalable, and secure solutions.\nKey Responsibilities\n- Design, develop, and maintain enterprise applications using Perl.\n- Develop scalable backend services, APIs, and integrations with internal and external systems.\n- Analyze business requirements and translate them into technical solutions.\n- Write clean, maintainable, and well-documented code following engineering best practices.\n- Perform code reviews and provide technical guidance to team members.\n- Troubleshoot and resolve production issues and performance bottlenecks.\n- Collaborate with cross-functional teams including Product Owners, Architects, QA Engineers, and DevOps teams.\n- Participate in Agile ceremonies including sprint planning, daily stand-ups, retrospectives, and backlog refinement.\n- Contribute to CI/CD pipeline development and automation initiatives.\n- Support application deployments, monitoring, and operational excellence activities.\nQualifications\nEssential Skills & Experience\n- Strong hands-on experience developing applications in Perl.\n- Experience with modern Perl frameworks and modules.\n- Strong understanding of software engineering principles and design patterns.\n- Experience working with RESTful APIs"
     },
     {
       "job_id": "4470938128",
@@ -1727,6 +1696,22 @@
       ],
       "seniority": "Not Applicable",
       "description": "About The Role\nTaktile empowers financial institutions to transform into truly AI-native organizations. We’re growing rapidly with enterprise customers across banks and insurance companies, and we’re looking for a Senior Full-Stack Engineer to join our Core Engine group.\nWe are building a platform for creating, publishing, and executing AI-powered agents that help teams automate complex workflows in financial services. TheCore Engine owns the agent execution runtime, tool orchestration, and platform infrastructure that makes this possible, including the conversational copilot experiences built on top of it across the product.\nWe are hiring a Full-Stack Engineer to help build and ship production features across this entire stack, from the agent runtime and tool orchestration layer in the backend, to the conversational copilot experiences users interact with every day. You'll work alongside experienced engineers, contribute to real product impact from day one, and grow your skills in a fast-moving, high-ownership environment.\nWhat You'll Do\n- Build and ship features end-to-end for Taktile's AI agent platform: backend in Python (FastAPI) on AWS serverless infrastructure, and frontend in React and TypeScript.\n- Build conversational copilot experiences end to end: chat UI components, streaming responses, rich in-chat interactions, and human-in-the-loop approvals.\n- Improve how agents run, how they connect to external tools, and how they behave when something goes wrong.\n- Own your work end-to-end: collaborate on scope, implement, test, release, and iterate based on real usage and customer feedback.\n- Use leading-edge AI tools (e.g. Claude) on a daily basis to move faster, improve quality, and build AI-native capabilities where it makes sense.\n- Review pull requests with depth, improve test coverage and CI/CD, and raise the bar on reliability and engineering excellence.\n- Engage actively in team rituals such as daily syncs, planning sessions, demos, and technical deep-dive discussions.\n- Grow as an individual and accelerate your career by learning from experienced team members, contributing to a foundational layer of the product, and joining cross-team learning groups.\n- For career growth at Taktile, this role will involve daytime ops duty and at some point joining an on-call rotation, so you need to have passion for owning systems end to end and grow your DevSecOps skills as well.\nTeam's tech stack\n- Backend: Python (FastAPI, Pydantic)\n- Frontend: React, TypeScript\n- Data: DynamoDB, Postgres\n- Cloud: AWS serverless (Lambda, API Gateway)\n- AI: LLM orchestratio"
+    },
+    {
+      "job_id": "4478799419",
+      "job_title": "Software Engineer - Graph Analytics",
+      "company_name": "Neo4j",
+      "location": "London Area, United Kingdom",
+      "work_mode": "Remote",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-03",
+      "job_url": "https://www.linkedin.com/jobs/view/4478799419",
+      "easy_apply": false,
+      "categories": [
+        "software engineer developer remote uk typescript react python rust golang"
+      ],
+      "seniority": "Associate",
+      "description": "About Neo4j\nNeo4j is the graph intelligence platform that transforms data into knowledge to power the next generation of intelligent applications and AI systems. It includes enterprise-ready knowledge graphs for accurate, explainable, and governed AI; the most comprehensive, trusted, and easy-to-deploy graph capabilities across any environment and data source; and an unmatched ecosystem trusted by 84 of the Fortune 100 and supported by the world’s largest graph community. Intelligence that works. Results that matter.\nBuilt to work everywhere and integrate with everything across every cloud for dynamic, personalized, and autonomous AI systems. We deliver quicker results, contextual knowledge, and solutions that impact customers and employees across the business.\nOur Vision\nAt Neo4j, we have always strived to help the world make sense of data.\nAs business, society and knowledge become increasingly connected, our technology promotes innovation by helping organizations to find and understand data relationships. We created, drive and lead the graph database category, and we’re disrupting how organizations leverage their data to innovate and stay competitive.\nThe Team\nDo you have a passion for large-scale cloud systems, graph technology, and robust system design? Are you eager to build scalable infrastructure while creating seamless developer experiences? Here at Neo4j, we are building a high-performance cloud platform for graph algorithms and machine learning to help the world make sense of data—from detecting financial fraud and driving real-time recommendations to powering cutting-edge knowledge graphs.\nRole\nAs a Developer on our team, you will sit at the intersection of our entire platform ecosystem. You will gain hands-on experience bridging cloud infrastructure, robust backend services, and user-facing client code. In this role, you will actively contribute to:\n- Telemetry & User Observability: Building tools and metrics that give users clear insights into platform health and job execution.\n- Data Transfer & Performance: Optimizing pipelines for seamless data ingestion and streaming between client environments and our cloud backend.\n- Developer UX Improvements: Refining client interfaces and integration points to ensure our platform is intuitive, fast, and easy to adopt.\nThis is an opportunity to directly impact the tools our global customer base relies on every day, working alongside a supportive team that will help you sharpen your skills across the full technology stack.\nWhat You'll Do\n- Improve Neo4j’s Graph Data Science platform, focusing on its int"
     },
     {
       "job_id": "4488208345",
@@ -2102,7 +2087,7 @@
       "company_name": "CodeVerse",
       "location": "London Area, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-03",
       "job_url": "https://www.linkedin.com/jobs/view/4497892948",
       "easy_apply": true,
@@ -2534,7 +2519,7 @@
       "company_name": "Ncounter Technology Recruitment",
       "location": "Hampshire, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "12 hours ago",
+      "posted_at": "18 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4497748439",
       "easy_apply": true,
@@ -2726,7 +2711,7 @@
       "company_name": "Kybera",
       "location": "London Area, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "7 hours ago",
+      "posted_at": "13 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4496174304",
       "easy_apply": true,
@@ -2745,6 +2730,22 @@
       "posted_at": "3 days ago",
       "posted_iso": "2026-12-02",
       "job_url": "https://www.linkedin.com/jobs/view/4495182338",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Working at CreateFuture\nCreateFuture is an AI-native consulting partner where people do work that matters and are supported to do it well. We work alongside organisations such as PayPal, adidas, NatWest, FanDuel and Money Saving Expert, building digital products and services that make a difference while always putting people first.\nWe’re a team of creators. We write code, shape delivery, build go-to-market strategies, develop AI solutions and create the practices that support our people. We work side by side with our clients, challenging what’s not working and helping them to build the future. Our commitment to craft, quality, and culture has helped us scale to over 600 people in just a few years.\nCreateFuture is a Great Place to Work-Certified™ company and has won Best Workplaces UK multiple years in a row.\nJoin us on our journey. Let’s create tomorrow, together, today.\nAbout The Role And Team\nWe are looking for an experienced Lead DevSecOps Engineer to join our growing Security practice. In this role you will drive cloud and application security across client engagements — embedding security thinking into every stage of the SDLC, platform building, mentoring engineers, and helping CreateFuture build world-class DevSecOps capabilities.\nOur clients span regulated and high-stakes industries including iGaming, healthcare-tech, e-commerce, and financial services. You will work hands-on with these clients — conducting threat modelling, secure architecture reviews, and penetration testing — while also shaping the internal AI-powered security tooling that sets CreateFuture apart.\nWhat You'll Be Doing\n- Cloud Security – Own the cloud security posture for clients, designing and implementing security controls across AWS and Azure using Terraform (including Control Tower, Security Hub, GuardDuty, Azure Entra ID, Defender, and Sentinel) while driving continuous posture improvements (CSPM).\n- Application Security – Own the application security posture for clients, establishing frameworks covering secure development policy and AppSec Maturity Models while performing architecture and code reviews to guide them from current to target state.\n- Security Assessment – Deliver security assessments across client projects, incorporating application and infrastructure penetration testing, automated cloud infrastructure scanning, and in-depth reviews of architecture and source code security to provide actionable remediation guidance.\n- AI-Powered Security Tooling and Platform – Build and evolve AI-driven security tooling and platform using Claude Code skills, hosted agents via "
+    },
+    {
+      "job_id": "4495175821",
+      "job_title": "Lead DevSecOps Engineer",
+      "company_name": "CreateFuture",
+      "location": "London, England, United Kingdom",
+      "work_mode": "Hybrid / On-site",
+      "posted_at": "3 days ago",
+      "posted_iso": "2026-12-02",
+      "job_url": "https://www.linkedin.com/jobs/view/4495175821",
       "easy_apply": true,
       "categories": [
         "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
@@ -2886,7 +2887,7 @@
       "company_name": "Wissen Technology",
       "location": "Glasgow, Scotland, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-02",
       "job_url": "https://www.linkedin.com/jobs/view/4497279939",
       "easy_apply": true,
@@ -3281,22 +3282,6 @@
       "description": "Senior Platform Engineer\n• Senior Platform Engineer – Birmingham\n• Salary up to £90,000 plus benefits\n• SC cleared or SC eligible candidates required\n• Build and improve secure cloud platforms while developing deeper expertise across modern platform tooling\nABOUT THE CLIENT\nOur client is a global technology consultancy delivering secure digital transformation programmes across the UK public sector. Its engineering teams design and operate modern cloud platforms that support critical services used by millions of people. Due to continued investment and programme growth, they are expanding their Platform Engineering capability.\nTHE BENEFITS\n• Flexible hybrid working, typically around 1-2 days a week onsite\n• Clear technical career progression and leadership pathways\n• Access to industry-recognised certifications, training and mentoring\n• Work on large-scale national digital transformation programmes\n• Strong engineering community with knowledge sharing and collaboration\n• Flexible benefits package and wellbeing support\nTHE PLATFORM ENGINEER ROLE\nAs a Platform Engineer, you will join an agile engineering team building and improving secure, reliable cloud platforms for major UK public sector programmes. The role is predominantly hands-on and offers scope to become a go-to engineer in your specialist area while broadening your experience across the wider platform stack.\n• Build and maintain cloud infrastructure using AWS and Terraform\n• Support containerised services using Docker and Kubernetes\n• Develop and improve CI/CD pipelines and deployment automation\n• Troubleshoot Linux-based production environments and improve reliability\n• Own defined areas of delivery and contribute to technical decisions\n• Share knowledge, onboard colleagues and support less experienced engineers\nPLATFORM ENGINEER ESSENTIAL SKILLS\n• Commercial Platform Engineering, DevOps or Cloud Engineering experience\n• Hands-on AWS experience in a production environment\n• Infrastructure as Code experience using Terraform\n• Strong Linux knowledge, including troubleshooting and scripting\n• Experience with Git and modern software delivery practices\n• Exposure to containers, CI/CD and automation tooling\n• Clear communication and a willingness to support and share knowledge with others\nCandidates must be willing and eligible to obtain SC clearance. The role is aligned to Telford, although travel to client or other UK sites may be required.\nTO BE CONSIDERED\nPlease either apply through this advert or email me directly via kelly.harvey@searchability.com. For further information, please call me on 0203 8"
     },
     {
-      "job_id": "4498181108",
-      "job_title": "DevOps Engineer",
-      "company_name": "PNTaaS Ltd",
-      "location": "Edinburgh, Scotland, United Kingdom",
-      "work_mode": "Hybrid / On-site",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-03",
-      "job_url": "https://www.linkedin.com/jobs/view/4498181108",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Entry level",
-      "description": "DevOps Engineer\nPNTaaS Ltd: Edinburgh, Scotland\nSalary: £45,000 – £75,000, depending on experience and match to requirements\nLocation: Edinburgh / central belt of Scotland, but with highly flexible and hybrid working arrangements.\nContract: Permanent, full-time\nJob Summary\nWe are looking for a skilled DevOps Engineer to join our team and play a critical role in streamlining development and operations processes. This position focuses on building and maintaining robust CI/CD pipelines, automating testing and deployment workflows, and improving system observability and monitoring to ensure high availability and performance.\nResponsibilities will include:\n· Design, implement, and maintain efficient CI/CD pipelines to support development and operations teams.\n· Enable seamless integration and delivery processes to accelerate software release cycles.\n· Automate repetitive tasks, including testing, build processes, and deployment workflows.\n· Leverage infrastructure-as-code (IaC) practices to manage and scale infrastructure.\n· Develop and enhance system monitoring, logging, and alerting solutions to ensure proactive issue identification and resolution.\n· Implement observability tools to provide actionable insights into application and system performance.\n· Work closely with IT, development, and operations teams to ensure smooth and secure software deployments.\n· Contribute to the adoption of DevOps best practices across the organization.\n· Optimize system performance, resource utilization, and application reliability.\n· Troubleshoot and resolve infrastructure and application issues to maintain system stability.\nJob Requirements\nThe following are highly desirable for consideration:\n· Strong experience with CI/CD tools such as Jenkins and GitHub Actions.\n· Proficiency in scripting and automation using tools like Python, Bash, or PowerShell.\n· Experience with containerization and orchestration platforms like Docker and Kubernetes.\n· Experience with migrating SVN repositories to Git.\n· Familiarity with AWS including their managed DevOps tools. Experience with AWS GovCloud is a plus.\n· Knowledge of infrastructure-as-code (IaC) tools such as Terraform or CloudFormation.\n· Familiarity with security practices in DevOps, including vulnerability scanning and patch management.\n· Certification in cloud platforms (AWS Certified DevOps Engineer, Azure DevOps Engineer Expert, etc.) is a plus.\n· Familiarity with compliance standards such as ISO 27001, GDPR, SOC 2, FedRAMP is a plus.\nIf you meet most but not all of the above requirements, we encourage you to still apply. We hav"
-    },
-    {
       "job_id": "4494559502",
       "job_title": "DevOps Engineer",
       "company_name": "Corecom Consulting",
@@ -3446,7 +3431,7 @@
       "company_name": "Darktrace",
       "location": "Greater Cambridge Area",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "12 hours ago",
+      "posted_at": "18 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4426835091",
       "easy_apply": true,
@@ -3574,7 +3559,7 @@
       "company_name": "Goaco",
       "location": "London Area, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "1 day ago",
+      "posted_at": "2 days ago",
       "posted_iso": "2026-12-04",
       "job_url": "https://www.linkedin.com/jobs/view/4495772715",
       "easy_apply": true,
@@ -4038,7 +4023,7 @@
       "company_name": "Hunter Bond",
       "location": "London Area, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "2 hours ago",
+      "posted_at": "8 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4496168829",
       "easy_apply": true,
@@ -4374,7 +4359,7 @@
       "company_name": "Datamatics",
       "location": "Brighton, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-02",
       "job_url": "https://www.linkedin.com/jobs/view/4495163016",
       "easy_apply": true,
@@ -4630,7 +4615,7 @@
       "company_name": "Syncarp",
       "location": "Glasgow, Scotland, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-03",
       "job_url": "https://www.linkedin.com/jobs/view/4498114636",
       "easy_apply": true,
@@ -5238,7 +5223,7 @@
       "company_name": "Impact Energy Partners - Part of Commercial Services Group",
       "location": "Suffolk, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "8 hours ago",
+      "posted_at": "14 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4497752667",
       "easy_apply": true,
@@ -5279,22 +5264,6 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "SAP Finance Programme Manager – S/4HANA Public Cloud\nOverview\nWe are seeking an experienced SAP Finance Programme Manager to support an SAP S/4HANA Public Cloud transformation.\nThe role requires a strong understanding of finance transformation, SAP delivery and stakeholder management, with the ability to coordinate business and technology teams throughout the programme lifecycle.\nKey Responsibilities\n- Lead and coordinate SAP Finance transformation activities across the programme.\n- Manage delivery plans, milestones, risks, issues and dependencies.\n- Engage with senior finance stakeholders and business leadership to maintain alignment on programme objectives.\n- Coordinate functional, technical and business teams to support effective delivery.\n- Oversee finance process design and its alignment with the wider SAP solution.\n- Manage governance, reporting and stakeholder communications.\n- Support testing, deployment, cutover and go-live readiness as required.\n- Ensure programme activities remain aligned with agreed scope, timelines and business objectives.\nRequired Experience\n- Proven experience managing SAP Finance programmes or major transformation workstreams.\n- Strong understanding of SAP S/4HANA Finance.\n- Experience delivering SAP S/4HANA Public Cloud implementations.\n- Demonstrable finance transformation and business stakeholder management experience.\n- Strong programme governance, planning and delivery management capabilities.\n- Experience coordinating cross-functional teams across complex SAP implementations.\nDesirable Experience\n- Experience delivering programmes through go-live.\n- Experience in complex enterprise transformation environments.\n- Knowledge of SAP Public Cloud delivery approaches and associated implementation considerations.\nHow to Apply\nIf you have experience leading SAP Finance transformation programmes, particularly within S/4HANA Public Cloud, please apply with an up-to-date CV outlining your programme leadership experience and relevant implementations."
-    },
-    {
-      "job_id": "4487151998",
-      "job_title": "Senior Delivery Manager",
-      "company_name": "Methods",
-      "location": "Manchester, England, United Kingdom",
-      "work_mode": "Hybrid / On-site",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-11-30",
-      "job_url": "https://www.linkedin.com/jobs/view/4487151998",
-      "easy_apply": true,
-      "categories": [
-        "project manager programme manager delivery manager prince2 pmp PMO"
-      ],
-      "seniority": "Not Applicable",
-      "description": "Job title: Senior Delivery Manager\nTeam: Data and AI team.\nLocation: This role will be hybrid and require 2 days per week on-site in Manchester or Derby.\nAs a Senior Delivery Manager , you will be responsible for the effective delivery of complex and high-risk products/projects and services. working closely with all roles in a multidisciplinary team on client projects, driving the initiation, planning, implementation and close down phases in line with client goals and strategic objectives.\nYou will be:\n- Building and maintaining delivery teams, ensuring they are motivated, collaborating and working well\n- Managing complex internal and external dependencies.\n- Managing risk identification, mitigation, escalation and resolution.\n- Acting as the escalation point and resolve large or high-risk commercial management issues.\n- Managing client/stakeholder engagement activities, including project reporting\n- Able to communicate efficiently and effectively\n- Able to remove blockers or impediments that affect plans and can develop a plan for difficult situations\nRequirements\nYou will demonstrate:\n- You must have 10+ years managing successful technologically driven projects using agile methodology, delivering enterprise IT programmes\n- Experience in applying delivery methodologies in practice and can identify and compare the best processes or delivery methods to use, and being able to adapt this to the clients' needs\n- Experience in managing complex data projects\n- Experience in managing multi-disciplinary teams\n- Experience in managing challenging client relationships\n- Experience in using project management software, such as Jira or Microsoft planner\n- Ability to lead teams in Agile and other delivery methodologies.\n- Ability to take responsibility for relationships with contracted suppliers.\n- Ability to remove blockers or impediments that affect plans and can develop a plan for difficult situations\n- Managing complex internal and external dependencies.\n- Knowledge of how to lead a continual planning process in a very complex environment.\n- Ability to identify issues with current delivery processes\nYou may also have desirable skills and experience:\n- Knowledge of tools, languages and methodologies used to deliver data-centric projects\n- You know how to lead a team through the different phases of the delivery product life cycle.\n- Promote best practice and continued development across the business\n- Knowledge and experience identifying further follow on opportunities\nSecurity Clearance:\nUKSV (United Kingdom Security Vetting) clearance is required for this role, w"
     },
     {
       "job_id": "4497533482",
@@ -5567,6 +5536,22 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "My client is a mission driven, high energy, fast paced Fintech founded in 2012 since when it has experienced significant growth. Now a subsidiary of a global bank, but continuing to trade independently, they are continuing to grow and evolve - at pace!\nThey wish to hire a Senior Technical Project Manager who speaks French fluently.\nBasic salary to £105k, bonus, pension and full benefits package.\nLondon based - Hybrid working.\nMain Purpose of Role\nYou will play a crucial role in managing the successful delivery of multiple complex client projects in parallel throughout the Software Development Life Cycle (SDLC). In this capacity, you will serve as the primary point of contact for clients, ensuring that their technical and functional business requirements are met while maintaining high levels of satisfaction. Your expertise in project management will empower you to lead diverse teams effectively, fostering collaboration and driving excellence in project execution.\nThey are looking for a proactive leader who is detail-oriented and possesses exceptional verbal and written communication skills to facilitate seamless interactions between clients and internal teams.\nRole Requirements:\n- Industry Interest : A keen interest in the FinTech, with an understanding of current trends and challenges.\n- Portal Application Experience : Proven experience in delivering externally-facing (web-based) portal applications, with a focus on user experience and functionality.\n- Team Leadership : A people-oriented leader capable of building a strong team ethos, motivating team members, and fostering collaboration to achieve project goals.\n- Proactive Mindset : A pragmatic, solution-oriented approach to challenges, with the ability to identify opportunities and implement effective strategies.\n- Project Management Skills : Demonstrated ability to manage multiple projects and workstreams in a dynamic environment, ensuring timely delivery and quality outcomes.\n- Organisational Skills : Strong organisational capabilities that permeate throughout the program, with a focus on the right level of detail to optimise progress.\n- Stakeholder Management : Ability to develop and maintain key relationships with a variety of internal and external stakeholders at a senior level, ensuring alignment and support for project initiatives.\n- Commercial Acumen : A solid understanding of commercial principles and the ability to align project outcomes with business objectives.\n- Self-Starter : A proactive individual who can work independently and set a positive example for the project team, driving initiat"
+    },
+    {
+      "job_id": "4498536185",
+      "job_title": "Architectural Project Manager",
+      "company_name": "GRØ CAREERS",
+      "location": "London Area, United Kingdom",
+      "work_mode": "Hybrid / On-site",
+      "posted_at": "1 day ago",
+      "posted_iso": "2026-12-04",
+      "job_url": "https://www.linkedin.com/jobs/view/4498536185",
+      "easy_apply": true,
+      "categories": [
+        "project manager programme manager delivery manager prince2 pmp PMO"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Own the Programme on a Flagship Hospitality Scheme | Globally Renowned Design Studio | GRØ Exclusive\nEvery landmark project has someone holding it together.\nNot the name on the drawings. The person who knows exactly where every consultant is, what's coming next and what happens if it doesn't arrive on time.\nOn this project, that person could be you.\nThe project\nA globally renowned design studio is the lead design consultant on a landmark hospitality scheme in the Middle East. Several principal components. A dozen specialist consultants. Contributors spread across the globe.\nIt's in its early design stages, so the programme hasn't been set in stone. The studio needs someone to build it, own it and keep everyone moving in the same direction.\nGRØ Careers has been exclusively appointed to find that person.\nWhy an architect?\nConstruction planners schedule what gets built. This role is about how the design gets there.\nKnowing why a structural revision holds up a façade package, or why a late brief change ripples through three disciplines, comes from having been inside the design process yourself. That understanding is exactly what the studio is looking for.\nA week in the role might look like…\nMonday: Pulling the latest consultant programmes into the master schedule and testing what a slipped engineering package means for the next milestone.\nWednesday: Leading a programme review with consultants across several time zones, agreeing dates and holding people to them.\nFriday: Sitting down with the project's senior leadership, giving them a clear, honest picture of progress, risk and the decisions that need making.\nWhat you'll bring\n- Hands-on experience running early RIBA Stage design programmes on large-scale, complex projects\n- Confidence in Microsoft Project is highly desired\n- The presence to deal directly with clients, hold consultants to dates, and present progress to senior leaders\n- International or Middle East experience, or an interest in document control and project controls, would help someone stand out (neither is essential)\nWhat you'll gain\n- Ownership of the programme on a flagship scheme, from an early stage\n- Close exposure to senior leadership, the client team, and a diverse international consultant team\n- A dedicated, strategic role that uses your architectural training in a broader way\n- A job title that reflects your background and the level you're working at\n- A collaborative Central London studio with hybrid working\nReady for the bigger picture?\nYou might be an experienced architect who has become the go-to person for the programme on major, "
     },
     {
       "job_id": "4496109186",
@@ -6822,7 +6807,7 @@
       "company_name": "Cornerstone Robotics UK",
       "location": "Portsmouth, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-03",
       "job_url": "https://www.linkedin.com/jobs/view/4497875955",
       "easy_apply": true,
@@ -6838,7 +6823,7 @@
       "company_name": "DPD UK",
       "location": "Bridgwater, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "12 hours ago",
+      "posted_at": "18 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4490700752",
       "easy_apply": true,
@@ -7686,7 +7671,7 @@
       "company_name": "BMS Performance",
       "location": "Liverpool, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-01",
       "job_url": "https://www.linkedin.com/jobs/view/4496259793",
       "easy_apply": true,
@@ -7718,7 +7703,7 @@
       "company_name": "TCL Electronics Europe",
       "location": "Maidenhead, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-01",
       "job_url": "https://www.linkedin.com/jobs/view/4496249397",
       "easy_apply": true,
@@ -8031,22 +8016,6 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "The Company\nWe’re partnering with an established digital marketing agency based in central Bournemouth. They work with a varied portfolio of clients across the UK and internationally, delivering campaigns across SEO, PPC, paid social and wider digital marketing.\nThe agency has built a collaborative and down-to-earth culture, with plenty of opportunities for people to develop their careers and take on greater ownership as they progress.\nThey are looking for an Account Manager, but also open to considering Senior Account Manager level candidates.\nThe Role\nThis is a client-facing role where you’ll manage your own portfolio of accounts and oversee the delivery of digital marketing campaigns across SEO, PPC and paid social.\nYou’ll act as the main point of contact for your clients, leading meetings, explaining performance and ensuring activity remains aligned with their objectives. You won’t be expected to personally implement every campaign, as you’ll work closely with Account Executives and channel specialists who will handle the day-to-day delivery.\nYour focus will be on keeping campaigns moving, reviewing results, making recommendations and giving clients confidence in the work being delivered. You’ll also contribute to pitches, audits and identifying opportunities to develop existing accounts.\nAt Senior Account Manager level, you’ll take greater ownership of client strategy, handle more challenging conversations and support the development of junior members of the team. You may also work alongside an Account Manager on some of the agency’s larger accounts.\nSkills & Experience\nYou’ll need previous experience working within a digital marketing agency, ideally in an Account Manager, Senior Account Manager or experienced Account Executive position.\nYou’ll be comfortable discussing SEO, PPC and paid social performance with clients and translating campaign data into clear recommendations.\nYou’ll have experience leading client meetings, managing expectations and keeping multiple campaigns and stakeholders moving in the right direction.\nA working knowledge of GA4, Excel or Google Sheets and digital reporting will be important.\nExperience supporting pitches, growing existing accounts or working with lead generation and ecommerce clients would be beneficial.\nFor the Senior Account Manager level, previous experience owning client strategy, handling difficult conversations and line-managing or mentoring colleagues will be important.\nYou’ll need to be able to work from the Bournemouth office twice a week.\nBenefits\nAlongside the opportunity to join a supportive agency "
-    },
-    {
-      "job_id": "4498569046",
-      "job_title": "Account Manager",
-      "company_name": "Navitas Safety",
-      "location": "Glasgow, Scotland, United Kingdom",
-      "work_mode": "Hybrid / On-site",
-      "posted_at": "1 day ago",
-      "posted_iso": "2026-12-04",
-      "job_url": "https://www.linkedin.com/jobs/view/4498569046",
-      "easy_apply": true,
-      "categories": [
-        "marketing digital growth sales account executive business development customer success"
-      ],
-      "seniority": "Entry level",
-      "description": "Location : Glasgow, Hybrid (3 x days in the office)\nContract : Full-time, Permanent\nReporting to : Account Management Team Leader\nSalary: £28,000 - £32,000 Base + Individual and Team Bonus/Commission\nAbout Navitas Safety\nNavitas Safety is a fast-growing technology business helping hospitality, leisure, care, catering, and food service operators run safer, smarter, and more compliant operations.\nOur platform combines digital food safety software, smart temperature monitoring, training, audits, and compliance tools to give multi-site operators better visibility, control, and confidence across their estates.\nWe work with well-known brands across hospitality, hotels, QSR, care, contract catering, stadia, and leisure. As we grow, we need an experienced Account Manager who can look after these customers, expand what they buy from us, and turn new leads into customers.\nThe Role\nThis role is for an Account Manager who has already run their own book of business and wants real commercial responsibility. You will own your portfolio from day one, with the autonomy to nurture, protect, and grow it. This is also a dual role: alongside your portfolio, you will demo our platform to marketing-qualified leads (MQLs) and convert them into new customers, earning individual commission on every new deal you close.\nYou will act as the primary commercial point of contact for your client portfolio. You will build client relationships, drive platform adoption, secure contract renewals, and proactively expand account lifetime value through upselling and cross-selling.\nOur Mindset: Account Management is a primary growth engine at Navitas. We expect you to run your portfolio like your own business unit, balancing proactive customer support with sharp commercial execution.\nWhat You’ll Be Doing\n- Manage Your Own Book of Business: Take direct commercial ownership of an assigned portfolio of Navitas client accounts, building relationships with key operational and compliance stakeholders.\n- Drive Portfolio Revenue Growth: Proactively identify, negotiate, and close expansion opportunities, including adding new sites, expanding software modules, installing smart hardware, and delivering training packages.\n- Protect & Retain Revenue: Manage contract renewal cycles, track usage metrics, and tackle early warning signs of churn to keep retention high across your estate.\n- Convert New Business: Demo our platform to marketing-qualified leads (MQLs) and convert them into new customers, earning additional commission on every new deal you close.\n- Customer Business Reviews: Host regular phone/video"
     },
     {
       "job_id": "4496752302",
@@ -8415,6 +8384,22 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "Amazon Account Manager\nPatrick Murray and 3Search are working with one of the fastest-growing consumer wellness brands in the UK to recruit an Amazon Account Manager.\nSalary: £55-60k + Bonus + Benefits\nLocation & Working Model: West London - Mainly Office Based\nKey Role Feature: Own the Amazon UK and Pan-European relationship for one of the UK's fastest-growing wellness brands.\nOur client is one of the UK's most exciting consumer wellness success stories, combining category-leading innovation with a highly engaged customer community and strong momentum across both retail and ecommerce channels.\nFollowing significant growth across the UK and Europe, the business is now looking to appoint an ambitious Amazon Account Manager to lead its most important ecommerce partnership. This is a highly visible role with significant ownership, responsible for driving Amazon growth across multiple European markets whilst helping shape the wider ecommerce strategy of the business.\nThe successful Amazon Account Manager will own the Amazon relationship end-to-end, working closely with agency partners, internal stakeholders and retail media networks to accelerate growth, expand international reach and maximise commercial performance.\nThe Amazon Account Manager will:\n- Own the Amazon UK and Pan-European relationship\n- Develop and execute the ecommerce growth strategy across Amazon\n- Deliver revenue, profit and market share growth objectives\n- Manage agency partners and external ecommerce specialists\n- Drive retail media performance across multiple platforms\n- Act as a key contributor to the wider commercial growth strategy\n- Commercial Ownership & Growth Strategy\nThe Amazon Account Manager will:\n- Lead annual planning and ecommerce growth initiatives\n- Develop and execute Joint Business Plans with Amazon\n- Own the customer P&L and associated commercial targets\n- Identify opportunities for international marketplace expansion\n- Drive profitable growth across Amazon UK and European marketplaces\n- Deliver strategic recommendations that support long-term channel development\n- Customer Management & Strategic Partnerships\nThe role requires:\n- Building and maintaining strong relationships with Amazon stakeholders\n- Leading annual negotiations and commercial planning cycles\n- Influencing key decision-makers both internally and externally\n- Managing agency partnerships to ensure delivery against objectives\n- Driving accountability and performance across external partners\n- Identifying opportunities to strengthen channel performance and collaboration\n- Retail Media & Ecommerce Activatio"
+    },
+    {
+      "job_id": "4496390813",
+      "job_title": "Senior National Account Manager",
+      "company_name": "Marvel FMCG - Certified B Corporation®",
+      "location": "United Kingdom",
+      "work_mode": "Hybrid / On-site",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-11-30",
+      "job_url": "https://www.linkedin.com/jobs/view/4496390813",
+      "easy_apply": true,
+      "categories": [
+        "marketing digital growth sales account executive business development customer success"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Ever wanted to be the person who puts a brand on the map? Here's your shot.\nWe're working with a new energy drink brand to the UK, it's arrived at exactly the right moment. More than a third of UK energy drink buyers say the usual options have too much sugar, too many calories or too many artificial ingredients. This brand is the answer they've been looking for. Now it needs a Senior National Account Manager to take it into grocery and convenience and make it a name on shelf.\nWhy should you care?\nBecause this is a build job, not a maintain job. The brand has launched online, so grocery and convenience are wide open for you to shape. There's no long list of inherited accounts to babysit. There's a brilliant product in one of the fastest-growing parts of soft drinks, with the backing of a big business and the energy of a challenger brand. Do it well and you'll be the person who built its UK retail story, which is a great one to tell for the rest of your career.\nWhat you'll actually be doing\n- Hunting out new business and opening doors with grocery and convenience customers\n- Pitching the brand and landing listings that stick\n- Building strong relationships with buyers so you're their go-to for clean energy\n- Writing joint business plans that turn first listings into real growth\n- Planning promotions and making sure the brand is on shelf, visible and selling\n- Owning your numbers: volume, value, margin and forecasts\n- Working with marketing and supply teams so every launch lands properly\nWho you are\nYou're a hunter. You love the thrill of a new listing, you're not afraid to pick up the phone, and \"no\" just means \"not yet\". You're commercially sharp, self-motivated and you get excited about building something rather than looking after what's already there. You must have FMCG experience in soft drinks, with no exceptions. You'll understand how the category works, how buyers think and what it takes to win space on shelf. You'll have worked at National Account Manager level or above in grocery or convenience, with a track record of winning new business. Energy or functional drinks experience is a bonus.\nWays of working: Home based with some travel to London\nInterested?\nDrop me a line (Rich Howell, rich@marvelfmcg.co.uk) and let's talk.\nHow can we make our recruitment process more accessible for you? You can always talk to us about any adjustments you need to make your life easier.\nWe're always open to your thoughts and suggestions to make what we do more accessible. Get in touch and let's work together to make recruitment fair for everyone.\nFeedback is extremel"
     },
     {
       "job_id": "4497613627",
@@ -8934,7 +8919,7 @@
       "company_name": "Lyra Health",
       "location": "London, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "21 hours ago",
+      "posted_at": "1 day ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4497521622",
       "easy_apply": true,
@@ -8950,7 +8935,7 @@
       "company_name": "AND Digital",
       "location": "London, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "11 hours ago",
+      "posted_at": "17 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4490717865",
       "easy_apply": true,
@@ -8998,7 +8983,7 @@
       "company_name": "QuantumLoopAi",
       "location": "London, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-01",
       "job_url": "https://www.linkedin.com/jobs/view/4496564700",
       "easy_apply": true,
@@ -9318,7 +9303,7 @@
       "company_name": "Mondrian Alpha",
       "location": "London Area, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "15 hours ago",
+      "posted_at": "21 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4498879723",
       "easy_apply": true,
@@ -9702,7 +9687,7 @@
       "company_name": "UK Atomic Energy Authority",
       "location": "Abingdon-On-Thames, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "13 hours ago",
+      "posted_at": "19 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4490722701",
       "easy_apply": true,
@@ -9830,7 +9815,7 @@
       "company_name": "Walker & Sloan Ltd | Certified B Corp",
       "location": "Northampton, England, United Kingdom",
       "work_mode": "Hybrid / On-site",
-      "posted_at": "1 hour ago",
+      "posted_at": "7 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4497764541",
       "easy_apply": true,
@@ -10369,22 +10354,6 @@
       "description": "Location: Seattle, WA (Hybrid)\nAbout Storable\nAt Storable, we're redefining property management for specialty real estate. Powered by AI and three decades of industry data, Storable empowers over 33,000 self-storage facilities with the industry's only fully integrated technology platform. Our end-to-end solutions—from management software and demand generation to CRM tools and delinquency solutions—help storage operators streamline workflows, attract tenants, and grow revenue. Dedicated to empowering self-storage owners and operators, Storable helps you Win More every day. Explore our platform solutions at storable.com.\nThe role\nStorable brings together many products, built at different times on different systems. Operators, partners and AI agents need to work with all of them as one platform, and every call can reach tenant records, payments and facility access. You'll own how everyone builds on Storable, end to end: one consistent set of APIs across our products, a secure MCP server that lets AI agents act on Storable safely, and the standards underneath that keep every interface consistent and reliable.\nWhat you'll do\n- Own the API layer that makes Storable's products work as one platform: one consistent way to reach tenants, units, leases and payments, whichever product they live in.\n- Define the shared resource model behind it with engineering and product teams: common entities, IDs and behavior across products.\n- Own Storable's MCP server and make it secure from day one: authenticated access, scoped permissions, tenant isolation, audit trails and protection against misuse, on the same identity and business logic as our APIs.\n- Set the standards every Storable interface follows: authentication and permissions, errors, versioning, pagination, rate limits, documentation and deprecation. Product teams, including Data & Analytics and AI Agents, decide what their APIs return and what their agents do. You own how every interface behaves.\n- Decide which products and capabilities come onto the platform first, based on what operators, partners and our own agents need most.\n- Make it work for everyone who builds on Storable, from a single operator's script to large portfolios and partners, with the right scopes and limits at each level.\n- Measure what matters: coverage across products, reliability, latency, security incidents and time to a first working integration.\nWhat you bring\n- Experience as a technical product manager owning APIs, a developer platform or integration products end to end: the interfaces, the platform behind them and the developers who use "
     },
     {
-      "job_id": "4489861469",
-      "job_title": "Technical Product Manager (Remote, US Only)",
-      "company_name": "Wingz",
-      "location": "United States",
-      "work_mode": "Remote",
-      "posted_at": "6 days ago",
-      "posted_iso": "2026-11-29",
-      "job_url": "https://www.linkedin.com/jobs/view/4489861469",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "About Wingz, Inc.\nWingz is a rideshare platform focused on Non-Emergency Medical Transportation (NEMT). Our network of compassionate, credentialed drivers helps vulnerable populations gain access to the care they need.\nAbout The Role\nThis is a hands-on technical role. You'll write and ship code yourself, not just write specs for others.\nYou'll own the details of our most important product work and drive it to a finished, working release.\nWe're hiring for skill and judgment, not years. Junior and senior candidates are both welcome.\nToday our CEO leads Product. He'll keep setting the high-level direction. You'll own everything after that: the problem, the specs, the prototypes, the screens, the words, and making sure what ships is right.\nYou'll start as a hands-on individual contributor, working on our most strategic projects. As you prove yourself, there's room to grow into leading Product.\nPart of our engineering team works Asia hours, so expect a few early mornings or late evenings each week to overlap with them.\nWhat You'll Do\n- Prototype/Build. Build prototypes and deploy code yourself leveraging AI agents. Work closely with our lead mobile engineer, but don't wait on anyone to get an idea into a working form.\n- Write specs both human engineers and AI agents can build from. Clear, complete, with the key details and edge cases covered.\n- Own the details. The flow of every screen and every word on it. Copy and UI/UX (how screens look, flow, and feel to use) are yours.\n- Drive it to done. Stay with a feature until it's live and working. Check the build against the spec before release. Hold the release if key details are missing, even if engineering says it's finished.\nWhat You'll Need\n- You write code. You've written code and shipped it. You read and write code, talk architecture with engineers, pull your own data with SQL, and build working prototypes with AI coding agents, including for mobile. We'll ask you to show us.\n- Taste. You know what great looks like and can explain why. You notice the small things that make a product feel right or wrong.\n- Strong opinions. You say what you think, clearly, and change your mind when shown something better.\n- User empathy. You care about the people using what you build, whoever they are.\n- First-principles thinking. You ask what problem we're solving and what job the user needs done before you pick a solution.\n- Follow-through. You finish things. You've shipped products people use, and you can tell us how you made sure they worked.\nBonus Points\n- You've worked as a software engineer.\n- You've built healthcare so"
-    },
-    {
       "job_id": "4417022687",
       "job_title": "Sr. Product Engineer – Web Services",
       "company_name": "Esri",
@@ -10417,22 +10386,6 @@
       "description": "About Storable\nAt Storable, we're redefining property management for specialty real estate. Powered by AI and three decades of industry data, Storable provides an integrated technology platform that helps more than 33,000 self-storage facilities attract tenants, manage operations, collect revenue, and grow their businesses.\nOur products span the tenant and operator lifecycle, including marketing and lead generation, property management, CRM, payments, collections, insurance, access, marketplace, business intelligence, and AI-powered automation. We build technology that helps operators move faster, simplify work, and make better decisions.\nLearn more at storable.com.\nThe Role\nStorable is seeking a Senior Product Manager Technical to drive product strategy, technical development, and go-to-market execution across our growing portfolio of software products.\nYou'll combine strong technical judgment with a deep understanding of customer needs and business outcomes. Working closely with engineering, design, sales, and other cross-functional teams, you'll translate complex customer problems into scalable solutions and own products from initial concept through launch, adoption, and continuous improvement.\nOur Product organization supports a diverse set of platforms and experiences, with opportunities across Facility Management Systems, Payments, Insurance, Shared Platform Services, Websites and CRM, and Communications Features (e.g., voice calling, Twilio, etc.) Depending on your background, interests, and business needs, you'll be aligned with one or more of these product areas, helping build connected solutions that serve our customers and support Storable's broader technology ecosystem.\nWe're looking for a hands-on product leader who thrives in ambiguity, operates independently, and is equally comfortable discussing technical architecture with engineers and product value with customers.\nWhat You'll Do\n- Define and own product strategy, roadmap, and feature priorities, balancing customer needs, technical feasibility, and business objectives.\n- Gather and analyze customer feedback, product data, and market insights to identify opportunities and prioritize solutions that deliver measurable value.\n- Partner closely with engineering teams to define technical requirements, evaluate architecture and design tradeoffs, and deliver scalable, reliable software products.\n- Lead the full product lifecycle, from discovery and technical definition through development, launch, adoption, and ongoing optimization.\n- Support go-to-market activities, including product positionin"
     },
     {
-      "job_id": "4484368147",
-      "job_title": "Product Manager",
-      "company_name": "Plus500™",
-      "location": "Itasca, IL",
-      "work_mode": "Remote",
-      "posted_at": "6 days ago",
-      "posted_iso": "2026-11-29",
-      "job_url": "https://www.linkedin.com/jobs/view/4484368147",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Plus500 is looking for a full-time Product Manager, Trading Platform to join the Itasca, IL office.\nPlus500 is a global multi-asset fintech group operating technology-based trading platforms. Plus500 offers customers a range of trading products, including Over-The-Counter (\"OTC\") and share dealing, as well as futures and options on futures in the US.\nThe Position: Product Manager, Trading Platform\nPlus500(US) looking for a Product Manager to lead the development and evolution of our web-based trading and client platform. This role sits at the intersection of product strategy, technology, and financial markets, and plays a key part in shaping how traders and partners interact with Plus500US products.\nYou’ll work closely with engineering, design, compliance, and business teams to define product requirements, drive execution, and deliver scalable solutions across our ecosystem. Our web platform supports multiple offerings, including futures, options on futures, and prediction markets, and connects to a broader infrastructure of trading platforms, market access order routing, and APIs used by both retail traders and business partners.\nYou’ll play a key role in building new products from the ground up in a fast-moving, high-growth environment. This role is ideal for someone with a strong passion for trading and user experience, who enjoys transforming complex financial workflows into intuitive, reliable, and powerful web products.\nThe Benefits: Pay Scale and Additional Benefits\nPlus500US is committed to providing competitive compensation and comprehensive benefits to all employees. We offer a robust benefits package, including a choice between an HMO or PPO Blue Cross Blue Shield Health Plan, Dental, Short- and Long-Term Disability, and Life Insurance, with 99% of premiums covered by Plus500US.\nJob Requirements:\n- Minimum 5 years of Product Management experience\n- Experience working with trading platforms\n- Proven experience delivering web-based products or platforms\n- Strong understanding of financial markets and trading workflows\n- Ability to translate product strategy into clear product specifications\n- A proactive multi-tasker and collaborative team player.\n- Excellent interpersonal skills and high standards of servicing internal and external stakeholders.\n- Bachelor’s degree in Engineering, Computer Science, Finance, Business, or related field - Advantage.\nJob Responsibilities:\n- Lead the development of web-based trading experiences for futures and options.\n- Work closely with engineering teams to deliver scalable and reliable fintech products.\n- Transla"
-    },
-    {
       "job_id": "4480529433",
       "job_title": "Software Engineer II, User Targeting",
       "company_name": "Braze",
@@ -10454,7 +10407,7 @@
       "company_name": "Book of the Month",
       "location": "New York, NY",
       "work_mode": "Remote",
-      "posted_at": "13 hours ago",
+      "posted_at": "19 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4490779172",
       "easy_apply": true,
@@ -10822,15 +10775,15 @@
       "company_name": "TikTok USDS Joint Venture",
       "location": "San Jose, CA",
       "work_mode": "Remote",
-      "posted_at": "6 hours ago",
+      "posted_at": "12 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4498927161",
       "easy_apply": true,
       "categories": [
         "software engineer product manager united states us remote"
       ],
-      "seniority": "",
-      "description": ""
+      "seniority": "Mid-Senior level",
+      "description": "Responsibilities\nWe're a high-ownership engineering team inside TikTok USDS JV shipping a flagship B2B AI product at the frontier of large-model inference and creative automation. If you want your engineering decisions to be the reason an industry-leading brand team trusts a new AI platform with their content production, this is the seat.\nAbout the Team\nWe are the engineering incubator for TikTok USDS JV's newest enterprise AI products. Our remit spans the full lifecycle — from the first localizable prototype to a scaled, multi-region, enterprise-grade service. The team has shipped products that have grown from a handful of design partners to global enterprise rollouts, and the pipeline keeps growing.\nWe operate with a strong 0→1 mindset: ambiguity is the default, ownership is non-negotiable, and the patterns that the next decade of enterprise AI will be measured against are being prototyped on our team right now.\nResponsibilities:\n- End-to-end product engineering. Take ideas from prototype to production. One week you might be building the foundational services that power the product; the next, the user-facing surface or operator tooling; the week after, the instrumentation and feedback loops that tell you whether it worked.\n- Enterprise features with real customer impact. Ship the capabilities enterprise customers evaluate, contract against, and renew on — features that have to meet a real-world quality bar, not a demo bar.\n- Pair with ML on the frontier. Work side by side with our ML and inference teams to turn frontier model capability into something enterprise customers can rely on — predictable, isolated, audit-ready, and built for the kind of scale only a frontier AI product sees.\nQualifications\nMinimum Qualifications:\n- BS or MS in Computer Science, Computer Engineering, or a related technical discipline, with industry experience.\n- 3+ years as a software engineer, with proven contributions to team-based, production systems — ideally in a collaborative, multi-disciplinary environment.\n- Solid programming skills in C/C++ and/or Python, with a strong grasp of data structures and algorithms.\n- Comfort moving across the stack — backend services, user-facing surfaces, instrumentation and tooling — and the engineering rigor to know which trade-offs matter at which layer.\n- Strong sense of ownership and a bias for action: you finish what you start, and you ship.\nPreferred Qualifications:\n- End-to-end product engineering experience; B2B or enterprise platform experience;\n- Hands-on or adjacent experience with ML systems, GPU serving, or other compute-inte"
     },
     {
       "job_id": "4471930084",
@@ -10847,22 +10800,6 @@
       ],
       "seniority": "Not Applicable",
       "description": "Join a National Top Workplace\nNamed a Top Workplace in the USA and Top Remote Workplace, Kobie is where the best minds in loyalty come together, driven by passion and innovation. We’re always looking for talented individuals who are ready to join a collaborative, growth-focused culture. As a partner to some of the world’s most recognized brands, we are leaders in loyalty, helping brands build lasting emotional connections with their consumers.\nJoin Us from Anywhere\nWhile our headquarters are nestled in sunny St. Petersburg, Florida, Kobie embraces a flexible work environment, offering teammates the freedom to work remotely . We understand the importance of work-life balance and support our team with:\n- Flexible Time Off to recharge when needed\n- Nine Company-Wide Holidays\n- A diverse suite of benefits prioritizing your growth, development, and personal well-being\nBenefits\nDiscover more about our perks and benefits here.\nKobie is a values-led organization where we believe that everyone is a leader, regardless of their position or role.\nTravel Requirements:\nAs a remote-first organization headquartered in St. Petersburg, Florida, Kobie values meaningful in-person connection and collaboration that strengthens our teams, supports our clients, and enhances our culture. While travel requirements vary by role, periodic travel may be required to support business objectives, team collaboration, customer engagements, training, and company events. Candidates should be able and willing to travel as needed to fulfill the responsibilities of the role.\nHow You Will Make An Impact\n- Participate in all phases of Agile methodology (planning, grooming, coding sprint items)\n- Gain knowledge and control of our loyalty platform integration points (live API's, Batch, Queue based processing)\n- Participate in design sessions; work with product owners and team members to solve acceptance criteria\n- Build and maintain all configuration and business logic rule documentation\n- Assist other team members through coaching and mentoring\n- Promote and demonstrate good coding practice and patterns for the team\n- Set accurate time estimates and scope of work for tasks and/or projects assigned to you\n- Fill information gaps as needed to accomplish gaps\n- Develop simple solutions to complex problems\n- Suggest innovative new ways to improve processes and/or components of work\n- Effectively work with other groups and third parties\nWhat You Need To Be Successful\n- 3+ years of experience designing and developing applications and components using Java and Spring (Prefer JDK 11+ with Spring Boot)\n-"
-    },
-    {
-      "job_id": "4496237010",
-      "job_title": "AI Product Manager | Healthcare",
-      "company_name": "Rue Four",
-      "location": "New York, NY",
-      "work_mode": "Remote",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-11-30",
-      "job_url": "https://www.linkedin.com/jobs/view/4496237010",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "Entry level",
-      "description": "Our team comes from early Uber/Doordash/Amazon/Two Sigma and Traba,\nWe're now looking for incredible joiners to support those we care about the most: Our Practices.\nAt Rue Four, we are building the agentic backbone for the medical space\nThis is a unique opportunity to join a generational company at a key inflection point. With a rapidly growing client base in 43+ states, proven product-market fit, and backed by Kleiner Perkins, we are scaling quickly and defining a new category of healthcare AI.\nOur team is sharp, motivated, and deeply committed to the mission. We operate with intensity, take ownership of complex problems, and stay relentlessly focused on our users. If you thrive in a fast-paced environment, demand excellence, and want to help build the future of healthcare, we invite you to join us.\nThe Role\nDesign, build, and optimize enterprise-grade agents and onboarding for high-volume healthcare workflows\nYou will take responsibility for live operational problems: a workflow to improve, a process to scale, or a new agentic capability to build. You will examine the data, trace the workflow, talk to the people closest to it, and form a view of what needs to change. You will own a portfolio of AI agent implementations across practice operations and and be the product manager for those agents in deployment. In partnership with engineering, you will design and launch AI solutions and measure their impact.\nThe Rue Four AI Product manager is new role at Rue Four. You’ll be the primary partner to both day-to-day users and executive stakeholders, ensuring customers achieve measurable ROI from Rue and ultimately contributing to bottom-line revenue growth.\nYour impact\nAs one of the earliest Product Managers at Rue, you’ll define the standards for how we build, establishing the vision, frameworks, and product practices that will guide our strategy. You’ll turn ambiguity into actionable product direction, translating messy workflows into clear strategies and building systems that scale with the needs of providers and patients\n- Design workflows that define where AI can operate autonomously, and where human judgement is needed.\n- Develop detailed product specifications for internal tools, automations, and AI agents in close partnership with engineering.\n- Build, test and deploy\n- Launch and iterate on product improvements, measuring their impact on provider experience, and operational efficiency.\nWhat you bring:\n- 2-10 years in project management, product deployment, operations, or management consulting, ideally in high-performance environments (eg. high-growth "
     },
     {
       "job_id": "4497045961",
@@ -11126,7 +11063,7 @@
       "company_name": "Artera",
       "location": "Seattle, WA",
       "work_mode": "Remote",
-      "posted_at": "12 hours ago",
+      "posted_at": "18 hours ago",
       "posted_iso": "2026-12-05",
       "job_url": "https://www.linkedin.com/jobs/view/4446986745",
       "easy_apply": true,
@@ -11281,6 +11218,198 @@
       "description": "Woods & Co Recruitment is excited to be recruiting for a Junior Product Engineer to join a growing AI company whose software helps some of the world's largest businesses make better commercial decisions.\nThe product is already live with enterprise customers, and this is a chance for an early career engineer to work on real problems from week one. You'll take well scoped pieces of work from understanding the problem through to running, monitored code in production, with senior engineers supporting you along the way. It's a small team, so you'll learn fast and your work will be seen.\nWhat's in it for you?\n- $140,000 to $180,000 base salary\n- New York preferred, with remote within US time zones considered\n- Real ownership from your first weeks, at a scale that suits your experience\n- Learn from a small, senior team with backgrounds at companies like Stripe, Amazon and Meta\n- Hands on experience building agentic AI features that run in production for enterprise customers\n- A clear growth path: within a year, you'd expect to own a feature area, lead small projects and be the go to person for part of the system\nWhat You'll Do\n- Build and ship features across the product, front end to back end\n- Own smaller features end to end: understand the problem, build, validate, deploy and monitor, then check whether the release helped\n- Track down and fix bugs, including the intermittent ones that take patience\n- Integrate new data sources and make sure the data is right\n- Work with teammates, analysts and sometimes customers to understand what they really need\n- Help build and improve LLM backed workflows and agents, and learn how to tell whether they work\n- Review code, ask good questions and write down what you learn so the next person starts further ahead\nWhat We're Looking For\n- Solid engineering fundamentals: clear, working code in a modern language, sound reasoning about data and APIs, and systematic debugging\n- Confidence working independently on well scoped problems, and evidence you can take something from idea to finished (or a real drive to learn how)\n- Curiosity about AI and agentic software, with something you've built or experimented with\n- A collaborative approach: you ask for help early, give clear updates and take feedback well\n- Willingness to do the unglamorous work with the same energy as new features\n- Genuine interest in the product and the problem it solves\n- A degree, a bootcamp or teaching yourself are all welcome routes in\n- Experience shipping something real to users, through a job, internship, open source or a personal project, is a plus\n- Fa"
     },
     {
+      "job_id": "4495709731",
+      "job_title": "Senior Product Manager - AI Platform & Edge Computing",
+      "company_name": "CyberCoders",
+      "location": "Austin, TX",
+      "work_mode": "Remote",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-03",
+      "job_url": "https://www.linkedin.com/jobs/view/4495709731",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Not Applicable",
+      "description": "Senior Product Manager - AI Platform & Edge Computing\nPosition Overview\nWe are seeking a Senior Product Manager to define and lead the product strategy for an AI platform that enables scalable model development, deployment, and observability across cloud and edge environments. You will own the roadmap for AI/ML infrastructure, deployment pipelines, APIs, and edge runtime capabilities, collaborating closely with engineering, research, design, and customer teams to deliver secure, performant, and developer-friendly solutions that make it easy to run and monitor AI at scale on both centralized and distributed devices.\nKey Responsibilities\n- Define and drive the product vision, strategy, and roadmap for AI platform and edge computing capabilities, balancing short-term customer needs and long-term platform scalability.\n- Partner with engineering and infrastructure teams to design and prioritize features for model deployment, CI/CD for ML, container orchestration (Kubernetes), and edge runtime management.\n- Own the end-to-end developer and operator experience: design APIs, SDKs, CLI, and UX flows that simplify model packaging, deployment, and lifecycle operations.\n- Specify and prioritize observability and monitoring features (metrics, logging, tracing, model performance and drift detection) to ensure reliable production behavior and troubleshooting.\n- Collaborate with design (Figma-led prototyping) and user research to validate concepts, define UX requirements, and iterate on developer and ops workflows.\n- Drive cross-functional launch plans including beta programs, pricing/packaging decisions, documentation, and support enablement for enterprise and edge customers.\n- Work with Security, Privacy, and Compliance teams to ensure platform features meet regulatory and enterprise security requirements for on-premise and edge deployments.\n- Engage with customers, partners, and field teams to collect feedback, identify use cases, prioritize enhancements, and measure product-market fit.\n- Define success metrics and KPIs (adoption, time-to-deploy, reliability, cost-efficiency, customer satisfaction) and use data to inform roadmap decisions.\n- Mentor junior PMs and contribute to strong product management practices and processes across the organization.\nQualifications\n- 7+ years of product management experience, with 3+ years focused on infrastructure, platforms, or developer-facing products; experience shipping AI/ML platform features is strongly preferred.\n- Hands-on familiarity with AI/ML concepts and workflows, including model training, evaluation, deployment, and m"
+    },
+    {
+      "job_id": "4496394105",
+      "job_title": "Principal Product Manager",
+      "company_name": "CCC Intelligent Solutions",
+      "location": "Chicago, IL",
+      "work_mode": "Remote",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-11-30",
+      "job_url": "https://www.linkedin.com/jobs/view/4496394105",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Salary Range Is\n$147,151.48 - $198,000.00\nThis position is bonus and/or commission eligible.\nCCC Intelligent Solutions Inc. (CCC) is a leading cloud platform for the multi-trillion-dollar insurance economy , creating intelligent experiences for insurers, repairers, automakers, part suppliers, and more. At CCC, we’re making life just work by empowering more than 35,000 businesses with industry-leading technology to get drivers back on the road and to health quickly and seamlessly. We’re pushing boundaries with innovative AI solutions that simplify and enhance the claims and repair journey. Through purposeful innovation and the strength of its connections, CCC technologies empower the people and industry relied upon to keep lives moving forward when it matters most. Learn more about CCC at www.cccis.com.\nThe Role About the Role\nWe're building an AI-native decision platform for bodily injury claims. You'll own the hardest question it has to answer: was the decision correct? You'll define what correct means for each decision type, choose the right method for each one, and build the evaluation system that proves it. This is a senior individual contributor role reporting to the Director of Product.\nKey Responsibilities\nWhat You'll Do\n- Define what correct means for each decision type, and build the gold sets with clinical and claims experts that make it measurable\n- Choose the method for each decision: deterministic code, AI, or human judgment\n- Build and own the evaluation system, from the first evaluator through release gates and production monitoring\n- Design how the platform earns trust: explanations, source traceability, human review, and the accuracy reporting carriers see\n- Prototype in code and contribute directly to the product\n- Set the standard for AI product craft across the team through practices other PMs adopt\nWhat We're Looking For\n- You've shipped AI into production in a domain where accuracy mattered and built the machinery that separates \"looks right\" from \"can be trusted\": reading failures, grouping them, writing evaluators, and checking them against expert judgment. You can explain what your accuracy number measured, what it missed, and when it was wrong.\n- You treat AI as one tool among many. When determinism wins, you know why. You've worked on systems that enterprise customers configure differently, so you know correctness depends on the customer and the jurisdiction as much as the input.\n- You build yourself. You write prompts, wire workflows, run evaluations, sit with operators. You work in Cursor or Claude Code daily. Engineers trust"
+    },
+    {
+      "job_id": "4489485126",
+      "job_title": "Sr. Product Manager",
+      "company_name": "Nuuly",
+      "location": "Philadelphia, PA",
+      "work_mode": "Remote",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-01",
+      "job_url": "https://www.linkedin.com/jobs/view/4489485126",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Nuuly is seeking a Senior Product Manager to lead features that bridge product discovery, merchandising, and AI to help customers find what they love. This role owns the experiences that connect customers to the right items, including onsite search, browse, recommendations, and personalization, and the product data that powers them. The Senior Product Manager works with Merchandising, Inventory Science, UX, Marketing, and Data Science to understand business and customer needs, then defines the requirements Engineering uses to build and tune these systems.\nThe role calls for deep knowledge of apparel product data, search relevance, recommendations, and LLM-driven workflows, applied through requirements gathering, definition, and validation. Our ideal candidate is a systems thinker who can trace a customer problem across multiple applications and data sources, a natural problem solver who steps through every use case in complex user journeys, and a clear writer who turns ambiguous ideas into precise, testable requirements.\nRole Responsibilities\n- Own discovery features end-to-end, from problem definition and scope through launch, measurement, and iteration, balancing customer experience, effort, scalability, and performance\n- Partner with Merchandising, Inventory Science, UX, Marketing, and Data Science to gather, prioritize, and translate business needs into technical requirements\n- Define requirements for the product data and attribution needed to power search, filtering, recommendations, and personalization; identify data gaps and drive their resolution\n- Define search relevance requirements, including query intent, synonyms, ranking rules, and merchandising boosts; set acceptance criteria and evaluate query tuning results with Engineering\n- Define requirements for recommendation and personalization features, including inputs, business rules, placements, and success metrics\n- Write and test LLM prompts used in automated workflows, such as attribute enrichment, product descriptions, and query understanding; define evaluation criteria and acceptance thresholds for their output\n- Lead refinement sessions, collaborate with the delivery team to prioritize sprint work, and participate in the release cycle with DevOps, QA, and Engineering to validate new services, data, and configuration\n- Define success metrics for discovery features and use performance data to guide prioritization\n- Meet with stakeholders regularly to report status and gather new requests, and mentor other members of the Product team\nRole Qualifications\n- 5-8 years of experience product mana"
+    },
+    {
+      "job_id": "4496783128",
+      "job_title": "Senior Backend Engineer II (.NET)",
+      "company_name": "M-KOPA",
+      "location": "City Of Bristol, England, United Kingdom",
+      "work_mode": "Remote",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-01",
+      "job_url": "https://www.linkedin.com/jobs/view/4496783128",
+      "easy_apply": false,
+      "categories": [
+        "software engineer developer remote uk typescript react python rust golang"
+      ],
+      "seniority": "Not Applicable",
+      "description": "Join our expanding engineering team!\nWe're hiring a Senior Backend Engineers II to join our Asset Sales group as we scale one of the most important parts of M-KOPA's FinTech platform. Build distributed, event-driven microservices and help shape what AI-native engineering looks like at M-KOPA.\nYou might be working at Lead or Principal Engineer level now, or you may be a senior engineer who's ready to step up to it. Either way, we'd love to hear from you.\nThe Impact 💚\nYour code will directly power the systems that put smartphones and e-motorbikes into the hands of Every Day Earners across Africa. We've already helped over 10 million customers access more than $2 billion in credit. It's your chance to be part of something that's literally transforming lives across an entire continent 🌍\nThe Opportunity\n🎯 Mission-driven engineering : Every service you build helps expand financial inclusion for under-banked populations\n🏆 Global recognition : Join a company named by the Financial Times as one of Africa's fastest-growing companies for five consecutive years (2022–2026)\n🚀 Scale challenges : Build backend systems serving millions across multiple African markets\n🤖 AI-native from day one : We're actively embracing AI as part of the engineering craft, not bolting it on\n🌍 Fully distributed : Work remotely with diverse teams across UK, Europe, and Africa\nWhat You'll Do\nAt M-KOPA, you'll build and operate distributed C# and .NET microservices on Azure, working within an event-driven architecture at significant scale. This is an outcomes-driven role: we care far more about the value you create than where you sit or how many hours you're online. You'll own what you build end-to-end — from idea, through implementation and deployment, into production and iteration.\nTechnical Environment 💻\n- Modern C# stack: Distributed C# and .NET microservices\n- Cloud & orchestration: Hosted on Azure using Kubernetes\n- Architecture: Event-driven, supporting products used at significant scale\n- Observability: Grafana, Azure Application Insights, logs, traces, and metrics\n- AI tooling: Claude and other AI tools used throughout the engineering workflow — design exploration, code generation and review, test writing, incident investigation, and technical communication\nOur Engineering Approach 🚀\n- AI-native engineering: We want engineers who tinker — experimenting with new tools, agents, and workflows, and sharing what works\n- Guardrails as we accelerate: Automated tests, SLOs, alerting, observability, and deployment safeguards around everything we ship\n- Own it beyond the pull request: Design f"
+    },
+    {
+      "job_id": "4494803863",
+      "job_title": "Senior Backend Engineer",
+      "company_name": "9fin",
+      "location": "London, England, United Kingdom",
+      "work_mode": "Remote",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-01",
+      "job_url": "https://www.linkedin.com/jobs/view/4494803863",
+      "easy_apply": false,
+      "categories": [
+        "software engineer developer remote uk typescript react python rust golang"
+      ],
+      "seniority": "Not Applicable",
+      "description": "About 9fin9fin is the AI platform powering global debt markets — the world’s largest asset class at over $145 trillion.Debt markets are vast, global, and mission-critical, yet still run on fragmented data, PDFs, and manual workflows.\nPlease read the following job description thoroughly to ensure you are the right fit for this role before applying.\n9fin replaces this broken infrastructure with a single platform that centralises proprietary credit data, deep analysis, and high-value workflows across global markets.Today, 9fin powers teams at 300+ blue-chip institutions worldwide, including global banks, asset managers, private equity firms, law firms, and advisors.\nThe business is scaling at exceptional speed, with rapid expansion in the US and best-in-class retention driven by deep workflow adoption.We’re at a defining inflection point.\nWith proven product-market fit and strong, global market pull, 9fin is accelerating toward becoming the category-defining platform for debt markets worldwide.What you'll work onThe team maintains a strong focus on impact, using technology to deliver value for the business.\nWhile we have a high-level vision from the business, we have autonomy to set our team goals and define our own success.\nWe take responsibility for our outcomes and emphasize proactive behaviours like ownership and accountability.As part of a cross functional team, lead projects by defining and designing systems, building proof of concepts, and delivering new service functionality\n- including APIs, data processing and automation\n- while collaborating with Product and ClientsDevelopment and engineering primarily on the backend services and web application hosted tools and systems of the 9fin platform.Play an impactful role within project teams as a senior IC, running code reviews, mentoring other developers, leadership & involvement in early research and experimentation with new technologies providing input for new features and products.Continually improve the 9fin codebase taking the chance to automate, refactor and document when it’s most impactful..Very diverse web platforms, from complex financial data modelling, complex access control business logic, capturing environmental, emission, energy data, incorporation of ML/AI prediction services, data visualisation serving and automation systems.Collaboration and teamwork: Cross functional teams are formed for all projects including the appropriate domain expertise from 9fin financial, legal and editorial colleagues.\nThis allows the best quality information and feedback to go directly to engineering project"
+    },
+    {
+      "job_id": "4488241332",
+      "job_title": "Senior Software Developer / Perl Developer",
+      "company_name": "Version 1",
+      "location": "Edinburgh, Scotland, United Kingdom",
+      "work_mode": "Remote",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-03",
+      "job_url": "https://www.linkedin.com/jobs/view/4488241332",
+      "easy_apply": false,
+      "categories": [
+        "software engineer developer remote uk typescript react python rust golang"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Company Description\nVersion 1 has celebrated 30 years in business and continues to be trusted by global brands to deliver technology and transformation solutions that drive customer success. Our deep expertise enables our customers to navigate the rapidly evolving technology landscape. We foster strong partnerships with global technology leaders including Microsoft, AWS, Oracle, Red Hat, OutSystems, Snowflake, ensuring that our customers are provided with the highest quality solutions and services.\nWe’re an award-winning employer reflecting how our employees are at the very heart of what we do:\n- UK & Ireland's premier AWS, Microsoft & Oracle partner\n- 3300+ strong, €350/£300m revenue business\n- 10+ years as a Great Place to Work in Ireland & UK\n- Best Workplace for Women in the UK & Ireland by GPTW\n- Best Workplace for Wellbeing in the UK by GPTW\nWe’re a core values driven company, we hire people who share our values, and we reward those who display and foster them, it’s deeply embedded within our DNA. Invest in us and we’ll invest in you!.\nJob Description\nWe are seeking an experienced Senior Software Engineer with strong Perl development expertise to design, develop, maintain, and enhance business-critical applications and services. The successful candidate will work within Agile delivery teams, contributing to the full software development lifecycle while ensuring high-quality, scalable, and secure solutions.\nKey Responsibilities\n- Design, develop, and maintain enterprise applications using Perl.\n- Develop scalable backend services, APIs, and integrations with internal and external systems.\n- Analyze business requirements and translate them into technical solutions.\n- Write clean, maintainable, and well-documented code following engineering best practices.\n- Perform code reviews and provide technical guidance to team members.\n- Troubleshoot and resolve production issues and performance bottlenecks.\n- Collaborate with cross-functional teams including Product Owners, Architects, QA Engineers, and DevOps teams.\n- Participate in Agile ceremonies including sprint planning, daily stand-ups, retrospectives, and backlog refinement.\n- Contribute to CI/CD pipeline development and automation initiatives.\n- Support application deployments, monitoring, and operational excellence activities.\nQualifications\nEssential Skills & Experience\n- Strong hands-on experience developing applications in Perl.\n- Experience with modern Perl frameworks and modules.\n- Strong understanding of software engineering principles and design patterns.\n- Experience working with RESTful APIs"
+    },
+    {
+      "job_id": "4498181108",
+      "job_title": "DevOps Engineer",
+      "company_name": "PNTaaS Ltd",
+      "location": "Edinburgh, Scotland, United Kingdom",
+      "work_mode": "Hybrid / On-site",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-03",
+      "job_url": "https://www.linkedin.com/jobs/view/4498181108",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Entry level",
+      "description": "DevOps Engineer\nPNTaaS Ltd: Edinburgh, Scotland\nSalary: £45,000 – £75,000, depending on experience and match to requirements\nLocation: Edinburgh / central belt of Scotland, but with highly flexible and hybrid working arrangements.\nContract: Permanent, full-time\nJob Summary\nWe are looking for a skilled DevOps Engineer to join our team and play a critical role in streamlining development and operations processes. This position focuses on building and maintaining robust CI/CD pipelines, automating testing and deployment workflows, and improving system observability and monitoring to ensure high availability and performance.\nResponsibilities will include:\n· Design, implement, and maintain efficient CI/CD pipelines to support development and operations teams.\n· Enable seamless integration and delivery processes to accelerate software release cycles.\n· Automate repetitive tasks, including testing, build processes, and deployment workflows.\n· Leverage infrastructure-as-code (IaC) practices to manage and scale infrastructure.\n· Develop and enhance system monitoring, logging, and alerting solutions to ensure proactive issue identification and resolution.\n· Implement observability tools to provide actionable insights into application and system performance.\n· Work closely with IT, development, and operations teams to ensure smooth and secure software deployments.\n· Contribute to the adoption of DevOps best practices across the organization.\n· Optimize system performance, resource utilization, and application reliability.\n· Troubleshoot and resolve infrastructure and application issues to maintain system stability.\nJob Requirements\nThe following are highly desirable for consideration:\n· Strong experience with CI/CD tools such as Jenkins and GitHub Actions.\n· Proficiency in scripting and automation using tools like Python, Bash, or PowerShell.\n· Experience with containerization and orchestration platforms like Docker and Kubernetes.\n· Experience with migrating SVN repositories to Git.\n· Familiarity with AWS including their managed DevOps tools. Experience with AWS GovCloud is a plus.\n· Knowledge of infrastructure-as-code (IaC) tools such as Terraform or CloudFormation.\n· Familiarity with security practices in DevOps, including vulnerability scanning and patch management.\n· Certification in cloud platforms (AWS Certified DevOps Engineer, Azure DevOps Engineer Expert, etc.) is a plus.\n· Familiarity with compliance standards such as ISO 27001, GDPR, SOC 2, FedRAMP is a plus.\nIf you meet most but not all of the above requirements, we encourage you to still apply. We hav"
+    },
+    {
+      "job_id": "4487151998",
+      "job_title": "Senior Delivery Manager",
+      "company_name": "Methods",
+      "location": "Manchester, England, United Kingdom",
+      "work_mode": "Hybrid / On-site",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-11-30",
+      "job_url": "https://www.linkedin.com/jobs/view/4487151998",
+      "easy_apply": true,
+      "categories": [
+        "project manager programme manager delivery manager prince2 pmp PMO"
+      ],
+      "seniority": "Not Applicable",
+      "description": "Job title: Senior Delivery Manager\nTeam: Data and AI team.\nLocation: This role will be hybrid and require 2 days per week on-site in Manchester or Derby.\nAs a Senior Delivery Manager , you will be responsible for the effective delivery of complex and high-risk products/projects and services. working closely with all roles in a multidisciplinary team on client projects, driving the initiation, planning, implementation and close down phases in line with client goals and strategic objectives.\nYou will be:\n- Building and maintaining delivery teams, ensuring they are motivated, collaborating and working well\n- Managing complex internal and external dependencies.\n- Managing risk identification, mitigation, escalation and resolution.\n- Acting as the escalation point and resolve large or high-risk commercial management issues.\n- Managing client/stakeholder engagement activities, including project reporting\n- Able to communicate efficiently and effectively\n- Able to remove blockers or impediments that affect plans and can develop a plan for difficult situations\nRequirements\nYou will demonstrate:\n- You must have 10+ years managing successful technologically driven projects using agile methodology, delivering enterprise IT programmes\n- Experience in applying delivery methodologies in practice and can identify and compare the best processes or delivery methods to use, and being able to adapt this to the clients' needs\n- Experience in managing complex data projects\n- Experience in managing multi-disciplinary teams\n- Experience in managing challenging client relationships\n- Experience in using project management software, such as Jira or Microsoft planner\n- Ability to lead teams in Agile and other delivery methodologies.\n- Ability to take responsibility for relationships with contracted suppliers.\n- Ability to remove blockers or impediments that affect plans and can develop a plan for difficult situations\n- Managing complex internal and external dependencies.\n- Knowledge of how to lead a continual planning process in a very complex environment.\n- Ability to identify issues with current delivery processes\nYou may also have desirable skills and experience:\n- Knowledge of tools, languages and methodologies used to deliver data-centric projects\n- You know how to lead a team through the different phases of the delivery product life cycle.\n- Promote best practice and continued development across the business\n- Knowledge and experience identifying further follow on opportunities\nSecurity Clearance:\nUKSV (United Kingdom Security Vetting) clearance is required for this role, w"
+    },
+    {
+      "job_id": "4498569046",
+      "job_title": "Account Manager",
+      "company_name": "Navitas Safety",
+      "location": "Glasgow, Scotland, United Kingdom",
+      "work_mode": "Hybrid / On-site",
+      "posted_at": "1 day ago",
+      "posted_iso": "2026-12-04",
+      "job_url": "https://www.linkedin.com/jobs/view/4498569046",
+      "easy_apply": true,
+      "categories": [
+        "marketing digital growth sales account executive business development customer success"
+      ],
+      "seniority": "Entry level",
+      "description": "Location : Glasgow, Hybrid (3 x days in the office)\nContract : Full-time, Permanent\nReporting to : Account Management Team Leader\nSalary: £28,000 - £32,000 Base + Individual and Team Bonus/Commission\nAbout Navitas Safety\nNavitas Safety is a fast-growing technology business helping hospitality, leisure, care, catering, and food service operators run safer, smarter, and more compliant operations.\nOur platform combines digital food safety software, smart temperature monitoring, training, audits, and compliance tools to give multi-site operators better visibility, control, and confidence across their estates.\nWe work with well-known brands across hospitality, hotels, QSR, care, contract catering, stadia, and leisure. As we grow, we need an experienced Account Manager who can look after these customers, expand what they buy from us, and turn new leads into customers.\nThe Role\nThis role is for an Account Manager who has already run their own book of business and wants real commercial responsibility. You will own your portfolio from day one, with the autonomy to nurture, protect, and grow it. This is also a dual role: alongside your portfolio, you will demo our platform to marketing-qualified leads (MQLs) and convert them into new customers, earning individual commission on every new deal you close.\nYou will act as the primary commercial point of contact for your client portfolio. You will build client relationships, drive platform adoption, secure contract renewals, and proactively expand account lifetime value through upselling and cross-selling.\nOur Mindset: Account Management is a primary growth engine at Navitas. We expect you to run your portfolio like your own business unit, balancing proactive customer support with sharp commercial execution.\nWhat You’ll Be Doing\n- Manage Your Own Book of Business: Take direct commercial ownership of an assigned portfolio of Navitas client accounts, building relationships with key operational and compliance stakeholders.\n- Drive Portfolio Revenue Growth: Proactively identify, negotiate, and close expansion opportunities, including adding new sites, expanding software modules, installing smart hardware, and delivering training packages.\n- Protect & Retain Revenue: Manage contract renewal cycles, track usage metrics, and tackle early warning signs of churn to keep retention high across your estate.\n- Convert New Business: Demo our platform to marketing-qualified leads (MQLs) and convert them into new customers, earning additional commission on every new deal you close.\n- Customer Business Reviews: Host regular phone/video"
+    },
+    {
+      "job_id": "4489861469",
+      "job_title": "Technical Product Manager (Remote, US Only)",
+      "company_name": "Wingz",
+      "location": "United States",
+      "work_mode": "Remote",
+      "posted_at": "6 days ago",
+      "posted_iso": "2026-11-29",
+      "job_url": "https://www.linkedin.com/jobs/view/4489861469",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "About Wingz, Inc.\nWingz is a rideshare platform focused on Non-Emergency Medical Transportation (NEMT). Our network of compassionate, credentialed drivers helps vulnerable populations gain access to the care they need.\nAbout The Role\nThis is a hands-on technical role. You'll write and ship code yourself, not just write specs for others.\nYou'll own the details of our most important product work and drive it to a finished, working release.\nWe're hiring for skill and judgment, not years. Junior and senior candidates are both welcome.\nToday our CEO leads Product. He'll keep setting the high-level direction. You'll own everything after that: the problem, the specs, the prototypes, the screens, the words, and making sure what ships is right.\nYou'll start as a hands-on individual contributor, working on our most strategic projects. As you prove yourself, there's room to grow into leading Product.\nPart of our engineering team works Asia hours, so expect a few early mornings or late evenings each week to overlap with them.\nWhat You'll Do\n- Prototype/Build. Build prototypes and deploy code yourself leveraging AI agents. Work closely with our lead mobile engineer, but don't wait on anyone to get an idea into a working form.\n- Write specs both human engineers and AI agents can build from. Clear, complete, with the key details and edge cases covered.\n- Own the details. The flow of every screen and every word on it. Copy and UI/UX (how screens look, flow, and feel to use) are yours.\n- Drive it to done. Stay with a feature until it's live and working. Check the build against the spec before release. Hold the release if key details are missing, even if engineering says it's finished.\nWhat You'll Need\n- You write code. You've written code and shipped it. You read and write code, talk architecture with engineers, pull your own data with SQL, and build working prototypes with AI coding agents, including for mobile. We'll ask you to show us.\n- Taste. You know what great looks like and can explain why. You notice the small things that make a product feel right or wrong.\n- Strong opinions. You say what you think, clearly, and change your mind when shown something better.\n- User empathy. You care about the people using what you build, whoever they are.\n- First-principles thinking. You ask what problem we're solving and what job the user needs done before you pick a solution.\n- Follow-through. You finish things. You've shipped products people use, and you can tell us how you made sure they worked.\nBonus Points\n- You've worked as a software engineer.\n- You've built healthcare so"
+    },
+    {
+      "job_id": "4484368147",
+      "job_title": "Product Manager",
+      "company_name": "Plus500™",
+      "location": "Itasca, IL",
+      "work_mode": "Remote",
+      "posted_at": "6 days ago",
+      "posted_iso": "2026-11-29",
+      "job_url": "https://www.linkedin.com/jobs/view/4484368147",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Plus500 is looking for a full-time Product Manager, Trading Platform to join the Itasca, IL office.\nPlus500 is a global multi-asset fintech group operating technology-based trading platforms. Plus500 offers customers a range of trading products, including Over-The-Counter (\"OTC\") and share dealing, as well as futures and options on futures in the US.\nThe Position: Product Manager, Trading Platform\nPlus500(US) looking for a Product Manager to lead the development and evolution of our web-based trading and client platform. This role sits at the intersection of product strategy, technology, and financial markets, and plays a key part in shaping how traders and partners interact with Plus500US products.\nYou’ll work closely with engineering, design, compliance, and business teams to define product requirements, drive execution, and deliver scalable solutions across our ecosystem. Our web platform supports multiple offerings, including futures, options on futures, and prediction markets, and connects to a broader infrastructure of trading platforms, market access order routing, and APIs used by both retail traders and business partners.\nYou’ll play a key role in building new products from the ground up in a fast-moving, high-growth environment. This role is ideal for someone with a strong passion for trading and user experience, who enjoys transforming complex financial workflows into intuitive, reliable, and powerful web products.\nThe Benefits: Pay Scale and Additional Benefits\nPlus500US is committed to providing competitive compensation and comprehensive benefits to all employees. We offer a robust benefits package, including a choice between an HMO or PPO Blue Cross Blue Shield Health Plan, Dental, Short- and Long-Term Disability, and Life Insurance, with 99% of premiums covered by Plus500US.\nJob Requirements:\n- Minimum 5 years of Product Management experience\n- Experience working with trading platforms\n- Proven experience delivering web-based products or platforms\n- Strong understanding of financial markets and trading workflows\n- Ability to translate product strategy into clear product specifications\n- A proactive multi-tasker and collaborative team player.\n- Excellent interpersonal skills and high standards of servicing internal and external stakeholders.\n- Bachelor’s degree in Engineering, Computer Science, Finance, Business, or related field - Advantage.\nJob Responsibilities:\n- Lead the development of web-based trading experiences for futures and options.\n- Work closely with engineering teams to deliver scalable and reliable fintech products.\n- Transla"
+    },
+    {
+      "job_id": "4496237010",
+      "job_title": "AI Product Manager | Healthcare",
+      "company_name": "Rue Four",
+      "location": "New York, NY",
+      "work_mode": "Remote",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-11-30",
+      "job_url": "https://www.linkedin.com/jobs/view/4496237010",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Entry level",
+      "description": "Our team comes from early Uber/Doordash/Amazon/Two Sigma and Traba,\nWe're now looking for incredible joiners to support those we care about the most: Our Practices.\nAt Rue Four, we are building the agentic backbone for the medical space\nThis is a unique opportunity to join a generational company at a key inflection point. With a rapidly growing client base in 43+ states, proven product-market fit, and backed by Kleiner Perkins, we are scaling quickly and defining a new category of healthcare AI.\nOur team is sharp, motivated, and deeply committed to the mission. We operate with intensity, take ownership of complex problems, and stay relentlessly focused on our users. If you thrive in a fast-paced environment, demand excellence, and want to help build the future of healthcare, we invite you to join us.\nThe Role\nDesign, build, and optimize enterprise-grade agents and onboarding for high-volume healthcare workflows\nYou will take responsibility for live operational problems: a workflow to improve, a process to scale, or a new agentic capability to build. You will examine the data, trace the workflow, talk to the people closest to it, and form a view of what needs to change. You will own a portfolio of AI agent implementations across practice operations and and be the product manager for those agents in deployment. In partnership with engineering, you will design and launch AI solutions and measure their impact.\nThe Rue Four AI Product manager is new role at Rue Four. You’ll be the primary partner to both day-to-day users and executive stakeholders, ensuring customers achieve measurable ROI from Rue and ultimately contributing to bottom-line revenue growth.\nYour impact\nAs one of the earliest Product Managers at Rue, you’ll define the standards for how we build, establishing the vision, frameworks, and product practices that will guide our strategy. You’ll turn ambiguity into actionable product direction, translating messy workflows into clear strategies and building systems that scale with the needs of providers and patients\n- Design workflows that define where AI can operate autonomously, and where human judgement is needed.\n- Develop detailed product specifications for internal tools, automations, and AI agents in close partnership with engineering.\n- Build, test and deploy\n- Launch and iterate on product improvements, measuring their impact on provider experience, and operational efficiency.\nWhat you bring:\n- 2-10 years in project management, product deployment, operations, or management consulting, ideally in high-performance environments (eg. high-growth "
+    },
+    {
       "job_id": "4494537217",
       "job_title": "Full Stack Engineer",
       "company_name": "Gravitas Recruitment Group (Global) Ltd",
@@ -11313,22 +11442,6 @@
       "description": "Methods Business and Digital Technology Limited\nMethods is a £100M+ IT Services Consultancy who has partnered with a range of central government departments and agencies to transform the way the public sector operates in the UK. Established over 30 years ago and UK-based, we apply our skills in transformation, delivery, and collaboration from across the Methods Group, to create end-to-end business and technical solutions that are people-centred, safe, and designed for the future.\nOur human touch sets us apart from other consultancies, system integrators and software houses - with people, technology, and data at the heart of who we are, we believe in creating value and sustainability through everything we do for our clients, staff, communities, and the planet.\nWe support our clients in the success of their projects while working collaboratively to share skill sets and solve problems. At Methods we have fun while working hard; we are not afraid of making mistakes and learning from them.\nPredominantly focused on the public-sector, Methods is now building a significant private sector client portfolio.\nMethods was acquired by the Alten Group in early 2022.\nMethods is currently recruiting for a Data Engineer to join our team on a permanent basis. This role will include some work on client sites and frequent visits to our main offices in London.\nRequirements\nOn-site, Full time.\nWe are seeking a seasoned Senior Data Engineer to join our team. This role is essential for designing, building, and maintaining sophisticated data infrastructure systems that operate across both on-premises and Azure cloud environments. The position involves deploying and managing scalable data operations that support advanced analytics and data-driven decision-making, crucial for our organisational growth and innovation.\nRequirements\n- Develop and Manage Data Pipelines: You will design, construct, and maintain efficient and reliable data pipelines using Python/Go/Azure Data Factory, capable of supporting both streaming and batch data processing across structured, semi-structured, and unstructured data in on-premises and Azure environments.\n- Hybrid Cloud and Data Storage Solutions: Implement and manage data storage solutions leveraging both on-premises infrastructure and Azure, ensuring seamless data integration and accessibility across platforms.\n- Workflow Automation: Employ tools such as Azure Data Factory to automate data flows and manage complex workflows within hybrid environments.\n- Event Streaming Experience: Utilise event-driven technologies such as Kafka and NATS to handle re"
     },
     {
-      "job_id": "4495175821",
-      "job_title": "Lead DevSecOps Engineer",
-      "company_name": "CreateFuture",
-      "location": "London, England, United Kingdom",
-      "work_mode": "Hybrid / On-site",
-      "posted_at": "3 days ago",
-      "posted_iso": "2026-12-02",
-      "job_url": "https://www.linkedin.com/jobs/view/4495175821",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Working at CreateFuture\nCreateFuture is an AI-native consulting partner where people do work that matters and are supported to do it well. We work alongside organisations such as PayPal, adidas, NatWest, FanDuel and Money Saving Expert, building digital products and services that make a difference while always putting people first.\nWe’re a team of creators. We write code, shape delivery, build go-to-market strategies, develop AI solutions and create the practices that support our people. We work side by side with our clients, challenging what’s not working and helping them to build the future. Our commitment to craft, quality, and culture has helped us scale to over 600 people in just a few years.\nCreateFuture is a Great Place to Work-Certified™ company and has won Best Workplaces UK multiple years in a row.\nJoin us on our journey. Let’s create tomorrow, together, today.\nAbout The Role And Team\nWe are looking for an experienced Lead DevSecOps Engineer to join our growing Security practice. In this role you will drive cloud and application security across client engagements — embedding security thinking into every stage of the SDLC, platform building, mentoring engineers, and helping CreateFuture build world-class DevSecOps capabilities.\nOur clients span regulated and high-stakes industries including iGaming, healthcare-tech, e-commerce, and financial services. You will work hands-on with these clients — conducting threat modelling, secure architecture reviews, and penetration testing — while also shaping the internal AI-powered security tooling that sets CreateFuture apart.\nWhat You'll Be Doing\n- Cloud Security – Own the cloud security posture for clients, designing and implementing security controls across AWS and Azure using Terraform (including Control Tower, Security Hub, GuardDuty, Azure Entra ID, Defender, and Sentinel) while driving continuous posture improvements (CSPM).\n- Application Security – Own the application security posture for clients, establishing frameworks covering secure development policy and AppSec Maturity Models while performing architecture and code reviews to guide them from current to target state.\n- Security Assessment – Deliver security assessments across client projects, incorporating application and infrastructure penetration testing, automated cloud infrastructure scanning, and in-depth reviews of architecture and source code security to provide actionable remediation guidance.\n- AI-Powered Security Tooling and Platform – Build and evolve AI-driven security tooling and platform using Claude Code skills, hosted agents via "
-    },
-    {
       "job_id": "4495380872",
       "job_title": "Product Owner – AI / FinTech | London Hybrid | £70k–£90k",
       "company_name": "Space Executive",
@@ -11343,22 +11456,6 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "Product Owner – AI / FinTech | London Hybrid | £70k–£90k\nI'm partnering exclusively with a well-funded AI scale-up building B2B software for the financial services sector. Their platform is live with enterprise clients, and they're hiring a Product Owner to join their growing product and engineering team.\nThis is a hands-on role for someone early in their product career who wants real ownership. You'll sit between clients and engineering, turning real business problems into clear, prioritised work, and you'll see your impact in the product every week.\nWhat you'll do:\n- Own and prioritise the product backlog for AI and workflow features\n- Write clear user stories and acceptance criteria with the engineering team\n- Work directly with clients to understand their processes and pain points\n- Use client feedback and product data to decide what to build next\n- Help define what good AI output looks like for financial services users\n- Support releases, demos and client engagements\nWhat you'll bring:\n- Product Owner or Business Analyst experience in an agile team\n- A background in risk or compliance, ideally at a bank or fintech, which is a big plus\n- Comfort translating between technical and non-technical people\n- A structured, curious approach to problems\n- Strong written communication: clear stories and clear documentation\nNice to have:\n- Experience with AI or LLM-based products\n- A move from a risk or compliance role into product or delivery\nWhat's on offer:\n- £80k–£100k base plus benefits\n- Hybrid working in London\n- Direct exposure to clients and senior leadership\n- Real influence over a live AI product in a growing market"
-    },
-    {
-      "job_id": "4498536185",
-      "job_title": "Architectural Project Manager",
-      "company_name": "GRØ CAREERS",
-      "location": "London Area, United Kingdom",
-      "work_mode": "Hybrid / On-site",
-      "posted_at": "1 day ago",
-      "posted_iso": "2026-12-04",
-      "job_url": "https://www.linkedin.com/jobs/view/4498536185",
-      "easy_apply": true,
-      "categories": [
-        "project manager programme manager delivery manager prince2 pmp PMO"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Own the Programme on a Flagship Hospitality Scheme | Globally Renowned Design Studio | GRØ Exclusive\nEvery landmark project has someone holding it together.\nNot the name on the drawings. The person who knows exactly where every consultant is, what's coming next and what happens if it doesn't arrive on time.\nOn this project, that person could be you.\nThe project\nA globally renowned design studio is the lead design consultant on a landmark hospitality scheme in the Middle East. Several principal components. A dozen specialist consultants. Contributors spread across the globe.\nIt's in its early design stages, so the programme hasn't been set in stone. The studio needs someone to build it, own it and keep everyone moving in the same direction.\nGRØ Careers has been exclusively appointed to find that person.\nWhy an architect?\nConstruction planners schedule what gets built. This role is about how the design gets there.\nKnowing why a structural revision holds up a façade package, or why a late brief change ripples through three disciplines, comes from having been inside the design process yourself. That understanding is exactly what the studio is looking for.\nA week in the role might look like…\nMonday: Pulling the latest consultant programmes into the master schedule and testing what a slipped engineering package means for the next milestone.\nWednesday: Leading a programme review with consultants across several time zones, agreeing dates and holding people to them.\nFriday: Sitting down with the project's senior leadership, giving them a clear, honest picture of progress, risk and the decisions that need making.\nWhat you'll bring\n- Hands-on experience running early RIBA Stage design programmes on large-scale, complex projects\n- Confidence in Microsoft Project is highly desired\n- The presence to deal directly with clients, hold consultants to dates, and present progress to senior leaders\n- International or Middle East experience, or an interest in document control and project controls, would help someone stand out (neither is essential)\nWhat you'll gain\n- Ownership of the programme on a flagship scheme, from an early stage\n- Close exposure to senior leadership, the client team, and a diverse international consultant team\n- A dedicated, strategic role that uses your architectural training in a broader way\n- A job title that reflects your background and the level you're working at\n- A collaborative Central London studio with hybrid working\nReady for the bigger picture?\nYou might be an experienced architect who has become the go-to person for the programme on major, "
     },
     {
       "job_id": "4498542952",
@@ -11391,22 +11488,6 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "We've been championing local businesses for over 60 years. Where once our Yellow Pages helped those businesses get found and chosen, we now do this and much, much more with our proven digital marketing solutions, making us the UK's number one managed digital advertising partner for local businesses.\nJob Description\nWe are growing fast and as we see the expansion of account management channel, We have a fantastic opportunity for a top performing field sales professional to join our sales and account management team as a Senior Account Manager. This is a field sales role covering NW/W London and Thames Valley and you must be based on Patch , the role will a focus on developing high value new business opportunities whilst managing an account base of Yell’s mid-spend customers.\nAs a Senior Account Manager, you will have an extensive portfolio of products to help you identify valuable solutions for your customers including Pay Per Click, SEO and Agency Social; as well as Yell.com, Smart Performance, Websites, Video and Reputation Management.\nThe primary function of the role is to retain, nurture and grow your customers’ product spend into high performing digital marketing solutions, whilst actively sourcing new business. Essentially, the need to develop and grow your client’s digital portfolio will be your everyday driver as well as acquiring new high value prospects who are looking for a digital agency level solution.\nKey Responsibilities:\n- Managing a generous portfolio of clients, with annualised spend ranging from £5000 - £12,000.\n- Dealing with overall account values of circa £1 million annually\n- This role involves nurturing your customer base which you will be targeted to retain and grow each quarter; along with the acquisition of new prospects that you will self-source.\n- Delivering growth sales from our full range of digital solutions (including agency products) - actively identifying and acquiring new digital opportunities by developing advertising programs that meet clients’ needs and the Yell agency minimum spend thresholds.\n- Responsible for delivering your Growth target of high value new business by actively identifying, hunting and acquiring new digital opportunities within the market.\n- Selling Yell’s digital product portfolio at a high level to propose the right commercial model that will maximise revenue and meet the customer requirements.\n- Building long lasting relationships with your account base.\n- Nurturing relationships with key stakeholders within the wider business, including DAD’s, KAD’s, customer service and the Yell agency.\nQualif"
-    },
-    {
-      "job_id": "4496390813",
-      "job_title": "Senior National Account Manager",
-      "company_name": "Marvel FMCG - Certified B Corporation®",
-      "location": "United Kingdom",
-      "work_mode": "Hybrid / On-site",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-11-30",
-      "job_url": "https://www.linkedin.com/jobs/view/4496390813",
-      "easy_apply": true,
-      "categories": [
-        "marketing digital growth sales account executive business development customer success"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Ever wanted to be the person who puts a brand on the map? Here's your shot.\nWe're working with a new energy drink brand to the UK, it's arrived at exactly the right moment. More than a third of UK energy drink buyers say the usual options have too much sugar, too many calories or too many artificial ingredients. This brand is the answer they've been looking for. Now it needs a Senior National Account Manager to take it into grocery and convenience and make it a name on shelf.\nWhy should you care?\nBecause this is a build job, not a maintain job. The brand has launched online, so grocery and convenience are wide open for you to shape. There's no long list of inherited accounts to babysit. There's a brilliant product in one of the fastest-growing parts of soft drinks, with the backing of a big business and the energy of a challenger brand. Do it well and you'll be the person who built its UK retail story, which is a great one to tell for the rest of your career.\nWhat you'll actually be doing\n- Hunting out new business and opening doors with grocery and convenience customers\n- Pitching the brand and landing listings that stick\n- Building strong relationships with buyers so you're their go-to for clean energy\n- Writing joint business plans that turn first listings into real growth\n- Planning promotions and making sure the brand is on shelf, visible and selling\n- Owning your numbers: volume, value, margin and forecasts\n- Working with marketing and supply teams so every launch lands properly\nWho you are\nYou're a hunter. You love the thrill of a new listing, you're not afraid to pick up the phone, and \"no\" just means \"not yet\". You're commercially sharp, self-motivated and you get excited about building something rather than looking after what's already there. You must have FMCG experience in soft drinks, with no exceptions. You'll understand how the category works, how buyers think and what it takes to win space on shelf. You'll have worked at National Account Manager level or above in grocery or convenience, with a track record of winning new business. Energy or functional drinks experience is a bonus.\nWays of working: Home based with some travel to London\nInterested?\nDrop me a line (Rich Howell, rich@marvelfmcg.co.uk) and let's talk.\nHow can we make our recruitment process more accessible for you? You can always talk to us about any adjustments you need to make your life easier.\nWe're always open to your thoughts and suggestions to make what we do more accessible. Get in touch and let's work together to make recruitment fair for everyone.\nFeedback is extremel"
     },
     {
       "job_id": "4497320268",
@@ -11471,54 +11552,6 @@
       ],
       "seniority": "Associate",
       "description": "Role: Senior MEP Engineer – Electrical\nLocation: C entral London, United Kingdom\nAbout Us:\nESA Engineering UK Ltd is a leading multi disciplined engineering consultancy specialising in MEP design and energy solutions. With a strong focus on sustainable practices, we work closely with clients across various sectors, including retail, commercial, and industrial. Our central London office provides an exciting and dynamic work environment with a collaborative approach.\nRole Overview:\nAs a Senior Electrical Design Engineer, you will lead the electrical and technical designs for a range of projects, with a particular emphasis on retail developments. You will collaborate with architects, project managers, and other stakeholders in a fast-paced environment to ensure that our designs meet industry standards and client requirements.\nResponsibilities:\n- Development of single-line diagrams, wiring schematics, and layouts, including short‑circuit calculations and protection coordination\n- Lighting design implementation, including technical parameter calculations, emergency lighting (BS 5266), and control strategies\n- Integration of electrical systems with ELV, fire alarms (BS 5839), CCTV, access control, data networks, and EV charging infrastructure\n- Guiding the technical growth and implementation of UK standards and best practices within the Group for electrical systems\n- Comprehensive design knowledge of MV/LV distribution systems, including earthing, lightning protection, and load assessments, and development of detailed electrical drawings, including power distribution, emergency lighting (BS 5266), and fire alarm systems\n- Collaborating with contractors, suppliers, and regulatory bodies\n- Coordinate the electrical design with mechanical services.\n- Ensuring compliance with relevant codes, standards, and safety regulations\n- Reviewing and approving technical documentation\n- Providing technical support during construction and commissioning phases\n- Supporting and mentoring junior engineers and contributing to their professional development\n- Supporting site inspections, commissioning activities, and technical queries during the construction phase\n- Overseeing and reviewing the implementation of electrical systems design carried out by other branches of the Group\nExperience and Qualifications Required:\n- Expertise in designing electrical building services for residential, commercial, office, hospitality, and public sectors across RIBA Stages 2–5\n- Bachelor’s or master’s degree (BEng/MEng) in Electrical Engineering or a related building services discipline\n- Essent"
-    },
-    {
-      "job_id": "4495709731",
-      "job_title": "Senior Product Manager - AI Platform & Edge Computing",
-      "company_name": "CyberCoders",
-      "location": "Austin, TX",
-      "work_mode": "Remote",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-03",
-      "job_url": "https://www.linkedin.com/jobs/view/4495709731",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "Not Applicable",
-      "description": "Senior Product Manager - AI Platform & Edge Computing\nPosition Overview\nWe are seeking a Senior Product Manager to define and lead the product strategy for an AI platform that enables scalable model development, deployment, and observability across cloud and edge environments. You will own the roadmap for AI/ML infrastructure, deployment pipelines, APIs, and edge runtime capabilities, collaborating closely with engineering, research, design, and customer teams to deliver secure, performant, and developer-friendly solutions that make it easy to run and monitor AI at scale on both centralized and distributed devices.\nKey Responsibilities\n- Define and drive the product vision, strategy, and roadmap for AI platform and edge computing capabilities, balancing short-term customer needs and long-term platform scalability.\n- Partner with engineering and infrastructure teams to design and prioritize features for model deployment, CI/CD for ML, container orchestration (Kubernetes), and edge runtime management.\n- Own the end-to-end developer and operator experience: design APIs, SDKs, CLI, and UX flows that simplify model packaging, deployment, and lifecycle operations.\n- Specify and prioritize observability and monitoring features (metrics, logging, tracing, model performance and drift detection) to ensure reliable production behavior and troubleshooting.\n- Collaborate with design (Figma-led prototyping) and user research to validate concepts, define UX requirements, and iterate on developer and ops workflows.\n- Drive cross-functional launch plans including beta programs, pricing/packaging decisions, documentation, and support enablement for enterprise and edge customers.\n- Work with Security, Privacy, and Compliance teams to ensure platform features meet regulatory and enterprise security requirements for on-premise and edge deployments.\n- Engage with customers, partners, and field teams to collect feedback, identify use cases, prioritize enhancements, and measure product-market fit.\n- Define success metrics and KPIs (adoption, time-to-deploy, reliability, cost-efficiency, customer satisfaction) and use data to inform roadmap decisions.\n- Mentor junior PMs and contribute to strong product management practices and processes across the organization.\nQualifications\n- 7+ years of product management experience, with 3+ years focused on infrastructure, platforms, or developer-facing products; experience shipping AI/ML platform features is strongly preferred.\n- Hands-on familiarity with AI/ML concepts and workflows, including model training, evaluation, deployment, and m"
-    },
-    {
-      "job_id": "4496394105",
-      "job_title": "Principal Product Manager",
-      "company_name": "CCC Intelligent Solutions",
-      "location": "Chicago, IL",
-      "work_mode": "Remote",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-11-30",
-      "job_url": "https://www.linkedin.com/jobs/view/4496394105",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Salary Range Is\n$147,151.48 - $198,000.00\nThis position is bonus and/or commission eligible.\nCCC Intelligent Solutions Inc. (CCC) is a leading cloud platform for the multi-trillion-dollar insurance economy , creating intelligent experiences for insurers, repairers, automakers, part suppliers, and more. At CCC, we’re making life just work by empowering more than 35,000 businesses with industry-leading technology to get drivers back on the road and to health quickly and seamlessly. We’re pushing boundaries with innovative AI solutions that simplify and enhance the claims and repair journey. Through purposeful innovation and the strength of its connections, CCC technologies empower the people and industry relied upon to keep lives moving forward when it matters most. Learn more about CCC at www.cccis.com.\nThe Role About the Role\nWe're building an AI-native decision platform for bodily injury claims. You'll own the hardest question it has to answer: was the decision correct? You'll define what correct means for each decision type, choose the right method for each one, and build the evaluation system that proves it. This is a senior individual contributor role reporting to the Director of Product.\nKey Responsibilities\nWhat You'll Do\n- Define what correct means for each decision type, and build the gold sets with clinical and claims experts that make it measurable\n- Choose the method for each decision: deterministic code, AI, or human judgment\n- Build and own the evaluation system, from the first evaluator through release gates and production monitoring\n- Design how the platform earns trust: explanations, source traceability, human review, and the accuracy reporting carriers see\n- Prototype in code and contribute directly to the product\n- Set the standard for AI product craft across the team through practices other PMs adopt\nWhat We're Looking For\n- You've shipped AI into production in a domain where accuracy mattered and built the machinery that separates \"looks right\" from \"can be trusted\": reading failures, grouping them, writing evaluators, and checking them against expert judgment. You can explain what your accuracy number measured, what it missed, and when it was wrong.\n- You treat AI as one tool among many. When determinism wins, you know why. You've worked on systems that enterprise customers configure differently, so you know correctness depends on the customer and the jurisdiction as much as the input.\n- You build yourself. You write prompts, wire workflows, run evaluations, sit with operators. You work in Cursor or Claude Code daily. Engineers trust"
-    },
-    {
-      "job_id": "4489485126",
-      "job_title": "Sr. Product Manager",
-      "company_name": "Nuuly",
-      "location": "Philadelphia, PA",
-      "work_mode": "Remote",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-01",
-      "job_url": "https://www.linkedin.com/jobs/view/4489485126",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Nuuly is seeking a Senior Product Manager to lead features that bridge product discovery, merchandising, and AI to help customers find what they love. This role owns the experiences that connect customers to the right items, including onsite search, browse, recommendations, and personalization, and the product data that powers them. The Senior Product Manager works with Merchandising, Inventory Science, UX, Marketing, and Data Science to understand business and customer needs, then defines the requirements Engineering uses to build and tune these systems.\nThe role calls for deep knowledge of apparel product data, search relevance, recommendations, and LLM-driven workflows, applied through requirements gathering, definition, and validation. Our ideal candidate is a systems thinker who can trace a customer problem across multiple applications and data sources, a natural problem solver who steps through every use case in complex user journeys, and a clear writer who turns ambiguous ideas into precise, testable requirements.\nRole Responsibilities\n- Own discovery features end-to-end, from problem definition and scope through launch, measurement, and iteration, balancing customer experience, effort, scalability, and performance\n- Partner with Merchandising, Inventory Science, UX, Marketing, and Data Science to gather, prioritize, and translate business needs into technical requirements\n- Define requirements for the product data and attribution needed to power search, filtering, recommendations, and personalization; identify data gaps and drive their resolution\n- Define search relevance requirements, including query intent, synonyms, ranking rules, and merchandising boosts; set acceptance criteria and evaluate query tuning results with Engineering\n- Define requirements for recommendation and personalization features, including inputs, business rules, placements, and success metrics\n- Write and test LLM prompts used in automated workflows, such as attribute enrichment, product descriptions, and query understanding; define evaluation criteria and acceptance thresholds for their output\n- Lead refinement sessions, collaborate with the delivery team to prioritize sprint work, and participate in the release cycle with DevOps, QA, and Engineering to validate new services, data, and configuration\n- Define success metrics for discovery features and use performance data to guide prioritization\n- Meet with stakeholders regularly to report status and gather new requests, and mentor other members of the Product team\nRole Qualifications\n- 5-8 years of experience product mana"
     },
     {
       "job_id": "4498295709",
@@ -12127,22 +12160,6 @@
       ],
       "seniority": "Mid-Senior level",
       "description": "The Role: Full-Stack Engineer\nWe are looking for top tier engineera to help us build both the front-end and back-end of our products at speed. You’ll be joining the most lean, talent-dense engineering team in London.\nWhat You’ll Own\n- Scale the Foundations: Architect and build the core, scalable backend foundations from the ground up to support a massive global market.\n- Human-Centric UI: Collaborate on the planning and iteration of our React-based front-end to ensure our complex AI systems are intuitive and widely adopted.\n- Product Roadmap: Partner with the founders to extract insights from customer feedback and translate them into technical reality.\n- Team Building: Help us set the engineering culture and play a key role in assembling a world-class technical team.\nWe are the fastest-growing startup transforming how legal professionals work.\n- Traction: 20-30% MoM revenue growth; selling to 100+ IP teams (from DLA Piper to elite tech boutiques).\n- Proven Value: Users report 50-90% efficiency improvements.\n- Backing: Recently featured in Sifted following our $40M Series B announcement, bringing our total funding to $55M from elite investors including Y Combinator, 20VC, Visionaries and others.\nWe are a high-performance team of \"doers.\" To thrive here:\n- You value speed: You’re itching to put code in front of customers in days, not months.\n- You are a \"grinder\": You have a relentless work ethic and are committed to going the extra mile to achieve excellence.\n- You take ownership: You strive for excellence in every line of code and over-deliver on goals.\n- You are an optimist: You thrive in a positive, high-stakes environment and are eager to learn whatever it takes to help the team succeed.\nMust-Haves\n- Expert Python Skills: Deep experience building robust, production-ready backend systems.\n- Database Mastery: Strong experience with PostgreSQL.\n- Full-Stack Capability: Comfortable navigating both the back-end and modern front-end frameworks.\n- Clear Communication: Ability to articulate complex technical trade-offs.\nPreferred & Nice-to-Haves\n- Frontend: Experience with TypeScript and React.\n- Scaling: A track record of building and scaling commercial-grade software.\n- The Extras: Experience with WYSIWYG editor APIs (TinyMCE/CKEditor), AWS DevOps, IT Security, or AI integration."
-    },
-    {
-      "job_id": "4478799419",
-      "job_title": "Software Engineer - Graph Analytics",
-      "company_name": "Neo4j",
-      "location": "London Area, United Kingdom",
-      "work_mode": "Remote",
-      "posted_at": "1 day ago",
-      "posted_iso": "2026-12-03",
-      "job_url": "https://www.linkedin.com/jobs/view/4478799419",
-      "easy_apply": false,
-      "categories": [
-        "software engineer developer remote uk typescript react python rust golang"
-      ],
-      "seniority": "Associate",
-      "description": "About Neo4j\nNeo4j is the graph intelligence platform that transforms data into knowledge to power the next generation of intelligent applications and AI systems. It includes enterprise-ready knowledge graphs for accurate, explainable, and governed AI; the most comprehensive, trusted, and easy-to-deploy graph capabilities across any environment and data source; and an unmatched ecosystem trusted by 84 of the Fortune 100 and supported by the world’s largest graph community. Intelligence that works. Results that matter.\nBuilt to work everywhere and integrate with everything across every cloud for dynamic, personalized, and autonomous AI systems. We deliver quicker results, contextual knowledge, and solutions that impact customers and employees across the business.\nOur Vision\nAt Neo4j, we have always strived to help the world make sense of data.\nAs business, society and knowledge become increasingly connected, our technology promotes innovation by helping organizations to find and understand data relationships. We created, drive and lead the graph database category, and we’re disrupting how organizations leverage their data to innovate and stay competitive.\nThe Team\nDo you have a passion for large-scale cloud systems, graph technology, and robust system design? Are you eager to build scalable infrastructure while creating seamless developer experiences? Here at Neo4j, we are building a high-performance cloud platform for graph algorithms and machine learning to help the world make sense of data—from detecting financial fraud and driving real-time recommendations to powering cutting-edge knowledge graphs.\nRole\nAs a Developer on our team, you will sit at the intersection of our entire platform ecosystem. You will gain hands-on experience bridging cloud infrastructure, robust backend services, and user-facing client code. In this role, you will actively contribute to:\n- Telemetry & User Observability: Building tools and metrics that give users clear insights into platform health and job execution.\n- Data Transfer & Performance: Optimizing pipelines for seamless data ingestion and streaming between client environments and our cloud backend.\n- Developer UX Improvements: Refining client interfaces and integration points to ensure our platform is intuitive, fast, and easy to adopt.\nThis is an opportunity to directly impact the tools our global customer base relies on every day, working alongside a supportive team that will help you sharpen your skills across the full technology stack.\nWhat You'll Do\n- Improve Neo4j’s Graph Data Science platform, focusing on its int"
     },
     {
       "job_id": "4495413265",
