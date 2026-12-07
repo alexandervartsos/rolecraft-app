@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV6) return;
-  window.__rolecraftContentLoadedV6 = true;
+  if (window.__rolecraftContentLoadedV7) return;
+  window.__rolecraftContentLoadedV7 = true;
 
-  // Clean up any older v0.3/v0.4/v0.5 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v0.6 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -14,7 +14,7 @@
   let handsFreeEnabled = true;
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot ON: Automatically clicks Easy Apply, reads the Job Description, builds your ATS CV & uploads it to LinkedIn.';
+    'Auto-Pilot ON: Clicks Easy Apply → Next → Upload resume & selects your role-labelled CV.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -23,7 +23,6 @@
   let pdfAttachedSignature = '';
   let autoOpenArmed = false;
   let autoOpenAttempts = 0;
-  let autoAdvanceStep1Armed = false;
   let autoAdvanceAttempts = 0;
   let attachInFlight = false;
   let autoBuildInFlight = false;
@@ -37,8 +36,28 @@
     'including', 'preferred', 'required', 'must', 'plus', 'bonus', 'about', 'responsibilities',
   ]);
 
-  const INVALID_TITLE_RE =
-    /^(apply to |about the job$|meet the hiring team|how your profile|people you can|similar jobs|top job picks|jobs\b|recommended for you|search results)/i;
+  function isInvalidScrapedJobTitle(raw) {
+    const t = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length < 3 || t.length > 120) return true;
+    if (
+      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$|linkedin role$|target role$)/i.test(
+        t,
+      )
+    ) {
+      return true;
+    }
+    if (
+      /\b(?:use ai to|assess how you fit|with ai|ai-powered job|job search faster|try premium|hiring team|profile and resume|match details)\b/i.test(
+        t,
+      )
+    ) {
+      return true;
+    }
+    if (/^(?:ai|cv|resume|tailored|rolecraft)$/i.test(t)) {
+      return true;
+    }
+    return false;
+  }
 
   function normStr(s) {
     return String(s || '')
@@ -65,8 +84,7 @@
   }
 
   /**
-   * Strict guard so an old CV from a previous job (e.g. "Alexander_Vartsos_Inform...")
-   * is NEVER displayed or uploaded when viewing a different job on LinkedIn!
+   * Strict guard so an old CV from a previous job is NEVER displayed or uploaded when viewing a different job on LinkedIn!
    */
   function doesDraftMatchActiveJob(draft, job) {
     if (!draft || !draft.pdf_base64 || !job) return false;
@@ -140,6 +158,41 @@
     return out;
   }
 
+  /**
+   * Reads human-visible text across open ShadowRoots while skipping <style>, <script>, <svg>, <template>,
+   * so large <style> CSS blocks inside #interop-outlet NEVER hide the open Easy Apply modal!
+   */
+  function getVisibleDeepTextLocal(rootEl) {
+    const IGNORED = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
+    const chunks = [];
+    for (const r of collectRootsLocal(rootEl)) {
+      let tw;
+      try {
+        tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+      } catch {
+        continue;
+      }
+      let tn = tw.nextNode();
+      while (tn) {
+        const val = tn.nodeValue;
+        if (val && val.trim()) {
+          let skip = false;
+          let p = tn.parentElement;
+          while (p && p !== rootEl) {
+            if (IGNORED.has(p.tagName)) {
+              skip = true;
+              break;
+            }
+            p = p.parentElement;
+          }
+          if (!skip) chunks.push(val.trim());
+        }
+        tn = tw.nextNode();
+      }
+    }
+    return chunks.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
   function isInsideLeftSearchListLocal(el) {
     if (!el || !el.closest) return false;
     return Boolean(
@@ -151,22 +204,26 @@
 
   function hasVisibleEasyApplyModalLocal() {
     const dialogs = queryAllDeepLocal(
-      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], [role="dialog"], [aria-modal="true"]',
+      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]',
     );
     return dialogs.some((el) => {
+      if (el.closest && el.closest('.msg-overlay-conversation-bubble, .global-nav')) return false;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return false;
       const txt = (
         (el.getAttribute('aria-label') || '') +
         ' ' +
-        (el.textContent || '').slice(0, 1200)
+        getVisibleDeepTextLocal(el)
       ).toLowerCase();
       return (
         txt.includes('apply to ') ||
         txt.includes('easy apply') ||
         txt.includes('upload resume') ||
-        txt.includes('resume*') ||
-        txt.includes('contact info')
+        txt.includes('upload cv') ||
+        txt.includes('resume') ||
+        txt.includes('contact info') ||
+        txt.includes('review your application') ||
+        txt.includes('submit application')
       );
     });
   }
@@ -177,7 +234,7 @@
     let modalCompany = '';
     const dialogHeadings = queryAllDeepLocal('[role="dialog"] h1, [role="dialog"] h2, [role="dialog"] h3');
     for (const h of dialogHeadings) {
-      const m = (h.textContent || '').replace(/\s+/g, ' ').trim().match(/^Apply to\s+(.+)$/i);
+      const m = getVisibleDeepTextLocal(h).match(/^Apply to\s+(.+)$/i);
       if (m && m[1]) {
         modalCompany = m[1].replace(/\s+modal$/i, '').trim();
         break;
@@ -196,7 +253,7 @@
     ];
     let detailRoot = null;
     for (const sel of detailSelectors) {
-      const found = queryAllDeepLocal(sel, document).find((el) => (el.textContent || '').trim().length > 40);
+      const found = queryAllDeepLocal(sel, document).find((el) => getVisibleDeepTextLocal(el).length > 40);
       if (found) {
         detailRoot = found;
         break;
@@ -207,32 +264,48 @@
     const scope = detailRoot || (!hasLeftRail ? document.querySelector('main') || document : document);
 
     let domTitle = '';
-    for (const sel of [
-      '.job-details-jobs-unified-top-card__job-title',
-      '.jobs-unified-top-card__job-title',
-      '.top-card-layout__title',
-      'h1',
-      'h2',
-    ]) {
-      for (const el of queryAllDeepLocal(sel, scope)) {
-        if (isInsideLeftSearchListLocal(el)) continue;
-        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (t && t.length >= 3 && t.length <= 120 && !INVALID_TITLE_RE.test(t)) {
+
+    // 1. FIRST check exact active jobId link so LinkedIn's "Use AI to assess how you fit" h2 banner is NEVER scraped as jobTitle!
+    if (jobId) {
+      for (const lnk of queryAllDeepLocal(
+        `a[href*="/jobs/view/${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
+        document,
+      )) {
+        const strong = lnk.querySelector('strong') || lnk;
+        const t = (strong.innerText || strong.textContent || '')
+          .split('\n')[0]
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!isInvalidScrapedJobTitle(t)) {
           domTitle = t;
           break;
         }
       }
-      if (domTitle) break;
     }
 
-    if (!domTitle && jobId) {
-      for (const lnk of queryAllDeepLocal(`a[href*="/jobs/view/${jobId}"], [data-job-id="${jobId}"] a`, document)) {
-        const strong = lnk.querySelector('strong') || lnk;
-        const t = (strong.textContent || '').replace(/\s+/g, ' ').trim();
-        if (t && t.length >= 3 && t.length <= 120 && !INVALID_TITLE_RE.test(t)) {
-          domTitle = t.split('\n')[0].trim();
-          break;
+    // 2. Explicit LinkedIn job-title selectors, then strictly filtered h1 / h2 inside the right detail pane
+    if (!domTitle) {
+      for (const sel of [
+        '.job-details-jobs-unified-top-card__job-title',
+        '.jobs-unified-top-card__job-title',
+        '.top-card-layout__title',
+        'a[href*="/jobs/view/"]',
+        'h1',
+        'h2',
+      ]) {
+        for (const el of queryAllDeepLocal(sel, scope)) {
+          if (isInsideLeftSearchListLocal(el)) continue;
+          if (el.closest?.('aside, [class*="premium"], [class*="coach"], [class*="upsell"]')) continue;
+          const t = (el.innerText || el.textContent || '')
+            .split('\n')[0]
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!isInvalidScrapedJobTitle(t)) {
+            domTitle = t;
+            break;
+          }
         }
+        if (domTitle) break;
       }
     }
 
@@ -294,11 +367,18 @@
     const docParts = cleanDocTitle
       .split(/\s+[|–—-]\s+/)
       .map((s) => s.trim())
-      .filter((s) => s && !/^linkedin$/i.test(s) && !/^jobs$/i.test(s) && !/top job picks/i.test(s));
+      .filter(
+        (s) =>
+          s &&
+          !/^linkedin$/i.test(s) &&
+          !/^jobs$/i.test(s) &&
+          !/top job picks/i.test(s) &&
+          !isInvalidScrapedJobTitle(s),
+      );
 
     let jobTitle =
       domTitle ||
-      (cacheMatchesId && scrapedJobCache?.job_title && scrapedJobCache.job_title !== 'LinkedIn Role'
+      (cacheMatchesId && scrapedJobCache?.job_title && !isInvalidScrapedJobTitle(scrapedJobCache.job_title)
         ? scrapedJobCache.job_title
         : '') ||
       (!hasLeftRail ? docParts[0] : '') ||
@@ -319,11 +399,11 @@
         : scrapedJobCache?.job_description || '') || `${jobTitle} at ${companyName}`;
 
     // Natural-language fallback from JD prose if LinkedIn SDUI omitted header class names
-    if (jobTitle === 'LinkedIn Role' && jobDescription.length > 40) {
+    if (isInvalidScrapedJobTitle(jobTitle) && jobDescription.length > 40) {
       const m = jobDescription.match(
         /\b(?:looking|searching|hiring|recruiting)\s+for\s+(?:an?|our\s+next)\s+([A-Z][A-Za-z0-9/&,\- ]{2,52}?)(?=\s+to\s+(?:join|lead|drive|manage|own|build|look|grow|support)|\s+who\b|\s+at\s+|[.,!])/i,
       );
-      if (m && m[1]) jobTitle = m[1].trim();
+      if (m && m[1] && !isInvalidScrapedJobTitle(m[1])) jobTitle = m[1].trim();
     }
     if (companyName === 'Hiring Company' && jobDescription.length > 40) {
       const cm =
@@ -417,13 +497,12 @@
       pdfAttachedSignature = '';
       autoOpenArmed = false;
       autoOpenAttempts = 0;
-      autoAdvanceStep1Armed = false;
       autoAdvanceAttempts = 0;
       activeJobSwitchedAt = Date.now();
       statusTone = 'ok';
       statusText = handsFreeEnabled
-        ? `Auto-Pilot reading "${job.job_title}" JD — opening Easy Apply & uploading custom ATS CV…`
-        : `✓ Read JD for ${job.job_title} at ${job.company_name} — click below to open Easy Apply & upload your ATS CV.`;
+        ? `Auto-Pilot reading "${job.job_title}" JD — clicking Easy Apply → Next → Upload resume…`
+        : `✓ Read JD for ${job.job_title} at ${job.company_name} — click below to open Easy Apply & upload your CV.`;
     }
     if (nextKey && !activeJobKey) {
       activeJobSwitchedAt = Date.now();
@@ -734,15 +813,31 @@
       String(s || '')
         .replace(/[^a-zA-Z0-9]+/g, '_')
         .replace(/^_+|_+$/g, '')
-        .slice(0, maxLen);
+        .slice(0, maxLen)
+        .replace(/_+$/g, '');
 
-    const nameSlug = cleanPart(fullName || 'Candidate', 24);
-    const roleSlug =
-      jobTitle && jobTitle !== 'LinkedIn Role' ? cleanPart(jobTitle, 26) : 'Tailored';
-    const compSlug =
-      companyName && companyName !== 'Hiring Company' ? cleanPart(companyName, 20) : '';
+    const validRole =
+      jobTitle && !isInvalidScrapedJobTitle(jobTitle) ? cleanPart(jobTitle, 36) : '';
+    const validComp =
+      companyName &&
+      !/^(hiring company|hiring organization|target company|linkedin|rolecraft|ai)$/i.test(
+        String(companyName).trim(),
+      )
+        ? cleanPart(companyName, 24)
+        : '';
 
-    return [nameSlug, roleSlug, compSlug, 'CV'].filter(Boolean).join('_') + '.pdf';
+    // Label the CV PDF strictly by Role Title and/or Company Name (never "AI" or "RoleCraft")
+    if (validRole && validComp) {
+      return `${validRole}_${validComp}_CV.pdf`;
+    }
+    if (validRole) {
+      return `${validRole}_CV.pdf`;
+    }
+    if (validComp) {
+      return `${validComp}_CV.pdf`;
+    }
+    const nameSlug = cleanPart(fullName || 'Candidate', 28) || 'Candidate';
+    return `${nameSlug}_CV.pdf`;
   }
 
   /**
@@ -758,12 +853,20 @@
     const healedMaster = healCvMarkdownForLinkedIn(profile.master_cv_text || '');
     const healedSummary = healCvMarkdownForLinkedIn(profile.summary || '').replace(/\n+/g, ' ').trim();
 
-    const roleTitle = (job.job_title && job.job_title !== 'LinkedIn Role'
-      ? job.job_title
-      : profile.headline || 'Target Role'
+    const roleTitle = (
+      job.job_title && !isInvalidScrapedJobTitle(job.job_title)
+        ? job.job_title
+        : profile.headline && !isInvalidScrapedJobTitle(profile.headline)
+          ? profile.headline
+          : 'Account & Operations Specialist'
     ).trim();
     const companyClean =
-      job.company_name && job.company_name !== 'Hiring Company' ? job.company_name.trim() : '';
+      job.company_name &&
+      !/^(hiring company|hiring organization|target company|linkedin|rolecraft|ai)$/i.test(
+        String(job.company_name).trim(),
+      )
+        ? job.company_name.trim()
+        : '';
 
     const jdText = `${roleTitle}\n${job.job_description || ''}`;
     const jdLower = jdText.toLowerCase();
@@ -1150,12 +1253,13 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         action: 'ROLECRAFT_DOWNLOAD_AND_UPLOAD_CV',
         payload: {
           pdfBase64: pkg.pdf_base64,
-          pdfFilename: pkg.pdf_filename || 'RoleCraft_Tailored_CV.pdf',
+          pdfFilename: pkg.pdf_filename || 'Tailored_CV.pdf',
           fields: pkg.fields || {},
           questionAnswers: pkg.question_answers || [],
           coverLetter: pkg.cover_letter || '',
           autoOpenEasyApply: Boolean(opts.autoOpenEasyApply),
           useNativeCdpEasyApplyClick: Boolean(opts.useNativeCdpEasyApplyClick),
+          useNativeCdpStepClick: Boolean(opts.useNativeCdpStepClick),
           autoAdvanceStep1: Boolean(opts.autoAdvanceStep1),
           isSettingsPage,
           forceAttach: Boolean(opts.forceAttach),
@@ -1184,11 +1288,10 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       pdfAttachedSignature = sig;
       autoOpenArmed = false;
       autoOpenAttempts = 0;
-      autoAdvanceStep1Armed = false;
       autoAdvanceAttempts = 0;
       chrome.storage.local.remove('rolecraftPendingDraft');
       statusTone = 'ok';
-      statusText = `✓ Clicked Easy Apply, created ATS CV "${shownName}" & uploaded it to LinkedIn! Review & click Submit when ready.`;
+      statusText = `✓ Selected "${shownName}" in LinkedIn Upload resume! Review & click Submit when ready.`;
       renderWidget();
       return;
     }
@@ -1198,10 +1301,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       if (autoOpenAttempts >= 4) {
         autoOpenArmed = false;
       }
-      autoAdvanceStep1Armed = true;
       autoAdvanceAttempts = 0;
       statusTone = 'ok';
-      statusText = `✓ Clicked LinkedIn Easy Apply — advancing to Resume step & uploading "${shownName}"…`;
+      statusText = `✓ Opened Easy Apply — clicking Next → Upload resume & selecting "${shownName}"…`;
       renderWidget();
       return;
     }
@@ -1209,12 +1311,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     if (res.state === 'advanced_step_1') {
       autoOpenArmed = false;
       autoAdvanceAttempts += 1;
-      // Allow up to 3 pre-Resume step advances (e.g. Contact Info -> Address -> Resume*)
-      if (autoAdvanceAttempts >= 3) {
-        autoAdvanceStep1Armed = false;
-      }
       statusTone = 'ok';
-      statusText = `Advancing to Resume step — uploading "${shownName}" into LinkedIn…`;
+      statusText = `✓ Clicked Next — clicking Upload resume & selecting "${shownName}"…`;
       renderWidget();
       return;
     }
@@ -1222,7 +1320,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     if (res.state === 'modal_waiting_for_resume_step') {
       autoOpenArmed = false;
       statusTone = 'ok';
-      statusText = `✓ ATS CV "${shownName}" ready — uploads automatically as soon as Resume step appears!`;
+      statusText = `✓ CV "${shownName}" ready — selects automatically on Upload resume step!`;
       renderWidget();
     }
   }
@@ -1232,7 +1330,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     busy = true;
     pdfAttachedSignature = '';
     statusTone = '';
-    statusText = 'Reading Job Description, creating ATS CV, clicking Easy Apply & uploading to LinkedIn…';
+    statusText = 'Reading Job Description, building role-named CV, clicking Easy Apply → Next → Upload resume…';
     renderWidget();
 
     try {
@@ -1244,12 +1342,12 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       cachedPackage = pkg;
       autoOpenArmed = true;
       autoOpenAttempts = 0;
-      autoAdvanceStep1Armed = true;
       autoAdvanceAttempts = 0;
 
       const res = await executeDownloadAndUploadStep(pkg, {
         autoOpenEasyApply: true,
         useNativeCdpEasyApplyClick: false,
+        useNativeCdpStepClick: false,
         autoAdvanceStep1: true,
         forceAttach: true,
         ensureDownloadNow: true,
@@ -1260,8 +1358,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       if (!res || res.state === 'no_modal') {
         statusTone = 'ok';
         statusText = res?.hasEasyApplyButton
-          ? `Opening LinkedIn Easy Apply & uploading "${pkg.pdf_filename}"…`
-          : `✓ Created & downloaded ATS CV "${pkg.pdf_filename}"! (External apply role — attach from your Downloads folder.)`;
+          ? `Opening Easy Apply → Next → Upload resume for "${pkg.pdf_filename}"…`
+          : `✓ Created & downloaded "${pkg.pdf_filename}"! (External apply role — attach from your Downloads folder.)`;
         if (!res?.hasEasyApplyButton) {
           autoOpenArmed = false;
         }
@@ -1277,22 +1375,6 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     }
   }
 
-  function syncCachedDraftToSavedResumes() {
-    if (!cachedPackage) return;
-    chrome.storage.local.set(
-      {
-        rolecraftPendingDraft: {
-          ...cachedPackage,
-          mode: 'saved_resumes',
-          stagedAt: Date.now(),
-        },
-      },
-      () => {
-        window.location.href = 'https://www.linkedin.com/jobs/application-settings/?rc_sync_cv=1';
-      },
-    );
-  }
-
   function downloadCachedPdf() {
     if (!cachedPackage) return;
     const bytes = base64ToUint8Array(cachedPackage.pdf_base64);
@@ -1305,11 +1387,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     URL.revokeObjectURL(url);
   }
 
-  // Continuous Auto-Pilot watcher:
+  // Continuous Auto-Pilot watcher (every 600ms):
   // 1. Tracks when the user selects any LinkedIn job (clearing old job drafts immediately).
-  // 2. When Auto-Pilot (Hands-Free) is ON and the selected job has an Easy Apply button,
-  //    automatically reads the JD, builds the ATS CV, clicks LinkedIn's Easy Apply button,
-  //    advances to the Resume step, and uploads the Tailored CV!
+  // 2. Automatically clicks Easy Apply -> Next -> Upload resume -> Selects the Role/Company-labelled CV!
   window.setInterval(async () => {
     const onJobsSurface =
       window.location.pathname.startsWith('/jobs') || hasVisibleEasyApplyModalLocal();
@@ -1332,7 +1412,6 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     const modalOpen = hasVisibleEasyApplyModalLocal();
     const isSettingsPage = window.location.pathname.includes('/jobs/application-settings');
     if (modalOpen && autoOpenArmed) {
-      // Modal successfully opened -> stop clicking Easy Apply and proceed to step advancement + upload
       autoOpenArmed = false;
     }
 
@@ -1362,18 +1441,17 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       return;
     }
 
-    // If user manually clicked Easy Apply while Hands-Free was OFF, still auto-build & auto-upload the ATS CV!
+    // If user manually opened Easy Apply (even with Hands-Free OFF), immediately build the role-labelled CV and run Next -> Upload resume!
     if (modalOpen && !isSettingsPage && !pkgMatchesCurrentJob && !busy && !autoBuildInFlight) {
       autoBuildInFlight = true;
       autoTriggeredJobKeys.add(currentKey);
       statusTone = 'ok';
-      statusText = `Reading "${currentJob.job_title}" Job Description & creating custom ATS CV for ${currentJob.company_name}…`;
+      statusText = `Reading "${currentJob.job_title}" JD — clicking Next → Upload resume…`;
       renderWidget();
       try {
         const freshPkg = await createOptimisedAtsCvForActiveJob();
         cachedPackage = freshPkg;
         pdfAttachedSignature = '';
-        autoAdvanceStep1Armed = true;
         autoAdvanceAttempts = 0;
         renderWidget();
       } catch (err) {
@@ -1390,9 +1468,30 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       return;
     }
 
+    // If opening the Easy Apply modal revealed the real Company Name ("Apply to <Company>"), upgrade the CV filename before uploading!
+    if (
+      modalOpen &&
+      !isSettingsPage &&
+      !pdfAttachedSignature &&
+      currentJob.company_name &&
+      currentJob.company_name !== 'Hiring Company' &&
+      (!cachedPackage.company_name || cachedPackage.company_name === 'Hiring Company')
+    ) {
+      cachedPackage = {
+        ...cachedPackage,
+        company_name: currentJob.company_name,
+        pdf_filename: buildJobSpecificPdfFilename(
+          cachedPackage.fields?.full_name,
+          currentJob.job_title,
+          currentJob.company_name,
+        ),
+      };
+    }
+
     if (!modalOpen && !isSettingsPage && !autoOpenArmed) {
-      if (pdfAttachedSignature) {
+      if (pdfAttachedSignature || autoAdvanceAttempts > 0) {
         pdfAttachedSignature = '';
+        autoAdvanceAttempts = 0;
       }
       return;
     }
@@ -1402,16 +1501,40 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       return;
     }
 
+    // Whenever Easy Apply is open and CV isn't attached yet, ALWAYS click Next (up to 6 pre-Resume steps) -> Upload resume -> Select CV!
+    const shouldAdvancePreResumeSteps = modalOpen && !isSettingsPage && autoAdvanceAttempts < 6;
+
     const res = await executeDownloadAndUploadStep(cachedPackage, {
       autoOpenEasyApply: autoOpenArmed,
       useNativeCdpEasyApplyClick: autoOpenArmed && autoOpenAttempts >= 1,
-      autoAdvanceStep1: autoAdvanceStep1Armed,
+      useNativeCdpStepClick: shouldAdvancePreResumeSteps && autoAdvanceAttempts >= 1,
+      autoAdvanceStep1: shouldAdvancePreResumeSteps,
       forceAttach: false,
       ensureDownloadNow: false,
       onlyWhenReadyToUpload: true,
     });
     handleDriverResult(cachedPackage, res);
-  }, 750);
+  }, 600);
+
+  function normalizeIncomingDraftFilename(draft, currentJob) {
+    if (!draft) return draft;
+    const roleForName =
+      currentJob?.job_title && !isInvalidScrapedJobTitle(currentJob.job_title)
+        ? currentJob.job_title
+        : draft.job_title;
+    const compForName =
+      currentJob?.company_name && currentJob.company_name !== 'Hiring Company'
+        ? currentJob.company_name
+        : draft.company_name;
+    return {
+      ...draft,
+      pdf_filename: buildJobSpecificPdfFilename(
+        draft.fields?.full_name || 'Candidate',
+        roleForName,
+        compForName,
+      ),
+    };
+  }
 
   function loadInitialDraftsAndCheckAutoAttach() {
     const params = new URLSearchParams(window.location.search);
@@ -1431,7 +1554,6 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         studioLatestDraft = res?.rolecraftLatestDraft || null;
         const pending = res?.rolecraftPendingDraft;
 
-        // Only accept a pending Studio draft if we're on LinkedIn Saved Resumes OR it strictly matches THIS job!
         const pendingMatches =
           pending?.pdf_base64 &&
           (wantsSyncResumes || doesDraftMatchActiveJob(pending, currentJob));
@@ -1439,8 +1561,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         if (pendingMatches) {
           const jobKey = computeJobKey(currentJob);
           autoTriggeredJobKeys.add(jobKey);
+          const normalized = normalizeIncomingDraftFilename(pending, currentJob);
           cachedPackage = {
-            ...pending,
+            ...normalized,
             job_key: jobKey,
           };
           pdfAttachedSignature = '';
@@ -1449,16 +1572,15 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           if (wantsSyncResumes || wantsAutoAttach || pending.autoOpenEasyApply) {
             autoOpenArmed = !wantsSyncResumes;
             autoOpenAttempts = 0;
-            autoAdvanceStep1Armed = !wantsSyncResumes;
             autoAdvanceAttempts = 0;
             statusTone = 'ok';
             statusText = wantsSyncResumes
-              ? `Uploading "${pending.pdf_filename}" into your LinkedIn Saved Resumes…`
-              : `Clicking Easy Apply & uploading "${pending.pdf_filename}" into LinkedIn…`;
+              ? `Uploading "${cachedPackage.pdf_filename}" into your LinkedIn Saved Resumes…`
+              : `Clicking Easy Apply → Next → Upload resume for "${cachedPackage.pdf_filename}"…`;
             renderWidget();
             void executeDownloadAndUploadStep(cachedPackage, {
               autoOpenEasyApply: autoOpenArmed,
-              autoAdvanceStep1: autoAdvanceStep1Armed,
+              autoAdvanceStep1: !wantsSyncResumes,
               forceAttach: true,
               ensureDownloadNow: true,
               onlyWhenReadyToUpload: false,
@@ -1466,12 +1588,13 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             return;
           }
         } else if (doesDraftMatchActiveJob(studioLatestDraft, currentJob)) {
+          const normalized = normalizeIncomingDraftFilename(studioLatestDraft, currentJob);
           cachedPackage = {
-            ...studioLatestDraft,
+            ...normalized,
             job_key: computeJobKey(currentJob),
           };
           statusTone = 'ok';
-          statusText = `✓ Custom ATS CV "${studioLatestDraft.pdf_filename}" ready — opening Easy Apply & uploading!`;
+          statusText = `✓ CV "${cachedPackage.pdf_filename}" ready — opening Easy Apply → Next → Upload resume!`;
         }
 
         renderWidget();
@@ -1500,23 +1623,23 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
 
       const jobKey = computeJobKey(currentJob);
       autoTriggeredJobKeys.add(jobKey);
+      const normalized = normalizeIncomingDraftFilename(newDraft, currentJob);
       cachedPackage = {
-        ...newDraft,
+        ...normalized,
         job_key: jobKey,
       };
       pdfAttachedSignature = '';
       minimized = false;
       autoOpenArmed = !isSettingsPage;
       autoOpenAttempts = 0;
-      autoAdvanceStep1Armed = !isSettingsPage;
       autoAdvanceAttempts = 0;
       statusTone = 'ok';
-      statusText = `Clicking Easy Apply & uploading "${newDraft.pdf_filename}" directly into LinkedIn…`;
+      statusText = `Clicking Easy Apply → Next → Upload resume for "${cachedPackage.pdf_filename}"…`;
       renderWidget();
 
       void executeDownloadAndUploadStep(cachedPackage, {
         autoOpenEasyApply: autoOpenArmed,
-        autoAdvanceStep1: autoAdvanceStep1Armed,
+        autoAdvanceStep1: !isSettingsPage,
         forceAttach: true,
         ensureDownloadNow: true,
         onlyWhenReadyToUpload: false,
@@ -1564,10 +1687,14 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         ? cachedPackage
         : null;
 
+    const previewFilename =
+      activePkg?.pdf_filename ||
+      buildJobSpecificPdfFilename('', activeJob.job_title, activeJob.company_name);
+
     const jdChars = (activeJob.job_description || '').length;
     const jdBadgeText =
       jdChars > 100
-        ? `✓ JD Read (${jdChars.toLocaleString()} chars)${activePkg?.match_score ? ` · ${activePkg.match_score}% ATS Match` : ''}`
+        ? `✓ CV Label: ${previewFilename}${activePkg?.match_score ? ` · ${activePkg.match_score}% Match` : ''}`
         : 'Waiting for LinkedIn Job Description…';
 
     root.innerHTML = `
@@ -1575,7 +1702,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v0.6</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v0.7</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -1583,7 +1710,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           <div class="rc-ext-role" title="${activeJob.job_title} · ${activeJob.company_name}">
             ${activeJob.job_title} · ${activeJob.company_name}
           </div>
-          <div style="font-size:11px;color:#0f7043;font-weight:600;margin:-2px 0 4px 0;">
+          <div style="font-size:11px;color:#0f7043;font-weight:600;margin:-2px 0 4px 0;word-break:break-all;">
             ${isSettingsPage ? 'LinkedIn Saved Resumes Page' : jdBadgeText}
           </div>
 
@@ -1591,15 +1718,15 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             !isSettingsPage
               ? `
             <label style="display:flex;align-items:center;justify-content:space-between;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:6px 9px;margin-bottom:4px;font-size:11.5px;font-weight:600;cursor:pointer;">
-              <span>🤖 Auto-Click Easy Apply &amp; Upload CV</span>
+              <span>Auto-Click Easy Apply → Next → Upload CV</span>
               <input id="rc-handsfree-toggle" type="checkbox" ${handsFreeEnabled ? 'checked' : ''} />
             </label>
 
             <button id="rc-tailor-fill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''}>
               ${
                 busy || autoBuildInFlight
-                  ? 'Clicking Easy Apply & Uploading ATS CV…'
-                  : '⚡ Click Easy Apply & Upload Tailored CV'
+                  ? 'Clicking Next → Upload resume…'
+                  : '⚡ Easy Apply → Next → Upload Tailored CV'
               }
             </button>
           `
@@ -1620,8 +1747,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             activePkg
               ? `
             <div class="rc-ext-row">
-              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Re-upload ${activePkg.pdf_filename} into the open Resume step">
-                📎 Re-Upload CV
+              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Click Next -> Upload resume and select ${activePkg.pdf_filename}">
+                📎 Next &amp; Upload CV
               </button>
               <button id="rc-dl-pdf-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button">
                 Download .PDF
@@ -1647,7 +1774,6 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         handsFreeEnabled = Boolean(hfToggle.checked);
         chrome.storage.local.set({ rolecraftHandsFreeEasyApply: handsFreeEnabled });
         if (handsFreeEnabled) {
-          // Allow immediate auto-trigger on current job if modal isn't open yet
           autoTriggeredJobKeys.delete(currentJobKey);
         }
         renderWidget();
@@ -1665,7 +1791,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           handsFreeEnabled = true;
           chrome.storage.local.set({ rolecraftHandsFreeEasyApply: true });
           statusTone = 'ok';
-          statusText = 'Selected next Easy Apply role — reading JD, clicking Easy Apply & uploading ATS CV…';
+          statusText = 'Selected next Easy Apply role — clicking Easy Apply → Next → Upload resume…';
           renderWidget();
         }
       };
@@ -1675,9 +1801,11 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     if (stepBtn) {
       stepBtn.onclick = () => {
         if (!activePkg) return;
+        autoAdvanceAttempts = 0;
         void executeDownloadAndUploadStep(activePkg, {
           autoOpenEasyApply: true,
           autoAdvanceStep1: true,
+          useNativeCdpStepClick: true,
           forceAttach: true,
           ensureDownloadNow: true,
           onlyWhenReadyToUpload: false,
@@ -1717,7 +1845,6 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       pdfAttachedSignature = '';
       autoOpenArmed = false;
       autoOpenAttempts = 0;
-      autoAdvanceStep1Armed = false;
       autoAdvanceAttempts = 0;
       scheduleStaggeredScrapes();
       loadInitialDraftsAndCheckAutoAttach();

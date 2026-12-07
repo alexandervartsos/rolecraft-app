@@ -199,6 +199,13 @@ function mainWorldInspectAndPrepare(opts) {
       let node = walker.nextNode();
       while (node) {
         if (node.shadowRoot) visit(node.shadowRoot);
+        if (node.tagName === 'IFRAME') {
+          try {
+            if (node.contentDocument) visit(node.contentDocument);
+          } catch {
+            // Cross-origin iframe
+          }
+        }
         node = walker.nextNode();
       }
     }
@@ -225,37 +232,89 @@ function mainWorldInspectAndPrepare(opts) {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return false;
       const style = window.getComputedStyle(el);
-      return style.visibility !== 'hidden' && style.display !== 'none';
+      return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity || '1') > 0;
     } catch {
       return true;
     }
   }
 
-  function getDeepText(rootEl) {
+  /**
+   * Reads ONLY human-visible text across nested ShadowRoots (skipping <style>, <script>, <svg>, <template>),
+   * so 40KB+ <style> CSS blocks inside LinkedIn's #interop-outlet Shadow DOM NEVER blind modal detection!
+   */
+  function getVisibleDeepText(rootEl) {
+    const IGNORED_TAGS = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
     const chunks = [];
     for (const r of collectRoots(rootEl)) {
-      const txt = r.textContent || '';
-      if (txt) chunks.push(txt);
+      let tw;
+      try {
+        tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+      } catch {
+        continue;
+      }
+      let tn = tw.nextNode();
+      while (tn) {
+        const val = tn.nodeValue;
+        if (val && val.trim()) {
+          let skip = false;
+          let p = tn.parentElement;
+          while (p && p !== rootEl) {
+            if (IGNORED_TAGS.has(p.tagName)) {
+              skip = true;
+              break;
+            }
+            p = p.parentElement;
+          }
+          if (!skip) chunks.push(val.trim());
+        }
+        tn = tw.nextNode();
+      }
     }
     return chunks.join(' ').replace(/\s+/g, ' ').trim();
   }
 
+  function getCleanButtonLabel(el) {
+    if (!el) return '';
+    // Prefer visible innerText (excludes visually-hidden screen-reader spans when styled off-screen in some cases)
+    const raw = (el.innerText || getVisibleDeepText(el) || el.textContent || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return raw;
+  }
+
   function findEasyApplyModal() {
     const candidates = queryAllDeep(
-      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], [role="dialog"], [aria-modal="true"]',
+      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]',
     );
     for (const el of candidates) {
       if (!isVisible(el)) continue;
-      const txt = (
-        (el.getAttribute('aria-label') || '') +
-        ' ' +
-        getDeepText(el).slice(0, 1800)
-      ).toLowerCase();
+      if (el.closest && el.closest('.msg-overlay-conversation-bubble, .global-nav')) continue;
+      if (
+        el.matches?.('.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"]') ||
+        el.closest?.('#interop-outlet')
+      ) {
+        const quickTxt = ((el.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(el)).toLowerCase();
+        if (!quickTxt.includes('discard application') || candidates.length === 1) {
+          if (
+            quickTxt.includes('apply') ||
+            quickTxt.includes('contact') ||
+            quickTxt.includes('resume') ||
+            quickTxt.includes('upload') ||
+            quickTxt.includes('next') ||
+            quickTxt.includes('review') ||
+            quickTxt.includes('submit')
+          ) {
+            return el;
+          }
+        }
+      }
+      const txt = ((el.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(el)).toLowerCase();
       if (
         txt.includes('apply to ') ||
         txt.includes('easy apply') ||
         txt.includes('upload resume') ||
-        txt.includes('resume*') ||
+        txt.includes('upload cv') ||
+        txt.includes('resume') ||
         txt.includes('contact info') ||
         txt.includes('review your application') ||
         txt.includes('submit application')
@@ -270,13 +329,13 @@ function mainWorldInspectAndPrepare(opts) {
     if (!modal) return '';
     const headings = queryAllDeep('h1, h2, h3, [role="heading"]', modal);
     for (const h of headings) {
-      const t = (h.textContent || '').replace(/\s+/g, ' ').trim();
+      const t = getVisibleDeepText(h);
       const m = t.match(/^Apply to\s+(.+)$/i);
-      if (m && m[1]) return m[1].trim();
+      if (m && m[1]) return m[1].replace(/\s+modal$/i, '').trim();
     }
     const aria = (modal.getAttribute('aria-label') || '').trim();
     const ma = aria.match(/^Apply to\s+(.+)$/i);
-    if (ma && ma[1]) return ma[1].trim();
+    if (ma && ma[1]) return ma[1].replace(/\s+modal$/i, '').trim();
     return '';
   }
 
@@ -376,28 +435,71 @@ function mainWorldInspectAndPrepare(opts) {
     return filledCount;
   }
 
-  function hasResumeUploadTarget(scopeRoot) {
-    const inputs = queryAllDeep('input[type="file"]', scopeRoot).filter((inp) => {
+  function findVisibleUploadResumeButton(scopeRoot) {
+    const els = queryAllDeep(
+      'button, label, [role="button"], label[for*="upload-resume" i], [aria-label*="upload resume" i], [aria-label*="upload cv" i]',
+      scopeRoot,
+    );
+    for (const el of els) {
+      if (!isVisible(el)) continue;
+      const t = (getCleanButtonLabel(el) + ' ' + (el.getAttribute('aria-label') || ''))
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      if (
+        /\bupload\s+resume\b/.test(t) ||
+        /\bupload\s+cv\b/.test(t) ||
+        /\breplace\s+resume\b/.test(t) ||
+        t === 'upload'
+      ) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function findResumeFileInputs(scopeRoot) {
+    return queryAllDeep('input[type="file"]', scopeRoot).filter((inp) => {
       if (inp.disabled) return false;
       if (inp.closest && inp.closest('.msg-form, .msg-overlay-conversation-bubble')) return false;
       const accept = (inp.getAttribute('accept') || '').toLowerCase();
       if (accept && accept.includes('image') && !accept.includes('pdf') && !accept.includes('doc')) {
         return false;
       }
-      const meta = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.parentElement?.textContent || '')).toLowerCase();
+      const meta = (
+        (inp.id || '') +
+        ' ' +
+        (inp.name || '') +
+        ' ' +
+        getVisibleDeepText(inp.parentElement || inp)
+      ).toLowerCase();
       if (meta.includes('cover letter') && !(inp.id || '').toLowerCase().includes('resume')) {
         return false;
       }
       return true;
     });
-    if (inputs.length > 0) return true;
+  }
 
-    const uploadButtons = queryAllDeep('button, label, [role="button"]', scopeRoot).filter((el) => {
-      if (!isVisible(el)) return false;
-      const t = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-      return t === 'upload resume' || t === 'upload cv' || t === 'upload';
-    });
-    return uploadButtons.length > 0;
+  /**
+   * Returns true ONLY when the modal is actually showing the Resume upload step
+   * (so if LinkedIn is still on Step 1 "Contact info" showing the blue "Next" button, we click "Next" first!).
+   */
+  function isOnResumeUploadStep(scopeRoot, visibleModalText) {
+    if (findVisibleUploadResumeButton(scopeRoot)) {
+      return true;
+    }
+    const inputs = findResumeFileInputs(scopeRoot);
+    if (inputs.length === 0) return false;
+    if (isSettingsPage) return true;
+    const lower = String(visibleModalText || '').toLowerCase();
+    // On Step 2 Resume, LinkedIn displays "Resume", "Upload resume", "CV", or existing ".pdf" / ".docx" resume cards
+    return (
+      lower.includes('resume') ||
+      lower.includes('curriculum vitae') ||
+      lower.includes('upload cv') ||
+      lower.includes('.pdf') ||
+      lower.includes('.docx')
+    );
   }
 
   function isExcludedFromApplyButtonSearch(el) {
@@ -426,7 +528,7 @@ function mainWorldInspectAndPrepare(opts) {
     for (const btn of candidates) {
       if (btn.disabled || btn.getAttribute('aria-disabled') === 'true' || !isVisible(btn)) continue;
       if (isExcludedFromApplyButtonSearch(btn)) continue;
-      const txt = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || ''))
+      const txt = (getCleanButtonLabel(btn) + ' ' + (btn.getAttribute('aria-label') || ''))
         .replace(/\s+/g, ' ')
         .trim()
         .toLowerCase();
@@ -460,7 +562,7 @@ function mainWorldInspectAndPrepare(opts) {
   }
 
   if (isSettingsPage) {
-    return hasResumeUploadTarget(document)
+    return isOnResumeUploadStep(document, getVisibleDeepText(document))
       ? { state: 'ready_for_file_upload', company: 'LinkedIn Saved Resumes', filledCount: 0 }
       : { state: 'no_input_on_settings' };
   }
@@ -477,17 +579,18 @@ function mainWorldInspectAndPrepare(opts) {
 
   const company = extractCompanyFromModal(modal);
   const filledCount = fillModalFields(modal);
-  const modalText = getDeepText(modal);
+  const modalText = getVisibleDeepText(modal);
 
-  // Check if our custom PDF is ALREADY listed in the modal's resume radio list
+  // Check if our custom PDF is ALREADY listed in the modal's resume radio list (and make sure it is selected!)
   if (!forceAttach && Array.isArray(checkFilenames)) {
     for (const fn of checkFilenames) {
       if (fn && modalText.includes(fn)) {
         const radios = queryAllDeep('input[type="radio"]', modal);
         for (const r of radios) {
-          const cardTxt = (r.closest('div, label, li')?.textContent || '').trim();
+          const card = r.closest('div, label, li');
+          const cardTxt = getVisibleDeepText(card || r);
           if (cardTxt.includes(fn) && !r.checked) {
-            r.click();
+            dispatchHumanLikeClick(r);
           }
         }
         return { state: 'already_attached', filename: fn, company, filledCount };
@@ -495,30 +598,46 @@ function mainWorldInspectAndPrepare(opts) {
     }
   }
 
-  if (hasResumeUploadTarget(modal)) {
+  if (isOnResumeUploadStep(modal, modalText)) {
     return { state: 'ready_for_file_upload', company, filledCount };
   }
 
+  // Step 1 ("Contact info") or other pre-Resume step -> click the blue "Next" button automatically!
   if (autoAdvanceStep1) {
-    const lowerModal = modalText.toLowerCase();
-    const isResumeStep = lowerModal.includes('upload resume') || lowerModal.includes('resume*');
-    const errorEls = queryAllDeep('.artdeco-inline-feedback--error, .fb-dash-form-element__error-field', modal).filter(
-      (e) => isVisible(e) && (e.textContent || '').trim().length > 2,
-    );
-    if (!isResumeStep && errorEls.length === 0) {
-      const nextBtns = queryAllDeep('button', modal);
-      const nextBtn = nextBtns.find((b) => {
-        if (b.disabled || !isVisible(b)) return false;
-        const t = ((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || ''))
-          .replace(/\s+/g, ' ')
-          .trim()
-          .toLowerCase();
-        if (t.includes('submit') || t.includes('review')) return false;
-        return /^next\b/.test(t) || t.includes('continue to next step');
-      });
-      if (nextBtn) {
-        dispatchHumanLikeClick(nextBtn);
-        return { state: 'advanced_step_1', company, filledCount };
+    const errorEls = queryAllDeep(
+      '.artdeco-inline-feedback--error, .fb-dash-form-element__error-field, [data-test-form-element-error-messages]',
+      modal,
+    ).filter((e) => isVisible(e) && getVisibleDeepText(e).length > 2);
+
+    if (errorEls.length === 0) {
+      const explicitNext = queryAllDeep(
+        'button[data-easy-apply-next-button], button[aria-label*="Continue to next step" i]',
+        modal,
+      ).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && isVisible(b));
+
+      const genericNext =
+        explicitNext ||
+        queryAllDeep('button, [role="button"]', modal).find((b) => {
+          if (b.disabled || b.getAttribute('aria-disabled') === 'true' || !isVisible(b)) return false;
+          const clean = getCleanButtonLabel(b).toLowerCase();
+          const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+          const combined = `${clean} ${aria}`.trim();
+          if (
+            /\b(submit|review|back|previous|dismiss|close|cancel|save|discard|upload)\b/.test(combined)
+          ) {
+            return false;
+          }
+          return (
+            clean === 'next' ||
+            clean === 'continue' ||
+            /^next\b/.test(clean) ||
+            aria.includes('continue to next step')
+          );
+        });
+
+      if (genericNext) {
+        const coords = dispatchHumanLikeClick(genericNext);
+        return { state: 'advanced_step_1', x: coords.x, y: coords.y, company, filledCount };
       }
     }
   }
@@ -527,12 +646,14 @@ function mainWorldInspectAndPrepare(opts) {
 }
 
 /**
- * Native Chromium CDP File Injection (DOM.setFileInputFiles)!
- * 1. Fast Path: Resolves the Resume <input type="file"> RemoteObjectId directly inside Easy Apply (#interop-outlet Shadow DOM / iframes)
- *    and calls DOM.setFileInputFiles({ files: [localFilePath], objectId }) — requires ZERO file-chooser dialog or user gesture!
- * 2. Lazy-Input Fallback: Intercepts file chooser, clicks "Upload resume", and injects via backendNodeId or newly mounted objectId.
+ * Native Chromium CDP Resume Uploader:
+ * 1. Enables Page.setInterceptFileChooserDialog({ enabled: true }) FIRST (so no OS dialog pops up).
+ * 2. Clicks LinkedIn's visible "Upload resume" button inside the open Easy Apply modal (both DOM userGesture click + hardware CDP mouse click if needed).
+ * 3. Selects the tailored CV PDF into the intercepted file chooser via DOM.setFileInputFiles({ files: [localFilePath], backendNodeId }),
+ *    with direct RemoteObjectId / pierced Shadow-DOM nodeId fallback if LinkedIn didn't open a file chooser.
+ * 4. Verifies and selects the uploaded Tailored CV radio card in LinkedIn's Resume list!
  */
-async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) {
+async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename, isSettingsPage) {
   const target = { tabId };
   let attached = false;
   let onEventListener = null;
@@ -567,11 +688,27 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
       }
       return out;
     }
-    function getDeepText(rootEl) {
+    function getVisibleDeepText(rootEl) {
+      const IGNORED = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
       const chunks = [];
       for (const r of collectRoots(rootEl)) {
-        const txt = r.textContent || '';
-        if (txt) chunks.push(txt);
+        try {
+          const tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+          let tn = tw.nextNode();
+          while (tn) {
+            const v = tn.nodeValue;
+            if (v && v.trim()) {
+              let skip = false;
+              let p = tn.parentElement;
+              while (p && p !== rootEl) {
+                if (IGNORED.has(p.tagName)) { skip = true; break; }
+                p = p.parentElement;
+              }
+              if (!skip) chunks.push(v.trim());
+            }
+            tn = tw.nextNode();
+          }
+        } catch {}
       }
       return chunks.join(' ').replace(/\\s+/g, ' ').trim();
     }
@@ -580,14 +717,22 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
       const rc = el.getBoundingClientRect();
       if (rc.width === 0 && rc.height === 0) return false;
       const st = window.getComputedStyle(el);
-      return st.visibility !== 'hidden' && st.display !== 'none';
+      return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || '1') > 0;
     }
     const isSettings = ${Boolean(isSettingsPage)};
     let scope = document;
     if (!isSettings) {
-      const modals = queryAllDeep('.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], [role="dialog"], [aria-modal="true"]');
-      const found = modals.find((m) => isVis(m) && /apply to |easy apply|upload resume|resume\\*/i.test((m.getAttribute('aria-label') || '') + ' ' + getDeepText(m).slice(0, 1800)));
+      const modals = queryAllDeep('.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]');
+      const found = modals.find((m) => isVis(m) && !m.closest?.('.msg-overlay-conversation-bubble') && /apply|upload|resume|cv|contact|next|review|submit/i.test((m.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(m)));
       if (found) scope = found;
+    }
+    function findUploadResumeButton() {
+      const candidates = queryAllDeep('button, label, [role="button"], label[for*="upload-resume" i], [aria-label*="upload resume" i], [aria-label*="upload cv" i]', scope);
+      return candidates.find((el) => {
+        if (!isVis(el)) return false;
+        const t = ((el.innerText || getVisibleDeepText(el)) + ' ' + (el.getAttribute('aria-label') || '')).replace(/\\s+/g, ' ').trim().toLowerCase();
+        return /\\bupload\\s+resume\\b/.test(t) || /\\bupload\\s+cv\\b/.test(t) || /\\breplace\\s+resume\\b/.test(t) || (!isSettings && t === 'upload');
+      }) || null;
     }
     function findResumeInput() {
       const fileInputs = queryAllDeep('input[type="file"]', scope).filter((inp) => {
@@ -595,7 +740,7 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
         if (inp.closest && inp.closest('.msg-form, .msg-overlay-conversation-bubble')) return false;
         const accept = (inp.getAttribute('accept') || '').toLowerCase();
         if (accept && accept.includes('image') && !accept.includes('pdf') && !accept.includes('doc')) return false;
-        const meta = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.parentElement?.textContent || '')).toLowerCase();
+        const meta = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + getVisibleDeepText(inp.parentElement || inp)).toLowerCase();
         if (meta.includes('cover letter') && !(inp.id || '').toLowerCase().includes('resume')) return false;
         return true;
       });
@@ -603,26 +748,51 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
     }
   `;
 
-  const findDirectInputExpr = `(() => { ${helperPrelude} return findResumeInput(); })()`;
-
-  const clickUploadButtonExpr = `(() => {
+  const clickUploadResumeExpr = `(() => {
     ${helperPrelude}
-    const direct = findResumeInput();
-    if (direct) {
-      direct.click();
-      return { clicked: 'input', id: direct.id || '' };
+    const btn = findUploadResumeButton();
+    if (btn) {
+      try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {}
+      const r = btn.getBoundingClientRect();
+      const cx = Math.round(r.left + r.width / 2);
+      const cy = Math.round(r.top + r.height / 2);
+      btn.click();
+      return { clicked: 'upload_button', x: cx, y: cy };
     }
-    const btns = queryAllDeep('button, label, [role="button"]', scope).filter((el) => {
-      if (!isVis(el)) return false;
-      const t = (el.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
-      return t === 'upload resume' || t === 'upload cv' || (isSettings && t.includes('upload resume'));
-    });
-    if (btns[0]) {
-      const r = btns[0].getBoundingClientRect();
-      btns[0].click();
-      return { clicked: 'button', x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    const inp = findResumeInput();
+    if (inp) {
+      inp.click();
+      return { clicked: 'file_input', id: inp.id || '' };
     }
     return { clicked: null };
+  })()`;
+
+  const findDirectInputExpr = `(() => { ${helperPrelude} return findResumeInput(); })()`;
+
+  const selectUploadedRadioExpr = `(() => {
+    ${helperPrelude}
+    const targetName = ${JSON.stringify(String(expectedFilename || ''))};
+    const targetStem = targetName.replace(/\\.pdf$/i, '');
+    const modalTxt = getVisibleDeepText(scope);
+    const radios = queryAllDeep('input[type="radio"]', scope);
+    let selectedMatch = false;
+    for (const r of radios) {
+      const card = r.closest('div, label, li') || r.parentElement;
+      const cardTxt = getVisibleDeepText(card || r);
+      if ((targetName && cardTxt.includes(targetName)) || (targetStem && cardTxt.includes(targetStem))) {
+        if (!r.checked) {
+          r.click();
+          const lbl = card?.querySelector?.('label');
+          if (lbl && !r.checked) lbl.click();
+        }
+        selectedMatch = true;
+        break;
+      }
+    }
+    const inp = findResumeInput();
+    const inputHasFile = Boolean(inp && inp.files && inp.files.length > 0);
+    const textHasFile = Boolean((targetName && modalTxt.includes(targetName)) || (targetStem && modalTxt.includes(targetStem)));
+    return { confirmed: selectedMatch || inputHasFile || textHasFile, selectedMatch, inputHasFile, textHasFile };
   })()`;
 
   try {
@@ -630,37 +800,20 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
     attached = true;
 
     await chrome.debugger.sendCommand(target, 'DOM.enable');
-
-    // Fast Path 1: Direct RemoteObjectId injection onto the <input type="file"> node (works automatically with zero user-gesture timeout!)
-    const directEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-      expression: findDirectInputExpr,
-      returnByValue: false,
-    });
-    const directObjectId =
-      directEval?.result?.subtype === 'node' ? directEval.result.objectId : null;
-
-    if (directObjectId) {
-      await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
-        files: [localFilePath],
-        objectId: directObjectId,
-      });
-      await new Promise((r) => setTimeout(r, 320));
-      return { uploaded: true, via: 'direct_object_id' };
-    }
-
-    // Fallback Path 2: Lazy-mounted file input — intercept file chooser, click "Upload resume", and inject via backendNodeId or newly mounted input
     await chrome.debugger.sendCommand(target, 'Page.enable');
     await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', {
       enabled: true,
     });
 
+    let chooserResolved = false;
     const chooserPromise = new Promise((resolve) => {
       const timer = setTimeout(() => {
         resolve(null);
-      }, 2200);
+      }, 1400);
 
       onEventListener = (source, method, params) => {
         if (source.tabId === tabId && method === 'Page.fileChooserOpened' && params?.backendNodeId) {
+          chooserResolved = true;
           clearTimeout(timer);
           resolve(params.backendNodeId);
         }
@@ -668,36 +821,22 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
       chrome.debugger.onEvent.addListener(onEventListener);
     });
 
-    const evalRes = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-      expression: clickUploadButtonExpr,
+    // 1. Click LinkedIn's visible "Upload resume" button inside the modal!
+    const clickEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+      expression: clickUploadResumeExpr,
       returnByValue: true,
       userGesture: true,
     });
+    const clickInfo = clickEval?.result?.value;
 
-    const clickInfo = evalRes?.result?.value;
     let backendNodeId = await Promise.race([
       chooserPromise,
-      new Promise((r) => setTimeout(() => r('CHECK_COORD'), 420)),
+      new Promise((r) => setTimeout(() => r('TRY_HARDWARE_CLICK'), 280)),
     ]);
 
-    if (backendNodeId === 'CHECK_COORD') {
-      // Check if clicking "Upload resume" mounted an <input type="file"> into the DOM
-      const mountedEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-        expression: findDirectInputExpr,
-        returnByValue: false,
-      });
-      const mountedObjectId =
-        mountedEval?.result?.subtype === 'node' ? mountedEval.result.objectId : null;
-      if (mountedObjectId) {
-        await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
-          files: [localFilePath],
-          objectId: mountedObjectId,
-        });
-        await new Promise((r) => setTimeout(r, 320));
-        return { uploaded: true, via: 'mounted_object_id' };
-      }
-
-      if (clickInfo?.x && clickInfo?.y) {
+    // If synthetic .click() on "Upload resume" didn't trigger React's file chooser in #interop-outlet, fire a real hardware CDP mouse click at (x, y)!
+    if (backendNodeId === 'TRY_HARDWARE_CLICK') {
+      if (!chooserResolved && clickInfo?.x && clickInfo?.y) {
         await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
           type: 'mousePressed',
           x: clickInfo.x,
@@ -713,20 +852,104 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
           clickCount: 1,
         });
       }
-      backendNodeId = await chooserPromise;
+      backendNodeId = await Promise.race([
+        chooserPromise,
+        new Promise((r) => setTimeout(() => r(null), 550)),
+      ]);
     }
 
-    if (!backendNodeId || typeof backendNodeId !== 'number') {
-      return { uploaded: false, reason: 'chooser_not_opened' };
+    let injectedVia = '';
+
+    // 2A. Select tailored CV into the intercepted "Upload resume" file chooser!
+    if (backendNodeId && typeof backendNodeId === 'number') {
+      await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
+        files: [localFilePath],
+        backendNodeId,
+      });
+      injectedVia = 'upload_button_file_chooser';
+    } else {
+      // 2B. Direct RemoteObjectId injection onto the modal's <input type="file">
+      const directEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+        expression: findDirectInputExpr,
+        returnByValue: false,
+      });
+      const directObjectId =
+        directEval?.result?.subtype === 'node' ? directEval.result.objectId : null;
+
+      if (directObjectId) {
+        await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
+          files: [localFilePath],
+          objectId: directObjectId,
+        });
+        injectedVia = 'direct_object_id';
+      } else {
+        // 2C. Closed-ShadowRoot Piercing Fallback via DOM.getDocument({ depth: -1, pierce: true })
+        const fullDoc = await chrome.debugger.sendCommand(target, 'DOM.getDocument', {
+          depth: -1,
+          pierce: true,
+        });
+        const findFileInputBackendId = (node) => {
+          if (!node) return null;
+          if (node.localName === 'input' && Array.isArray(node.attributes)) {
+            let isFile = false;
+            let idVal = '';
+            let acceptVal = '';
+            for (let i = 0; i < node.attributes.length; i += 2) {
+              const k = String(node.attributes[i] || '').toLowerCase();
+              const v = String(node.attributes[i + 1] || '').toLowerCase();
+              if (k === 'type' && v === 'file') isFile = true;
+              if (k === 'id') idVal = v;
+              if (k === 'accept') acceptVal = v;
+            }
+            if (
+              isFile &&
+              !idVal.includes('cover-letter') &&
+              (!acceptVal || acceptVal.includes('pdf') || acceptVal.includes('doc'))
+            ) {
+              return { backendNodeId: node.backendNodeId, isResumeId: idVal.includes('resume') };
+            }
+          }
+          const children = [
+            ...(node.children || []),
+            ...(node.shadowRoots || []),
+            ...(node.contentDocument ? [node.contentDocument] : []),
+          ];
+          let fallbackMatch = null;
+          for (const ch of children) {
+            const found = findFileInputBackendId(ch);
+            if (found?.isResumeId) return found;
+            if (found && !fallbackMatch) fallbackMatch = found;
+          }
+          return fallbackMatch;
+        };
+        const pierced = findFileInputBackendId(fullDoc?.root);
+        if (pierced?.backendNodeId) {
+          await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
+            files: [localFilePath],
+            backendNodeId: pierced.backendNodeId,
+          });
+          injectedVia = 'pierced_shadow_dom';
+        }
+      }
     }
 
-    await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
-      files: [localFilePath],
-      backendNodeId,
-    });
+    if (!injectedVia) {
+      return { uploaded: false, reason: 'no_resume_upload_target' };
+    }
 
-    await new Promise((r) => setTimeout(r, 320));
-    return { uploaded: true, via: 'file_chooser' };
+    // 3. Wait for LinkedIn to attach the PDF into its Resume list & ensure the new Tailored CV radio card is selected!
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await new Promise((r) => setTimeout(r, 280));
+      const checkEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
+        expression: selectUploadedRadioExpr,
+        returnByValue: true,
+      });
+      if (checkEval?.result?.value?.confirmed) {
+        break;
+      }
+    }
+
+    return { uploaded: true, via: injectedVia };
   } catch (err) {
     return { uploaded: false, reason: String(err) };
   } finally {
@@ -905,40 +1128,75 @@ function mainWorldScrapeLinkedInJob() {
     }
   }
 
-  const INVALID_TITLE_RE =
-    /^(apply to |about the job$|meet the hiring team|how your profile|people you can|similar jobs|top job picks|jobs\b|recommended for you|search results)/i;
+  function isInvalidScrapedJobTitle(raw) {
+    const t = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length < 3 || t.length > 120) return true;
+    if (
+      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$)/i.test(
+        t,
+      )
+    ) {
+      return true;
+    }
+    if (
+      /\b(?:use ai to|assess how you fit|with ai|ai-powered job|job search faster|try premium|hiring team|profile and resume|match details)\b/i.test(
+        t,
+      )
+    ) {
+      return true;
+    }
+    if (/^(?:ai|cv|resume|tailored|rolecraft)$/i.test(t)) {
+      return true;
+    }
+    return false;
+  }
 
   let jobTitle = '';
-  const titleSelectors = [
-    '.job-details-jobs-unified-top-card__job-title',
-    '.jobs-unified-top-card__job-title',
-    '.top-card-layout__title',
-    'h1',
-    'h2',
-  ];
-  for (const sel of titleSelectors) {
-    const candidates = queryAllInRoots(sel, searchScope);
-    for (const el of candidates) {
-      if (isInsideLeftSearchList(el)) continue;
-      const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-      if (txt && txt.length >= 3 && txt.length <= 120 && !INVALID_TITLE_RE.test(txt)) {
+
+  // 1. FIRST check exact active jobId link (guarantees true LinkedIn Job Title and NEVER scrapes LinkedIn's "Use AI to assess how you fit" banner!)
+  if (jobId) {
+    const idLinks = queryAllInRoots(
+      `a[href*="/jobs/view/${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
+      document,
+    );
+    for (const lnk of idLinks) {
+      const strong = lnk.querySelector('strong') || lnk;
+      const txt = (strong.innerText || strong.textContent || '')
+        .split('\n')[0]
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!isInvalidScrapedJobTitle(txt)) {
         jobTitle = txt;
         break;
       }
     }
-    if (jobTitle) break;
   }
 
-  // If URL has currentJobId and detail pane used a custom SDUI link without h1/h2, match active card by exact jobId
-  if (!jobTitle && jobId) {
-    const idLinks = queryAllInRoots(`a[href*="/jobs/view/${jobId}"], [data-job-id="${jobId}"] a`, document);
-    for (const lnk of idLinks) {
-      const strong = lnk.querySelector('strong') || lnk;
-      const txt = (strong.textContent || '').replace(/\s+/g, ' ').trim();
-      if (txt && txt.length >= 3 && txt.length <= 120 && !INVALID_TITLE_RE.test(txt)) {
-        jobTitle = txt.split('\n')[0].trim();
-        break;
+  // 2. Explicit LinkedIn job-title top-card selectors, then strictly filtered h1 / h2 inside the right detail pane
+  if (!jobTitle) {
+    const titleSelectors = [
+      '.job-details-jobs-unified-top-card__job-title',
+      '.jobs-unified-top-card__job-title',
+      '.top-card-layout__title',
+      'a[href*="/jobs/view/"]',
+      'h1',
+      'h2',
+    ];
+    for (const sel of titleSelectors) {
+      const candidates = queryAllInRoots(sel, searchScope);
+      for (const el of candidates) {
+        if (isInsideLeftSearchList(el)) continue;
+        if (el.closest?.('aside, [class*="premium"], [class*="coach"], [class*="upsell"]')) continue;
+        const txt = (el.innerText || el.textContent || '')
+          .split('\n')[0]
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!isInvalidScrapedJobTitle(txt)) {
+          jobTitle = txt;
+          break;
+        }
       }
+      if (jobTitle) break;
     }
   }
 
@@ -1009,7 +1267,14 @@ function mainWorldScrapeLinkedInJob() {
   const titleParts = cleanDocTitle
     .split(/\s+[|–—-]\s+/)
     .map((s) => s.trim())
-    .filter((s) => s && !/^linkedin$/i.test(s) && !/^jobs$/i.test(s) && !/top job picks/i.test(s));
+    .filter(
+      (s) =>
+        s &&
+        !/^linkedin$/i.test(s) &&
+        !/^jobs$/i.test(s) &&
+        !/top job picks/i.test(s) &&
+        !isInvalidScrapedJobTitle(s),
+    );
 
   const easyApplyCandidates = queryAllInRoots(
     'button.jobs-apply-button, .jobs-apply-button--top-card button, [data-live-test-job-apply-button], button[aria-label*="Easy Apply" i], a[aria-label*="Easy Apply" i], button, [role="button"]',
@@ -1143,6 +1408,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await dispatchNativeCdpClickAt(tabId, best.x, best.y);
         }
 
+        if (best.state === 'advanced_step_1' && p.useNativeCdpStepClick && best.x && best.y) {
+          await dispatchNativeCdpClickAt(tabId, best.x, best.y);
+        }
+
         if (best.state !== 'ready_for_file_upload') {
           sendResponse({
             ok: true,
@@ -1163,11 +1432,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           );
         }
 
-        // 4. Native Chromium CDP upload (Page.setInterceptFileChooserDialog -> DOM.setFileInputFiles)
+        // 4. Native Chromium CDP upload (Clicks "Upload resume" -> Intercepts chooser -> DOM.setFileInputFiles -> Selects radio card)
         if (dlInfo?.localPath) {
+          const expectedName = dlInfo.displayName || p.pdfFilename;
           const cdpRes = await uploadLocalPdfViaNativeCdp(
             tabId,
             dlInfo.localPath,
+            expectedName,
             Boolean(p.isSettingsPage),
           );
           if (cdpRes.uploaded) {
@@ -1176,7 +1447,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               result: {
                 state: 'attached',
                 method: 'native_cdp',
-                filename: dlInfo.displayName || p.pdfFilename,
+                via: cdpRes.via,
+                filename: expectedName,
                 company: best.company || '',
                 filledCount: best.filledCount || 0,
               },
