@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV9) return;
-  window.__rolecraftContentLoadedV9 = true;
+  if (window.__rolecraftContentLoadedV10) return;
+  window.__rolecraftContentLoadedV10 = true;
 
-  // Clean up any older v0.3-v0.7.1 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v0.7.2 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -28,6 +28,7 @@
   let attachInFlight = false;
   let autoBuildInFlight = false;
   const autoTriggeredJobKeys = new Set();
+  const expandedMoreJobKeys = new Set();
 
   const STOP_WORDS = new Set([
     'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'will', 'are', 'our',
@@ -341,55 +342,78 @@
 
     const isInsideAboutCompanyLocal = (el) => {
       if (!el || !el.closest) return false;
-      const sec = el.closest('section, article, .jobs-company, [data-view-name*="company"]');
+      if (
+        el.closest(
+          '.jobs-company, [data-view-name*="company"], [data-view-name*="upsell"], [data-view-name*="premium"], [class*="upsell"], [class*="premium"]',
+        )
+      ) {
+        return true;
+      }
+      const sec = el.closest('section, article');
       if (!sec) return false;
       const h = sec.querySelector('h2, h3, h4');
       return /^about the company$/i.test((h?.textContent || '').replace(/\s+/g, ' ').trim());
     };
 
+    const containsCompanyOrUpsellLocal = (node) => {
+      if (!node || !node.querySelectorAll) return false;
+      if (
+        node.querySelector(
+          '.jobs-company, [data-view-name*="company"], [data-view-name*="upsell"], [data-view-name*="premium"]',
+        )
+      ) {
+        return true;
+      }
+      for (const sh of node.querySelectorAll('h2, h3, h4')) {
+        const st = (sh.textContent || '').replace(/\s+/g, ' ').trim();
+        if (
+          /^(?:about the company|life at\b|meet the hiring team|people you can reach out to|similar jobs|more jobs)/i.test(
+            st,
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     let aboutJobBox = null;
     for (const h of queryAllDeepLocal('h2, h3, h4, span, div', scope)) {
       if (isInsideLeftSearchListLocal(h)) continue;
+      if (h.children && h.children.length > 2) continue;
       const ht = (h.textContent || '').replace(/\s+/g, ' ').trim();
       if (/^about the job$/i.test(ht)) {
-        aboutJobBox = h.closest('section, article') || h.parentElement?.parentElement || h.parentElement;
+        let cur = h.parentElement;
+        let best = null;
+        for (let depth = 0; depth < 3 && cur && cur !== document.body; depth++) {
+          if (containsCompanyOrUpsellLocal(cur)) break;
+          best = cur;
+          if (
+            cur.matches?.('section, article, .jobs-description, .jobs-description__container') ||
+            cur.querySelector?.(
+              '#job-details, [data-testid="expandable-text-box"], [data-testid="expandable-text-button"], button.jobs-description__footer-button',
+            )
+          ) {
+            break;
+          }
+          if (cur === scope) break;
+          cur = cur.parentElement;
+        }
+        aboutJobBox = best;
         break;
       }
     }
     if (!aboutJobBox) {
       aboutJobBox =
-        queryAllDeepLocal('#job-details, .jobs-description, .jobs-description__container', scope).find(
-          (el) => !isInsideLeftSearchListLocal(el) && !isInsideAboutCompanyLocal(el),
+        queryAllDeepLocal(
+          '.jobs-description__container, .jobs-description, [data-testid="expandable-text-box"], #job-details',
+          scope,
+        ).find(
+          (el) =>
+            !isInsideLeftSearchListLocal(el) &&
+            !isInsideAboutCompanyLocal(el) &&
+            !containsCompanyOrUpsellLocal(el),
         ) || null;
-    }
-
-    // Proactively expand "... more" / "… more" / "See more" inside "About the job" so the full JD is visible
-    const moreSearchScope = aboutJobBox || scope;
-    for (const b of queryAllDeepLocal(
-      '[data-testid="expandable-text-button"], button.jobs-description__footer-button, button[aria-label*="more description" i], button, [role="button"], span[tabindex], a',
-      moreSearchScope,
-    )) {
-      if (b.disabled || b.getAttribute('aria-expanded') === 'true') continue;
-      if (isInsideLeftSearchListLocal(b) || isInsideAboutCompanyLocal(b)) continue;
-      const r = b.getBoundingClientRect();
-      if (r.width === 0 && r.height === 0) continue;
-      const bt = (b.innerText || b.textContent || '').replace(/[\u00a0\s]+/g, ' ').trim().toLowerCase();
-      const ba = (b.getAttribute('aria-label') || '').replace(/[\u00a0\s]+/g, ' ').trim().toLowerCase();
-      if (/\bless\b/.test(bt) || /\bless\b/.test(ba)) continue;
-      if (
-        /^(?:(?:\.{2,3}|…)\s*)?(?:see\s+more|show\s+more|read\s+more|more)$/i.test(bt) ||
-        /see\s+more\s+description|expand.*description|click\s+to\s+see\s+more/i.test(ba)
-      ) {
-        const px = window.scrollX;
-        const py = window.scrollY;
-        try {
-          b.click();
-          window.scrollTo(px, py);
-        } catch {
-          // Ignore
-        }
-        break;
-      }
     }
 
     let domDesc = '';
@@ -491,11 +515,12 @@
     );
     const scope = detailRoots[0] || document;
     const btns = queryAllDeepLocal(
-      'button.jobs-apply-button, .jobs-apply-button--top-card button, [data-live-test-job-apply-button], button[aria-label*="Easy Apply" i], a[aria-label*="Easy Apply" i], button, [role="button"]',
+      'button.jobs-apply-button, .jobs-apply-button--top-card button, [data-live-test-job-apply-button], button[aria-label*="Easy Apply" i], button, [role="button"]:not(a)',
       scope,
     );
     return btns.some((btn) => {
       if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
+      if (btn.tagName === 'A' || btn.hasAttribute('href') || (btn.closest && btn.closest('a, [href]'))) return false;
       const r = btn.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) return false;
       if (isInsideLeftSearchListLocal(btn)) return false;
@@ -574,11 +599,14 @@
     return job;
   }
 
-  async function refreshMainWorldJobScrape(ensureExpanded = true) {
+  async function refreshMainWorldJobScrape(ensureExpanded = false) {
+    if (!window.location.pathname.startsWith('/jobs')) {
+      return syncActiveJobState();
+    }
     try {
       const resp = await chrome.runtime.sendMessage({
         action: 'ROLECRAFT_SCRAPE_JOB_MAIN_WORLD',
-        ensureExpanded,
+        ensureExpanded: Boolean(ensureExpanded),
       });
       if (resp?.ok && resp.job) {
         scrapedJobCache = resp.job;
@@ -1246,14 +1274,21 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
   }
 
   /**
-   * Clicks "... more" FIRST to expand & scan 100% of the active LinkedIn Job Description,
+   * Clicks "... more" AT MOST ONCE per job to expand & scan 100% of the active LinkedIn Job Description,
    * computes an accurate full-JD ATS score, and generates the tailored CV (<Company Name>_<UserName>_CV.pdf).
    */
   async function createOptimisedAtsCvForActiveJob() {
-    let job = await refreshMainWorldJobScrape(true);
-    if (scrapedJobCache?.has_unexpanded_more || (job.job_description || '').length < 220) {
-      await new Promise((r) => window.setTimeout(r, 260));
-      job = await refreshMainWorldJobScrape(true);
+    const preJob = syncActiveJobState();
+    const preKey = computeJobKey(preJob);
+    const shouldExpandMore = !preKey || !expandedMoreJobKeys.has(preKey);
+    if (preKey) {
+      expandedMoreJobKeys.add(preKey);
+    }
+
+    let job = await refreshMainWorldJobScrape(shouldExpandMore);
+    if ((job.job_description || '').length < 220) {
+      await new Promise((r) => window.setTimeout(r, 240));
+      job = await refreshMainWorldJobScrape(false);
     }
 
     const stored = await new Promise((resolve) =>
@@ -1810,7 +1845,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v0.7.2</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v0.7.3</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -1937,9 +1972,11 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
   }
 
   function scheduleStaggeredScrapes() {
+    if (!window.location.pathname.startsWith('/jobs')) return;
     for (const delay of [0, 350, 950, 1800]) {
       window.setTimeout(() => {
-        void refreshMainWorldJobScrape().then(renderWidget);
+        if (!window.location.pathname.startsWith('/jobs')) return;
+        void refreshMainWorldJobScrape(false).then(renderWidget);
       }, delay);
     }
   }
@@ -1954,11 +1991,17 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       autoOpenArmed = false;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
-      scheduleStaggeredScrapes();
-      loadInitialDraftsAndCheckAutoAttach();
+      if (window.location.pathname.startsWith('/jobs')) {
+        scheduleStaggeredScrapes();
+        loadInitialDraftsAndCheckAutoAttach();
+      } else {
+        renderWidget();
+      }
     }
   }, 600);
 
-  scheduleStaggeredScrapes();
-  loadInitialDraftsAndCheckAutoAttach();
+  if (window.location.pathname.startsWith('/jobs')) {
+    scheduleStaggeredScrapes();
+    loadInitialDraftsAndCheckAutoAttach();
+  }
 })();

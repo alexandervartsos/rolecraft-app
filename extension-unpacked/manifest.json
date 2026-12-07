@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RoleCraft — Hands-Free LinkedIn Easy Apply & ATS CV Uploader",
-  "version": "0.7.2",
-  "description": "Clicks '... more' to expand and scan the full LinkedIn Job Description for an accurate ATS score & tailored CV (<Company Name>_<YourName>_CV.pdf), then clicks Easy Apply -> Next -> Upload resume.",
+  "version": "0.7.3",
+  "description": "Safely expands 'About the job' (<button> only, never navigation links), scans the full JD for an accurate ATS score & Company_YourName_CV.pdf, then runs Easy Apply -> Next -> Upload resume.",
   "permissions": ["activeTab", "storage", "scripting", "downloads", "debugger"],
   "host_permissions": [
     "https://*.linkedin.com/*",
@@ -15,7 +15,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft Hands-Free Easy Apply & ATS CV Uploader (v0.7.2)",
+    "default_title": "RoleCraft Hands-Free Easy Apply & ATS CV Uploader (v0.7.3)",
     "default_popup": "popup.html"
   },
   "content_scripts": [
@@ -29,7 +29,10 @@
       "run_at": "document_start"
     },
     {
-      "matches": ["https://*.linkedin.com/*"],
+      "matches": [
+        "https://www.linkedin.com/jobs/*",
+        "https://*.linkedin.com/jobs/*"
+      ],
       "css": ["content.css"],
       "js": ["content.js"],
       "run_at": "document_idle"
