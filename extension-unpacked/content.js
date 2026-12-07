@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV8) return;
-  window.__rolecraftContentLoadedV8 = true;
+  if (window.__rolecraftContentLoadedV9) return;
+  window.__rolecraftContentLoadedV9 = true;
 
-  // Clean up any older v0.3-v0.7 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v0.7.1 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -15,7 +15,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot ON: Clicks Easy Apply → Next → Upload resume & selects Company_YourName_CV.pdf.';
+    'Auto-Pilot ON: Clicks "... more" to scan full JD & ATS score, then Easy Apply → Next → Upload resume.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -339,7 +339,61 @@
       if (domComp) break;
     }
 
+    const isInsideAboutCompanyLocal = (el) => {
+      if (!el || !el.closest) return false;
+      const sec = el.closest('section, article, .jobs-company, [data-view-name*="company"]');
+      if (!sec) return false;
+      const h = sec.querySelector('h2, h3, h4');
+      return /^about the company$/i.test((h?.textContent || '').replace(/\s+/g, ' ').trim());
+    };
+
+    let aboutJobBox = null;
+    for (const h of queryAllDeepLocal('h2, h3, h4, span, div', scope)) {
+      if (isInsideLeftSearchListLocal(h)) continue;
+      const ht = (h.textContent || '').replace(/\s+/g, ' ').trim();
+      if (/^about the job$/i.test(ht)) {
+        aboutJobBox = h.closest('section, article') || h.parentElement?.parentElement || h.parentElement;
+        break;
+      }
+    }
+    if (!aboutJobBox) {
+      aboutJobBox =
+        queryAllDeepLocal('#job-details, .jobs-description, .jobs-description__container', scope).find(
+          (el) => !isInsideLeftSearchListLocal(el) && !isInsideAboutCompanyLocal(el),
+        ) || null;
+    }
+
+    // Proactively expand "... more" / "… more" / "See more" inside "About the job" so the full JD is visible
+    const moreSearchScope = aboutJobBox || scope;
+    for (const b of queryAllDeepLocal(
+      '[data-testid="expandable-text-button"], button.jobs-description__footer-button, button[aria-label*="more description" i], button, [role="button"], span[tabindex], a',
+      moreSearchScope,
+    )) {
+      if (b.disabled || b.getAttribute('aria-expanded') === 'true') continue;
+      if (isInsideLeftSearchListLocal(b) || isInsideAboutCompanyLocal(b)) continue;
+      const r = b.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      const bt = (b.innerText || b.textContent || '').replace(/[\u00a0\s]+/g, ' ').trim().toLowerCase();
+      const ba = (b.getAttribute('aria-label') || '').replace(/[\u00a0\s]+/g, ' ').trim().toLowerCase();
+      if (/\bless\b/.test(bt) || /\bless\b/.test(ba)) continue;
+      if (
+        /^(?:(?:\.{2,3}|…)\s*)?(?:see\s+more|show\s+more|read\s+more|more)$/i.test(bt) ||
+        /see\s+more\s+description|expand.*description|click\s+to\s+see\s+more/i.test(ba)
+      ) {
+        const px = window.scrollX;
+        const py = window.scrollY;
+        try {
+          b.click();
+          window.scrollTo(px, py);
+        } catch {
+          // Ignore
+        }
+        break;
+      }
+    }
+
     let domDesc = '';
+    const descScope = aboutJobBox || scope;
     for (const sel of [
       '#job-details',
       '.jobs-description__content',
@@ -348,28 +402,24 @@
       '.description__text',
       '[data-testid="expandable-text-box"]',
     ]) {
-      for (const el of queryAllDeepLocal(sel, scope)) {
-        if (isInsideLeftSearchListLocal(el)) continue;
+      for (const el of queryAllDeepLocal(sel, descScope)) {
+        if (isInsideLeftSearchListLocal(el) || isInsideAboutCompanyLocal(el)) continue;
         const t = (el.innerText || el.textContent || '').trim();
         if (t.length > domDesc.length) domDesc = t;
       }
       if (domDesc.length >= 120) break;
     }
 
-    if (domDesc.length < 100) {
-      for (const h of queryAllDeepLocal('h2, h3, h4, span, div', scope)) {
-        if (isInsideLeftSearchListLocal(h)) continue;
-        const ht = (h.textContent || '').replace(/\s+/g, ' ').trim();
-        if (/^about the job$/i.test(ht)) {
-          const box = h.closest('section, article') || h.parentElement?.parentElement || h.parentElement;
-          const t = (box?.innerText || box?.textContent || '').replace(/^about the job\s*/i, '').trim();
-          if (t.length > domDesc.length) {
-            domDesc = t;
-            break;
-          }
-        }
+    if (domDesc.length < 100 && aboutJobBox) {
+      const t = (aboutJobBox.innerText || aboutJobBox.textContent || '').replace(/^about the job\s*/i, '').trim();
+      if (t.length > domDesc.length) {
+        domDesc = t;
       }
     }
+
+    domDesc = domDesc
+      .replace(/(?:\s*(?:\.{2,3}|…)\s*(?:more|less)|\s*\b(?:show|see)\s+(?:more|less))$/i, '')
+      .trim();
 
     const cacheMatchesId =
       scrapedJobCache && (!jobId || !scrapedJobCache.job_id || scrapedJobCache.job_id === jobId);
@@ -524,9 +574,12 @@
     return job;
   }
 
-  async function refreshMainWorldJobScrape() {
+  async function refreshMainWorldJobScrape(ensureExpanded = true) {
     try {
-      const resp = await chrome.runtime.sendMessage({ action: 'ROLECRAFT_SCRAPE_JOB_MAIN_WORLD' });
+      const resp = await chrome.runtime.sendMessage({
+        action: 'ROLECRAFT_SCRAPE_JOB_MAIN_WORLD',
+        ensureExpanded,
+      });
       if (resp?.ok && resp.job) {
         scrapedJobCache = resp.job;
       }
@@ -566,10 +619,14 @@
     ['Client Relationship Management', ['customer relationships', 'client relationships', 'trusted contact', 'primary point of contact', 'client status meetings', 'site visits']],
     ['Multi-Level Stakeholder Engagement', ['relationships at every level', 'site managers to directors', 'stakeholder management', 'leadership decisions', 'executive stakeholders']],
     ['Commercial Negotiation & Acumen', ['negotiation', 'commercial skills', 'commercial acumen', 'persuasive', 'pricing']],
+    ['Contract Renewals, Upsell & Expansion', ['renewal', 'renewals', 'upsell', 'cross-sell', 'account expansion', 'net retention']],
     ['Proactive Issue Resolution & Retention', ['resolving issues', 'issue resolution', 'fielding and resolving', 'turning challenges into stronger relationships', 'retention']],
     ['Cross-Functional Operations Coordination', ['internal transport', 'workshop', 'customer support', 'end-to-end', 'timeliness', 'what we promise is what we deliver', 'cross-functional']],
     ['CRM, Pipeline & Activity Reporting', ['pipeline', 'account activity', 'accurate records', 'performance-tracking', 'identify trends', 'crm', 'salesforce', 'hubspot']],
     ['Commercial & Billing Operations', ['billing operations', 'financial process', 'invoicing', 'revenue']],
+    ['SLA & Service Governance', ['sla', 'service delivery', 'service level', 'qbr', 'quarterly business review', 'governance']],
+    ['ServiceNow & ITSM Platforms', ['servicenow', 'itsm', 'itil', 'itom', 'cmdb']],
+    ['SaaS & Enterprise Software', ['saas', 'enterprise software', 'software solutions', 'digital transformation', 'cloud platform']],
     ['Multi-Account Organisation', ['juggle several accounts', 'high daily volume', 'attention to detail', 'good organisation']],
     ['Project & Programme Management', ['project management', 'programme management', 'prince2', 'pmp', 'pmo', 'delivery manager']],
     ['Operations & Supply Chain', ['operations manager', 'supply chain', 'procurement', 'logistics', 'lean', 'operational efficiency']],
@@ -903,11 +960,15 @@
 
     const profileCorpusLower = `${profile.headline || ''}\n${healedSummary}\n${(profile.core_skills || []).join(', ')}\n${healedMaster}`.toLowerCase();
     const evidencedDomainSkills = [];
+    const jdRequiredSkills = [];
     const jdMatchedDomainSkills = [];
 
     for (const [label, aliases] of EXT_DOMAIN_SKILLS) {
       const inProfile = aliases.some((a) => profileCorpusLower.includes(a));
       const inJd = aliases.some((a) => jdLower.includes(a));
+      if (inJd) {
+        jdRequiredSkills.push(label);
+      }
       if (inProfile) {
         evidencedDomainSkills.push(label);
         if (inJd) {
@@ -1074,23 +1135,35 @@
     const md = `# ${fullName}\n**${bannerHeadline}**\n${contacts}\n\n## Executive Summary\n${execSummary}\n${skillsBlock}\n${bodyCleaned}`;
     const safeFile = buildJobSpecificPdfFilename(fullName, roleTitle, companyClean);
 
-    const matchScore =
-      orderedSkills.length > 0
-        ? Math.min(
-            96,
-            Math.max(
-              74,
-              Math.round(64 + (Math.max(2, jdMatchedDomainSkills.length) / Math.max(3, Math.min(8, orderedSkills.length))) * 30),
-            ),
-          )
-        : 86;
+    // Compute accurate multi-factor ATS Match Score across 100% of the expanded Job Description
+    const tailoredLower = md.toLowerCase();
+    const significantJdTokens = Array.from(jdTokens).filter((t) => t.length >= 5);
+    const matchedTokenCount = significantJdTokens.filter((t) => tailoredLower.includes(t)).length;
+    const tokenRatio =
+      significantJdTokens.length > 0
+        ? Math.min(1, matchedTokenCount / Math.max(8, Math.min(30, significantJdTokens.length)))
+        : 0.65;
+    const domainRatio =
+      jdRequiredSkills.length > 0
+        ? jdMatchedDomainSkills.length / jdRequiredSkills.length
+        : orderedSkills.length > 0
+          ? 0.72
+          : 0.55;
+    const metricBonus = verifiedMetrics.length >= 2 ? 9 : verifiedMetrics.length === 1 ? 6 : 0;
+    const matchScore = Math.min(
+      96,
+      Math.max(46, Math.round(38 + domainRatio * 34 + tokenRatio * 18 + metricBonus)),
+    );
 
     return {
       application_id: '',
       job_id: job.job_id || '',
       job_key: computeJobKey(job),
       jd_chars_read: (job.job_description || '').length,
+      jd_expanded: Boolean(job.jd_expanded !== false),
       match_score: matchScore,
+      matching_skills: jdMatchedDomainSkills,
+      missing_keywords: jdRequiredSkills.filter((s) => !jdMatchedDomainSkills.includes(s)).slice(0, 5),
       company_name: companyClean || job.company_name,
       job_title: roleTitle,
       pdf_filename: safeFile,
@@ -1173,14 +1246,14 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
   }
 
   /**
-   * End-to-end JD Reader -> ATS CV Builder for the currently active LinkedIn job.
+   * Clicks "... more" FIRST to expand & scan 100% of the active LinkedIn Job Description,
+   * computes an accurate full-JD ATS score, and generates the tailored CV (<Company Name>_<UserName>_CV.pdf).
    */
   async function createOptimisedAtsCvForActiveJob() {
-    let job = await refreshMainWorldJobScrape();
-    // If LinkedIn just expanded "...more" on the JD, pause 220ms and re-read full expanded JD text
-    if ((job.job_description || '').length < 180) {
-      await new Promise((r) => window.setTimeout(r, 240));
-      job = await refreshMainWorldJobScrape();
+    let job = await refreshMainWorldJobScrape(true);
+    if (scrapedJobCache?.has_unexpanded_more || (job.job_description || '').length < 220) {
+      await new Promise((r) => window.setTimeout(r, 260));
+      job = await refreshMainWorldJobScrape(true);
     }
 
     const stored = await new Promise((resolve) =>
@@ -1349,7 +1422,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     busy = true;
     pdfAttachedSignature = '';
     statusTone = '';
-    statusText = 'Reading Job Description, building role-named CV, clicking Easy Apply → Next → Upload resume…';
+    statusText =
+      'Step 1/2: Clicking "... more" & scanning full Job Description for accurate ATS score & tailored CV…';
     renderWidget();
 
     try {
@@ -1357,12 +1431,17 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       if (currentJob) {
         autoTriggeredJobKeys.add(computeJobKey(currentJob));
       }
+      // Step 1: Click "... more", wait for full JD expansion, compute accurate ATS score & build Company_YourName_CV.pdf!
       const pkg = await createOptimisedAtsCvForActiveJob();
       cachedPackage = pkg;
       autoOpenArmed = true;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
+      statusTone = 'ok';
+      statusText = `Step 2/2: Full JD scanned (${(pkg.jd_chars_read || 0).toLocaleString()} chars · ${pkg.match_score}% ATS) — clicking Easy Apply → Next → Upload resume…`;
+      renderWidget();
 
+      // Step 2: Now click Easy Apply -> Next -> Upload resume -> Select Company_YourName_CV.pdf!
       const res = await executeDownloadAndUploadStep(pkg, {
         autoOpenEasyApply: true,
         useNativeCdpEasyApplyClick: false,
@@ -1377,8 +1456,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       if (!res || res.state === 'no_modal') {
         statusTone = 'ok';
         statusText = res?.hasEasyApplyButton
-          ? `Opening Easy Apply → Next → Upload resume for "${pkg.pdf_filename}"…`
-          : `✓ Created & downloaded "${pkg.pdf_filename}"! (External apply role — attach from your Downloads folder.)`;
+          ? `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload resume for "${pkg.pdf_filename}"…`
+          : `✓ Full JD scanned (${pkg.match_score}% ATS) & downloaded "${pkg.pdf_filename}"! (External apply role — attach from your Downloads folder.)`;
         if (!res?.hasEasyApplyButton) {
           autoOpenArmed = false;
         }
@@ -1717,18 +1796,21 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       activePkg?.pdf_filename ||
       buildJobSpecificPdfFilename(syncedCandidateName, activeJob.job_title, activeJob.company_name);
 
-    const jdChars = (activeJob.job_description || '').length;
+    const jdChars = Math.max(
+      (activeJob.job_description || '').length,
+      activePkg?.jd_chars_read || 0,
+    );
     const jdBadgeText =
       jdChars > 100
-        ? `✓ CV Label: ${previewFilename}${activePkg?.match_score ? ` · ${activePkg.match_score}% Match` : ''}`
-        : 'Waiting for LinkedIn Job Description…';
+        ? `✓ Full JD (${jdChars.toLocaleString()} chars)${activePkg?.match_score ? ` · ${activePkg.match_score}% ATS` : ''} · ${previewFilename}`
+        : 'Expanding "... more" & scanning full Job Description…';
 
     root.innerHTML = `
       <div class="rc-ext-card">
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v0.7.1</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v0.7.2</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>

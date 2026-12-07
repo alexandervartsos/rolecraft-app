@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '0.7.1';
+  const EXT_VERSION = '0.7.2';
 
   function syncVaultFromLocalStorage() {
     try {

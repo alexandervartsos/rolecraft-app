@@ -1032,7 +1032,9 @@ function mainWorldDataTransferFallback(opts) {
   return { uploaded: true };
 }
 
-function mainWorldScrapeLinkedInJob() {
+function mainWorldScrapeLinkedInJob(opts) {
+  const { clickMore = true, scrollIntoViewForCdp = false, scrollBackToTop = false } = opts || {};
+
   function collectRoots(startRoot) {
     const roots = [];
     const seen = new Set();
@@ -1077,6 +1079,15 @@ function mainWorldScrapeLinkedInJob() {
     );
   }
 
+  function isInsideAboutTheCompany(el) {
+    if (!el || !el.closest) return false;
+    const sec = el.closest('section, article, .jobs-company, [data-view-name*="company"]');
+    if (!sec) return false;
+    const h = sec.querySelector('h2, h3, h4');
+    const ht = (h?.textContent || '').replace(/\s+/g, ' ').trim();
+    return /^about the company$/i.test(ht);
+  }
+
   const href = String(window.location.href || '');
   const viewM = href.match(/\/jobs\/view\/(?:[^/?#]*?-)?(\d{7,15})/);
   const curM = href.match(/[?&]currentJobId=(\d{7,15})/);
@@ -1112,27 +1123,129 @@ function mainWorldScrapeLinkedInJob() {
   const hasLeftRail = queryAllInRoots('.scaffold-layout__list, .jobs-search-results-list', document).length > 0;
   const searchScope = detailRoot || (!hasLeftRail ? document.querySelector('main') || document : document);
 
-  // Safely expand collapsed "...more" inside the job description pane so 100% of the JD is read
-  const expandBtns = queryAllInRoots(
-    'button.jobs-description__footer-button, button[aria-label*="see more description"], [data-testid="expandable-text-button"]',
-    searchScope,
-  );
-  for (const b of expandBtns) {
-    if (isInsideLeftSearchList(b)) continue;
-    const bt = (b.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
-    if ((bt === 'more' || bt === '…more' || bt === '...more' || bt === 'see more' || bt === 'show more') && b.getAttribute('aria-expanded') !== 'true') {
+  if (scrollBackToTop) {
+    try {
+      if (detailRoot && typeof detailRoot.scrollTo === 'function') detailRoot.scrollTo({ top: 0 });
+      window.scrollTo({ top: 0 });
+    } catch {
+      // Ignore
+    }
+  }
+
+  // Locate the specific "About the job" section so we expand & read the FULL job description (not "About the company")
+  let aboutJobContainer = null;
+  for (const h of queryAllInRoots('h2, h3, h4, span, div', searchScope)) {
+    if (isInsideLeftSearchList(h)) continue;
+    const ht = (h.textContent || '').replace(/\s+/g, ' ').trim();
+    if (/^about the job$/i.test(ht)) {
+      aboutJobContainer = h.closest('section, article') || h.parentElement?.parentElement || h.parentElement;
+      break;
+    }
+  }
+  if (!aboutJobContainer) {
+    aboutJobContainer =
+      queryAllInRoots('#job-details, .jobs-description, .jobs-description__container', searchScope).find(
+        (el) => !isInsideLeftSearchList(el) && !isInsideAboutTheCompany(el),
+      ) || null;
+  }
+
+  function isExpandMoreControl(el) {
+    if (!el || el.disabled || el.getAttribute('aria-disabled') === 'true' || el.getAttribute('aria-expanded') === 'true') {
+      return false;
+    }
+    if (isInsideLeftSearchList(el) || isInsideAboutTheCompany(el)) return false;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    const st = window.getComputedStyle(el);
+    if (st.display === 'none' || st.visibility === 'hidden') return false;
+
+    const cleanTxt = (el.innerText || el.textContent || '')
+      .replace(/[\u00a0\s]+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const aria = (el.getAttribute('aria-label') || '')
+      .replace(/[\u00a0\s]+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+    if (/\bless\b/.test(cleanTxt) || /\bless\b/.test(aria)) return false;
+    // Matches "... more", "… more", "...more", "…more", "more", "See more", "Show more", "Read more"
+    if (/^(?:(?:\.{2,3}|…)\s*)?(?:see\s+more|show\s+more|read\s+more|more)$/i.test(cleanTxt)) {
+      return true;
+    }
+    if (/see\s+more\s+description|expand.*description|click\s+to\s+see\s+more/i.test(aria)) {
+      return true;
+    }
+    return false;
+  }
+
+  function findAboutJobMoreButton() {
+    const selector =
+      '[data-testid="expandable-text-button"], button.jobs-description__footer-button, button[aria-label*="more description" i], button, [role="button"], span[tabindex], a';
+    if (aboutJobContainer) {
+      const inAbout = queryAllInRoots(selector, aboutJobContainer).find(isExpandMoreControl);
+      if (inAbout) return inAbout;
+    }
+    return queryAllInRoots(selector, searchScope).find(isExpandMoreControl) || null;
+  }
+
+  function clickControlHumanLike(el, allowScrollIntoView) {
+    const prevWinX = window.scrollX;
+    const prevWinY = window.scrollY;
+    const prevPaneTop = detailRoot ? detailRoot.scrollTop : 0;
+    if (allowScrollIntoView) {
       try {
-        b.click();
+        el.scrollIntoView({ block: 'center', inline: 'nearest' });
       } catch {
         // Ignore
       }
+    }
+    const rect = el.getBoundingClientRect();
+    const cx = Math.round(rect.left + rect.width / 2);
+    const cy = Math.round(rect.top + rect.height / 2);
+    const evInit = { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, button: 0 };
+    try {
+      el.dispatchEvent(new window.PointerEvent('pointerdown', evInit));
+      el.dispatchEvent(new window.MouseEvent('mousedown', evInit));
+      el.dispatchEvent(new window.PointerEvent('pointerup', evInit));
+      el.dispatchEvent(new window.MouseEvent('mouseup', evInit));
+    } catch {
+      // Fallback
+    }
+    el.click();
+    if (!allowScrollIntoView) {
+      try {
+        if (detailRoot) detailRoot.scrollTop = prevPaneTop;
+        window.scrollTo(prevWinX, prevWinY);
+      } catch {
+        // Ignore
+      }
+    }
+    return { x: cx, y: cy };
+  }
+
+  let clickedMore = false;
+  let moreCoords = null;
+  const initialMoreBtn = findAboutJobMoreButton();
+  if (initialMoreBtn) {
+    if (scrollIntoViewForCdp) {
+      try {
+        initialMoreBtn.scrollIntoView({ block: 'center', inline: 'nearest' });
+      } catch {
+        // Ignore
+      }
+      const r = initialMoreBtn.getBoundingClientRect();
+      moreCoords = { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }
+    if (clickMore) {
+      moreCoords = clickControlHumanLike(initialMoreBtn, scrollIntoViewForCdp);
+      clickedMore = true;
     }
   }
 
   function isInvalidScrapedJobTitle(raw) {
     const t = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!t || t.length < 3 || t.length > 120) return true;
-    // Reject salary / pay-rate pills (e.g. "40K GBP/yr - 48K GBP/yr", "£40,000 - £48,000/yr", "$120K/yr")
     if (
       /\b(?:gbp|usd|eur|cad|aud)\b/i.test(t) ||
       /[£$€]\s*\d/.test(t) ||
@@ -1164,7 +1277,6 @@ function mainWorldScrapeLinkedInJob() {
 
   let jobTitle = '';
 
-  // 1. FIRST check exact active jobId link (matches both /jobs/view/12345 and slugged /jobs/view/role-name-12345/)
   if (jobId) {
     const idLinks = queryAllInRoots(
       `a[href*="/jobs/view/"][href*="${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
@@ -1183,7 +1295,6 @@ function mainWorldScrapeLinkedInJob() {
     }
   }
 
-  // 2. Explicit LinkedIn job-title top-card selectors, then strictly filtered h1 / h2 inside the right detail pane
   if (!jobTitle) {
     const titleSelectors = [
       '.job-details-jobs-unified-top-card__job-title',
@@ -1234,8 +1345,9 @@ function mainWorldScrapeLinkedInJob() {
     }
   }
 
-  // Extract full Job Description from either #job-details OR LinkedIn 2026 SDUI "About the job" section
+  // Extract full Job Description strictly from "About the job" (never "About the company")
   let jobDescription = '';
+  const descScope = aboutJobContainer || searchScope;
   const descSelectors = [
     '#job-details',
     '.jobs-description__content',
@@ -1245,9 +1357,9 @@ function mainWorldScrapeLinkedInJob() {
     '[data-testid="expandable-text-box"]',
   ];
   for (const sel of descSelectors) {
-    const candidates = queryAllInRoots(sel, searchScope);
+    const candidates = queryAllInRoots(sel, descScope);
     for (const el of candidates) {
-      if (isInsideLeftSearchList(el)) continue;
+      if (isInsideLeftSearchList(el) || isInsideAboutTheCompany(el)) continue;
       const txt = (el.innerText || el.textContent || '').trim();
       if (txt.length > jobDescription.length) {
         jobDescription = txt;
@@ -1256,23 +1368,19 @@ function mainWorldScrapeLinkedInJob() {
     if (jobDescription.length >= 120) break;
   }
 
-  if (jobDescription.length < 100) {
-    const headings = queryAllInRoots('h2, h3, h4, span, div', searchScope);
-    for (const h of headings) {
-      if (isInsideLeftSearchList(h)) continue;
-      const ht = (h.textContent || '').replace(/\s+/g, ' ').trim();
-      if (/^about the job$/i.test(ht)) {
-        const container = h.closest('section, article') || h.parentElement?.parentElement || h.parentElement;
-        const txt = (container?.innerText || container?.textContent || '')
-          .replace(/^about the job\s*/i, '')
-          .trim();
-        if (txt.length > jobDescription.length) {
-          jobDescription = txt;
-          break;
-        }
-      }
+  if (jobDescription.length < 100 && aboutJobContainer) {
+    const txt = (aboutJobContainer.innerText || aboutJobContainer.textContent || '')
+      .replace(/^about the job\s*/i, '')
+      .trim();
+    if (txt.length > jobDescription.length) {
+      jobDescription = txt;
     }
   }
+
+  // Strip trailing "... more" / "… more" / "... less" / "Show less" toggle button label from JD text
+  jobDescription = jobDescription
+    .replace(/(?:\s*(?:\.{2,3}|…)\s*(?:more|less)|\s*\b(?:show|see)\s+(?:more|less))$/i, '')
+    .trim();
 
   const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
   const titleParts = cleanDocTitle
@@ -1303,6 +1411,7 @@ function mainWorldScrapeLinkedInJob() {
     return /\beasy\s+apply\b/.test(txt) && !/\bfilter\b/.test(txt);
   });
 
+  const stillHasMore = Boolean(findAboutJobMoreButton());
   const finalTitle = jobTitle || (!hasLeftRail ? titleParts[0] : '') || 'LinkedIn Role';
   const finalCompany = companyName || (!hasLeftRail ? titleParts[1] : '') || 'Hiring Company';
 
@@ -1313,6 +1422,10 @@ function mainWorldScrapeLinkedInJob() {
     job_description: jobDescription,
     has_modal: Boolean(modalCompany),
     has_easy_apply_button: hasEasyApplyBtn,
+    clicked_more: clickedMore,
+    has_unexpanded_more: stillHasMore,
+    jd_expanded: !stillHasMore && jobDescription.length >= 100,
+    more_coords: moreCoords,
   };
 }
 
@@ -1503,24 +1616,71 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg?.action === 'ROLECRAFT_SCRAPE_JOB_MAIN_WORLD') {
-    chrome.scripting
-      .executeScript({
-        target: { tabId, allFrames: true },
-        world: 'MAIN',
-        func: mainWorldScrapeLinkedInJob,
-      })
-      .then((results) => {
-        const picked =
+    (async () => {
+      try {
+        const ensureExpanded = msg?.ensureExpanded !== false;
+        const pickBestJob = (results) =>
           (results || [])
             .map((e) => e?.result)
             .find((r) => r && (r.has_modal || (r.company_name && r.company_name !== 'Hiring Company'))) ||
           results?.[0]?.result ||
           null;
+
+        const runScrape = async (opts) => {
+          const res = await chrome.scripting.executeScript({
+            target: { tabId, allFrames: true },
+            world: 'MAIN',
+            func: mainWorldScrapeLinkedInJob,
+            args: [opts || {}],
+          });
+          return pickBestJob(res);
+        };
+
+        let picked = await runScrape({ clickMore: ensureExpanded, scrollIntoViewForCdp: false });
+
+        if (ensureExpanded && picked && (picked.clicked_more || picked.has_unexpanded_more)) {
+          await new Promise((r) => setTimeout(r, 220));
+          let recheck = await runScrape({ clickMore: false, scrollIntoViewForCdp: true });
+
+          // If LinkedIn's React 18 SDUI ignored synthetic .click() on "... more", fire a real hardware CDP mouse click!
+          if (recheck?.has_unexpanded_more && recheck.more_coords?.x && recheck.more_coords?.y) {
+            await dispatchNativeCdpClickAt(tabId, recheck.more_coords.x, recheck.more_coords.y);
+            await new Promise((r) => setTimeout(r, 260));
+            recheck = await runScrape({ clickMore: false, scrollIntoViewForCdp: false, scrollBackToTop: true });
+          } else if (recheck) {
+            recheck = await runScrape({ clickMore: false, scrollIntoViewForCdp: false, scrollBackToTop: true });
+          }
+
+          if (recheck) picked = recheck;
+
+          // Poll briefly until full expanded JD text length stabilizes
+          let prevLen = (picked?.job_description || '').length;
+          for (let i = 0; i < 4; i++) {
+            if (!picked?.has_unexpanded_more && prevLen >= 220 && i >= 1) {
+              const latest = await runScrape({ clickMore: false, scrollIntoViewForCdp: false });
+              if (latest) {
+                const nextLen = (latest.job_description || '').length;
+                picked = latest;
+                if (nextLen === prevLen && !latest.has_unexpanded_more) break;
+                prevLen = nextLen;
+              }
+            }
+            await new Promise((r) => setTimeout(r, 180));
+            const latest = await runScrape({ clickMore: true, scrollIntoViewForCdp: false });
+            if (latest) {
+              const nextLen = (latest.job_description || '').length;
+              picked = latest;
+              if (!latest.has_unexpanded_more && nextLen === prevLen && nextLen >= 180) break;
+              prevLen = nextLen;
+            }
+          }
+        }
+
         sendResponse({ ok: true, job: picked });
-      })
-      .catch((err) => {
+      } catch (err) {
         sendResponse({ ok: false, error: String(err) });
-      });
+      }
+    })();
     return true;
   }
 
