@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RoleCraft — Custom CV Downloader & LinkedIn Auto-Uploader",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Downloads a custom JD-tailored CV PDF for the target role and natively uploads that downloaded file into LinkedIn Easy Apply & Saved Resumes.",
   "permissions": ["activeTab", "storage", "scripting", "downloads", "debugger"],
   "host_permissions": [
@@ -14,7 +14,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft LinkedIn Auto-Uploader (v0.4.0)",
+    "default_title": "RoleCraft LinkedIn Auto-Uploader (v0.4.1)",
     "default_popup": "popup.html"
   },
   "content_scripts": [

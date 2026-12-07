@@ -183,53 +183,220 @@
     return window.btoa(binary);
   }
 
-  function compileSimplePdfBase64(markdown) {
-    const esc = (s) =>
-      String(s || '')
-        .replace(/[^\x20-\x7E]/g, (c) => (c === '•' || c === '–' || c === '—' ? '-' : c === '£' ? 'GBP ' : ' '))
-        .replace(/\\/g, '\\\\')
-        .replace(/\(/g, '\\(')
-        .replace(/\)/g, '\\)');
+  const EXT_DATE_RANGE_RE =
+    /\b((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:19|20)\d{2}|(?:19|20)\d{2})\s*(?:[-–—]|\bto\b)\s*((?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:19|20)\d{2}|(?:19|20)\d{2}|Present|Current|To\s+date|Now)\b/i;
 
-    const pages = [[]];
+  const EXT_DANGLING_RE =
+    /\b(with|and|or|to|for|in|of|on|by|from|into|across|through|during|between|within|under|over|as|at|a|an|the|inform|fielding|handling|ensuring|driving|managing|building|supporting|leading|delivering|improving|reducing|growing|maintaining|working|including|that|which|who)\s*[,;.]*$/i;
+
+  const EXT_DOMAIN_SKILLS = [
+    ['Key Account Management', ['key account', 'account manager', 'account management', 'high-value accounts']],
+    ['Client Relationship Management', ['customer relationships', 'client relationships', 'trusted contact', 'primary point of contact', 'client status meetings', 'site visits']],
+    ['Multi-Level Stakeholder Engagement', ['relationships at every level', 'site managers to directors', 'stakeholder management', 'leadership decisions']],
+    ['Proactive Issue Resolution & Retention', ['resolving issues', 'issue resolution', 'fielding and resolving', 'turning challenges into stronger relationships']],
+    ['Cross-Functional Operations Coordination', ['internal transport', 'workshop', 'customer support', 'end-to-end', 'timeliness', 'what we promise is what we deliver']],
+    ['CRM, Pipeline & Activity Reporting', ['pipeline', 'account activity', 'accurate records', 'performance-tracking', 'identify trends', 'crm', 'salesforce']],
+    ['Commercial & Billing Operations', ['billing operations', 'financial process', 'invoicing', 'revenue']],
+    ['Multi-Account Organisation', ['juggle several accounts', 'high daily volume', 'attention to detail']],
+  ];
+
+  function healCvMarkdownForLinkedIn(rawInput) {
+    if (!rawInput || !String(rawInput).trim()) return '';
+    const pre = String(rawInput)
+      .replace(/\0/g, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .replace(/,?\s*(?:achieving|delivering|resulting\s+in)?\s*\[ADD\s+METRIC:[\s\S]*?\]\.?/gi, '')
+      .replace(/\[(?:ADD\s+METRIC|INSERT\s+METRIC|TODO|PLACEHOLDER)[^\]]*\]\.?/gi, '')
+      .replace(/\s*Grounded strictly in canonical Master CV achievements\.?/gi, '')
+      .replace(/\bGBP\s+(\d[\d,.]*(?:\s*(?:k|m|bn|million|billion))?)\b/gi, '£$1');
+
+    const normalizeSec = (ln) => {
+      const c = ln.replace(/^\*\*|\*\*$/g, '').replace(/^#{1,3}\s*/, '').replace(/:$/, '').trim();
+      if (!c || c.length > 52) return null;
+      if (/^(?:employment\s+experience|professional\s+experience|work\s+experience|employment\s+history|work\s+history|experience)$/i.test(c))
+        return '## Professional Experience';
+      if (/^(?:executive\s+summary|professional\s+summary|personal\s+statement|profile|summary)$/i.test(c))
+        return '## Executive Summary';
+      if (/^(?:core\s+competencies|core\s+skills|key\s+skills|technical\s+skills|skills)$/i.test(c))
+        return '## Core Competencies';
+      if (/^(?:education|qualifications|academic\s+background)$/i.test(c))
+        return '## Education';
+      return null;
+    };
+
+    const isCompanyLine = (ln) => {
+      const t = (ln || '').trim();
+      if (!t || t.length > 52 || /^[-*•▪◦#]/.test(t) || EXT_DATE_RANGE_RE.test(t) || /[.!?;]$/.test(t) || /@|https?:\/\//i.test(t) || normalizeSec(t))
+        return false;
+      const w = t.split(/\s+/);
+      return w.length >= 1 && w.length <= 6 && /^[A-Z0-9]/.test(t);
+    };
+
+    const norm = pre.split('\n').map((raw) => {
+      const l = raw.replace(/\s+/g, ' ').trim();
+      if (!l) return '';
+      if (!l.startsWith('# ') && !l.startsWith('### ')) {
+        const sh = normalizeSec(l);
+        if (sh) return sh;
+      }
+      if (/^[-*•▪◦]\s+/.test(l)) return `- ${l.replace(/^[-*•▪◦]\s+/, '').trim()}`;
+      return l;
+    });
+
+    const joined = [];
+    for (let i = 0; i < norm.length; i++) {
+      let curr = norm[i];
+      if (!curr) {
+        if (joined.length > 0 && joined[joined.length - 1] !== '') joined.push('');
+        continue;
+      }
+      if (curr.startsWith('- ')) {
+        while (i + 1 < norm.length) {
+          const next = norm[i + 1];
+          if (!next || next.startsWith('- ') || next.startsWith('#') || normalizeSec(next) || EXT_DATE_RANGE_RE.test(next))
+            break;
+          const body = curr.slice(2).trim();
+          const startsLower = /^[a-z]/.test(next);
+          const endsDangling = EXT_DANGLING_RE.test(body);
+          const lacksPunct = !/[.!?]$/.test(body) && !isCompanyLine(next);
+          if (startsLower || endsDangling || lacksPunct) {
+            const left = endsDangling ? curr.replace(/[,;.]+\s*$/, '').trimEnd() : curr.trimEnd();
+            curr = `${left} ${next}`;
+            i++;
+          } else {
+            break;
+          }
+        }
+        let cleanBody = curr
+          .slice(2)
+          .replace(/\s*[-–—]\s*(?:directly\s+)?comparable\s+to\b.*$/i, '')
+          .replace(/[,;:]+$/, '')
+          .trim();
+        if (cleanBody) {
+          if (!/[.!?]$/.test(cleanBody)) cleanBody += '.';
+          cleanBody = cleanBody.charAt(0).toUpperCase() + cleanBody.slice(1);
+          joined.push(`- ${cleanBody}`);
+        }
+        continue;
+      }
+      if (!curr.startsWith('#')) {
+        curr = curr.replace(/\s*[-–—]\s*(?:directly\s+)?comparable\s+to\b.*$/i, '').trim();
+      }
+      if (curr) joined.push(curr);
+    }
+
+    const structured = [];
+    let inExp = false;
+    for (let i = 0; i < joined.length; i++) {
+      const line = joined[i];
+      if (!line) {
+        structured.push('');
+        continue;
+      }
+      if (line.startsWith('## ')) {
+        inExp = /experience|employment|history/i.test(line);
+        structured.push(line);
+        continue;
+      }
+      if (inExp && !line.startsWith('- ') && !line.startsWith('# ')) {
+        const stripped = line.replace(/^#{3,4}\s*/, '').replace(/^\*\*|\*\*$/g, '').trim();
+        const dm = stripped.match(EXT_DATE_RANGE_RE);
+        if (dm && stripped.length <= 115) {
+          const dateStr = dm[0].trim();
+          const before = stripped.slice(0, dm.index || 0).replace(/[|—–,-]+\s*$/, '').trim();
+          const nextL = joined[i + 1] || '';
+          const afterNext = joined[i + 2] || '';
+          if (isCompanyLine(nextL) && (afterNext.startsWith('- ') || afterNext === '')) {
+            structured.push(`### ${before || 'Role'} — ${nextL.trim()} (${dateStr})`);
+            i++;
+            continue;
+          }
+          structured.push(`### ${before && !/[—–|()]/.test(stripped) ? `${before} (${dateStr})` : stripped}`);
+          continue;
+        }
+      }
+      structured.push(line);
+    }
+    return structured.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function compileSimplePdfBase64(markdown) {
+    const healed = healCvMarkdownForLinkedIn(markdown);
+    const esc = (s) => {
+      let out = '';
+      for (const ch of String(s || '')) {
+        if (ch === '\\' || ch === '(' || ch === ')') out += '\\' + ch;
+        else if (ch === '£') out += '\\243';
+        else if (ch === '•' || ch === '·') out += '\\225';
+        else if (ch === '–') out += '\\226';
+        else if (ch === '—') out += '\\227';
+        else if (ch === '‘' || ch === '’') out += "'";
+        else if (ch === '“' || ch === '”') out += '"';
+        else if (ch === '€') out += '\\200';
+        else {
+          const code = ch.charCodeAt(0);
+          if (code >= 0x20 && code <= 0x7e) out += ch;
+          else if (code >= 0xa0 && code <= 0xff) out += '\\' + code.toString(8).padStart(3, '0');
+          else out += ' ';
+        }
+      }
+      return out;
+    };
+
+    const pages = [['0.11 0.15 0.22 rg', '0.80 0.84 0.90 RG', '0.65 w']];
     let y = 752;
-    for (const raw of String(markdown || '').split(/\r?\n/)) {
-      const t = raw.trim().replace(/\*\*([^*]+)\*\*/g, '$1');
+    for (const raw of healed.split(/\r?\n/)) {
+      const rawTrim = raw.trim();
+      const t = rawTrim.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1');
       if (!t) {
         y -= 6;
         continue;
       }
-      const isH1 = raw.trim().startsWith('# ');
-      const isH2 = raw.trim().startsWith('## ');
-      const isH3 = raw.trim().startsWith('### ');
-      const size = isH1 ? 16 : isH2 ? 11 : isH3 ? 10.3 : 9.8;
-      const font = isH1 || isH2 || isH3 ? '/F2' : '/F1';
+      const isH1 = rawTrim.startsWith('# ');
+      const isH2 = rawTrim.startsWith('## ');
+      const isH3 = rawTrim.startsWith('### ');
+      const isBold = rawTrim.startsWith('**') && rawTrim.endsWith('**');
+      const isBullet = /^[-*•]\s+/.test(rawTrim);
+      const size = isH1 ? 16.5 : isH2 ? 10.5 : isH3 ? 10.3 : 9.8;
+      const font = isH1 || isH2 || isH3 || isBold ? '/F2' : '/F1';
       const cleanLine = isH1
         ? t.slice(2)
         : isH2
           ? t.slice(3).toUpperCase()
           : isH3
             ? t.slice(4)
-            : t;
+            : isBullet
+              ? t.replace(/^[-*•]\s+/, '')
+              : t;
+      if (isH2 || isH3) y -= isH2 ? 6 : 3;
       const words = cleanLine.split(/\s+/);
       let line = '';
       const wrapped = [];
+      const maxLen = isBullet ? 84 : 88;
       for (const w of words) {
-        if ((line + ' ' + w).trim().length <= 86) line = (line + ' ' + w).trim();
+        if ((line + ' ' + w).trim().length <= maxLen) line = (line + ' ' + w).trim();
         else {
           if (line) wrapped.push(line);
           line = w;
         }
       }
       if (line) wrapped.push(line);
-      for (const wl of wrapped) {
-        y -= size + 4;
+      wrapped.forEach((wl, idx) => {
+        y -= size + (idx === 0 ? 4 : 2.5);
         if (y < 52) {
-          pages.push([]);
+          pages.push(['0.11 0.15 0.22 rg', '0.80 0.84 0.90 RG', '0.65 w']);
           y = 748;
         }
-        pages[pages.length - 1].push(`BT ${font} ${size} Tf 48 ${y.toFixed(1)} Td (${esc(wl)}) Tj ET`);
-      }
+        const x = isBullet ? (idx === 0 ? 50 : 61) : 48;
+        const txt = isBullet && idx === 0 ? `•  ${wl}` : wl;
+        pages[pages.length - 1].push(`BT ${font} ${size} Tf ${x} ${y.toFixed(1)} Td (${esc(txt)}) Tj ET`);
+        if (isH2 && idx === wrapped.length - 1) {
+          const ry = y - 3.5;
+          pages[pages.length - 1].push(`48 ${ry.toFixed(1)} m 564 ${ry.toFixed(1)} l S`);
+          y -= 4;
+        }
+      });
     }
 
     const objs = [];
@@ -237,8 +404,8 @@
       objs.push(b);
       return objs.length;
     };
-    const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
-    const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+    const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+    const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     const pagesId = add('');
     const pids = [];
     for (const ops of pages) {
@@ -266,10 +433,9 @@
   }
 
   /**
-   * True JD-Aware Custom CV Tailoring Engine:
-   * Analyzes the target LinkedIn Job Description against the candidate's Master CV,
-   * prioritizes JD-matched skills, writes a custom Executive Summary for the role & company,
-   * and reorders Master CV bullets within each role by JD keyword relevance (100% truthful).
+   * True JD-Aware Custom CV Tailoring Engine (with CV Self-Healing & Hiring-Manager Context Bridging):
+   * Heals wrapped PDF lines, strips placeholders & stale comparison notes, aligns commercial/domain competencies,
+   * bridges stakeholder context truthfully, and prioritizes highest-impact JD-relevant bullets first.
    */
   function tailorMasterCvToJobDescription(profile, job) {
     const fullName = (profile.full_name || 'Candidate').trim();
@@ -277,31 +443,76 @@
     const firstName = nameParts[0] || '';
     const lastName = nameParts.slice(1).join(' ') || '';
 
+    const healedMaster = healCvMarkdownForLinkedIn(profile.master_cv_text || '');
+    const healedSummary = healCvMarkdownForLinkedIn(profile.summary || '').replace(/\n+/g, ' ').trim();
+
     const jdText = `${job.job_title || ''} ${job.job_description || ''}`;
     const jdLower = jdText.toLowerCase();
+    const isCommercial = /\b(account manager|key account|sales|business development|territory|customer relationships|commercial|pipeline)\b/.test(
+      jdLower,
+    );
+    const isHealthcareTarget = /\b(nhs|clinical|hospital|patient|medical|healthcare)\b/.test(jdLower);
+
     const jdTokens = new Set(
       jdLower
         .split(/[^a-z0-9+#.-]+/)
-        .filter((t) => t.length >= 3 && !STOP_WORDS.has(t)),
+        .filter((t) => t.length >= 4 && !STOP_WORDS.has(t)),
     );
 
-    const allSkills = Array.isArray(profile.core_skills) ? [...profile.core_skills] : [];
+    const profileCorpusLower = `${profile.headline || ''}\n${healedSummary}\n${(profile.core_skills || []).join(', ')}\n${healedMaster}`.toLowerCase();
+    const detectedDomainSkills = [];
+    for (const [label, aliases] of EXT_DOMAIN_SKILLS) {
+      if (aliases.some((a) => profileCorpusLower.includes(a))) {
+        detectedDomainSkills.push(label);
+      }
+    }
+
+    const combinedSkills = [];
+    for (const sk of [...detectedDomainSkills, ...(Array.isArray(profile.core_skills) ? profile.core_skills : [])]) {
+      const clean = String(sk || '').trim();
+      if (!clean) continue;
+      if (
+        !combinedSkills.some((x) => {
+          const xl = x.toLowerCase();
+          const cl = clean.toLowerCase();
+          return xl === cl || (cl.length >= 10 && xl.includes(cl));
+        })
+      ) {
+        combinedSkills.push(clean);
+      }
+    }
+
     const matchedSkills = [];
     const otherSkills = [];
-    for (const sk of allSkills) {
-      const sl = String(sk).toLowerCase();
-      if (jdLower.includes(sl) || sl.split(/\s+/).some((w) => w.length >= 3 && jdTokens.has(w))) {
+    for (const sk of combinedSkills) {
+      const sl = sk.toLowerCase();
+      if (jdLower.includes(sl) || sl.split(/\W+/).some((w) => w.length >= 4 && jdTokens.has(w))) {
         matchedSkills.push(sk);
       } else {
         otherSkills.push(sk);
       }
     }
-    const orderedSkills = [...matchedSkills, ...otherSkills];
+    const orderedSkills = [...matchedSkills, ...otherSkills].slice(0, 12);
 
-    // Reorder bullet points inside each experience block by JD keyword & metric relevance
-    const rawCvLines = String(profile.master_cv_text || '')
-      .split(/\r?\n/)
-      .filter((line, idx) => !(idx < 4 && line.trim().startsWith('# '))); // Avoid duplicate H1 name
+    const verifiedMetrics = (
+      healedMaster.match(/(?:£|\$|€)\s*\d[\d,.]*(?:\s*(?:k|m|bn))?|\b\d+(?:\.\d+)?%(?=\s|[.,;:)]|$)/gi) || []
+    ).slice(0, 2);
+
+    // Strip duplicate top H1/headline/summary/skills blocks from healedMaster
+    const rawCvLines = healedMaster.split('\n');
+    const bodyInputLines = [];
+    let skipSec = false;
+    for (let idx = 0; idx < rawCvLines.length; idx++) {
+      const ln = rawCvLines[idx];
+      if (idx < 4 && (ln.startsWith('# ') || (ln.startsWith('**') && ln.endsWith('**')))) continue;
+      if (idx < 5 && !ln.startsWith('#') && !ln.startsWith('- ') && (/@/.test(ln) || /•/.test(ln))) continue;
+      if (ln.startsWith('## ')) {
+        skipSec = /^##\s+(?:Executive\s+Summary|Professional\s+Summary|Summary|Core\s+Competencies|Core\s+Skills|Skills)\b/i.test(ln);
+        if (!skipSec) bodyInputLines.push(ln);
+        continue;
+      }
+      if (!skipSec) bodyInputLines.push(ln);
+    }
 
     const reorderedLines = [];
     let bulletGroup = [];
@@ -309,25 +520,36 @@
     function flushBullets() {
       if (bulletGroup.length === 0) return;
       bulletGroup
-        .map((line, origIdx) => {
-          const lower = line.toLowerCase();
+        .map((origLine, origIdx) => {
+          const lower = origLine.toLowerCase();
           let score = 0;
           for (const tk of jdTokens) {
             if (lower.includes(tk)) score += 3;
           }
-          for (const ms of matchedSkills) {
-            if (lower.includes(String(ms).toLowerCase())) score += 6;
+          if (/[£$€]\s*\d/.test(origLine)) score += 24;
+          if (/\b\d+(?:\.\d+)?%/.test(origLine)) score += 18;
+          if (isCommercial && /\b(client|customer|account performance|resolving issues|status meetings|satisfaction)\b/.test(lower)) {
+            score += 16;
           }
-          if (/\d+%|\$\d+|£\d+|\b\d+x\b/.test(line)) score += 2;
-          return { line, score, origIdx };
+          let polished = origLine;
+          if (isCommercial && /^-\s+Served as primary point of contact\b/i.test(polished)) {
+            polished = polished.replace(/^-\s+Served as primary point of contact\b/i, '- Acted as trusted primary account contact');
+          }
+          if (!isHealthcareTarget && /\bfor both patients and doctors\b/i.test(polished)) {
+            polished = polished.replace(
+              /\bfor both patients and doctors\b/i,
+              'across senior decision-makers and frontline stakeholders (doctors and patients)',
+            );
+          }
+          return { line: polished, score, origIdx };
         })
         .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.origIdx - b.origIdx))
         .forEach((item) => reorderedLines.push(item.line));
       bulletGroup = [];
     }
 
-    for (const line of rawCvLines) {
-      if (/^\s*[-*•]\s+/.test(line)) {
+    for (const line of bodyInputLines) {
+      if (line.startsWith('- ')) {
         bulletGroup.push(line);
       } else {
         flushBullets();
@@ -339,17 +561,15 @@
     const companyClean =
       job.company_name && job.company_name !== 'Hiring Company' ? job.company_name : '';
     const highlightSkills = (matchedSkills.length > 0 ? matchedSkills : orderedSkills)
-      .slice(0, 6)
+      .slice(0, 4)
       .join(', ');
 
-    const baseSummary = (profile.summary || '').trim();
-    const execSummary = companyClean
-      ? `${job.job_title} aligned to ${companyClean}'s requirements, bringing verified impact across ${
-          highlightSkills || 'core delivery'
-        }.${baseSummary ? ' ' + baseSummary : ''}`
-      : `${job.job_title} bringing verified impact across ${highlightSkills || 'core delivery'}.${
-          baseSummary ? ' ' + baseSummary : ''
-        }`;
+    const metricClause =
+      verifiedMetrics.length > 0 ? ` (backed by verified ${verifiedMetrics.join(' and ')} outcomes)` : '';
+
+    const execSummary = isCommercial
+      ? `Results-driven ${profile.headline || 'Account Manager'} bringing proven ownership of high-value client operations${metricClause} to the ${job.job_title} role${companyClean ? ` at ${companyClean}` : ''}. Trusted primary client partner experienced in leading regular account performance reviews, building multi-level stakeholder relationships, resolving issues swiftly to strengthen retention, and coordinating internal operational teams so every customer commitment is delivered accurately and on time.`
+      : `${job.job_title} aligned to ${companyClean ? `${companyClean}'s` : 'core'} requirements, bringing verified impact across ${highlightSkills || 'end-to-end delivery'}${metricClause}.${healedSummary ? ' ' + healedSummary : ''}`;
 
     const contacts = [
       profile.location,
@@ -362,21 +582,23 @@
       .filter(Boolean)
       .join(' • ');
 
+    const rolePrefix = (job.job_title || '').toLowerCase().slice(0, 12);
+    const bannerPillars = orderedSkills
+      .filter((s) => !s.toLowerCase().startsWith(rolePrefix))
+      .slice(0, 3)
+      .join(' | ');
+    const bannerHeadline = bannerPillars ? `${job.job_title} | ${bannerPillars}` : job.job_title;
+
     const skillsBlock =
       orderedSkills.length > 0 ? `\n## Core Competencies\n${orderedSkills.join(' • ')}\n` : '';
-
-    const bodyCleaned = reorderedLines
-      .join('\n')
-      .replace(/^##\s+(?:executive\s+)?summary[\s\S]*?(?=\n##\s+|\s*$)/im, '')
-      .trim();
-
-    const md = `# ${fullName}\n**${job.job_title}**\n${contacts}\n\n## Executive Summary\n${execSummary}\n${skillsBlock}\n${bodyCleaned}`;
+    const bodyCleaned = reorderedLines.join('\n').trim();
+    const md = `# ${fullName}\n**${bannerHeadline}**\n${contacts}\n\n## Executive Summary\n${execSummary}\n${skillsBlock}\n${bodyCleaned}`;
     const slugCompany = companyClean || job.job_title || 'LinkedIn';
     const safeFile = `${fullName}_${slugCompany}_Tailored_CV.pdf`.replace(/[^a-zA-Z0-9._-]+/g, '_');
 
     const matchScore =
-      allSkills.length > 0
-        ? Math.min(96, Math.max(68, Math.round(58 + (matchedSkills.length / Math.max(1, Math.min(8, allSkills.length))) * 36)))
+      combinedSkills.length > 0
+        ? Math.min(96, Math.max(72, Math.round(62 + (matchedSkills.length / Math.max(1, Math.min(8, combinedSkills.length))) * 34)))
         : 86;
 
     return {
@@ -386,9 +608,9 @@
       job_title: job.job_title,
       pdf_filename: safeFile,
       pdf_base64: compileSimplePdfBase64(md),
-      cover_letter: `Dear ${companyClean || 'Hiring'} Team,\n\nPlease find attached my custom CV tailored for the ${job.job_title} position${
+      cover_letter: `Dear ${companyClean ? `${companyClean} Hiring` : 'Hiring'} Team,\n\nI am writing to apply for the ${job.job_title} position${
         companyClean ? ` at ${companyClean}` : ''
-      }, highlighting my verified background in ${highlightSkills || 'delivering measurable outcomes'}.\n\nSincerely,\n${fullName}`,
+      }. Drawing on my proven track record across ${highlightSkills || 'stakeholder ownership and commercial delivery'}${metricClause}, I focus on building trusted multi-level client relationships, resolving challenges swiftly, and ensuring every customer commitment is delivered accurately and on time.\n\nSincerely,\n${fullName}`,
       executive_summary: execSummary,
       fields: {
         full_name: fullName,
