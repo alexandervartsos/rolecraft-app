@@ -44,9 +44,10 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 function sanitizePdfFilename(rawName) {
-  const cleaned = String(rawName || 'RoleCraft_Tailored_CV.pdf')
-    .replace(/[^a-zA-Z0-9._-]+/g, '_')
-    .replace(/^_+|_+$/g, '');
+  const cleaned = String(rawName || 'CV.pdf')
+    .replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s_]+|[.\s_]+$/g, '');
   return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
 }
 
@@ -1131,8 +1132,18 @@ function mainWorldScrapeLinkedInJob() {
   function isInvalidScrapedJobTitle(raw) {
     const t = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!t || t.length < 3 || t.length > 120) return true;
+    // Reject salary / pay-rate pills (e.g. "40K GBP/yr - 48K GBP/yr", "£40,000 - £48,000/yr", "$120K/yr")
     if (
-      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$)/i.test(
+      /\b(?:gbp|usd|eur|cad|aud)\b/i.test(t) ||
+      /[£$€]\s*\d/.test(t) ||
+      /\b\d+\s*k?\s*\/?\s*(?:yr|hr|mo|wk|annum)\b/i.test(t) ||
+      /\b(?:\/yr|\/hr|\/mo|\/wk|per\s+(?:year|annum|hour|month|day))\b/i.test(t) ||
+      /^[\d,.\s\-–—+kK£$€/%a-z]{0,4}\d[\d,.\s\-–—+kK£$€/%]*(?:yr|hr|pa|ote)?$/i.test(t)
+    ) {
+      return true;
+    }
+    if (
+      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$|full[- ]time$|part[- ]time$|contract$|temporary$|permanent$|internship$|hybrid$|remote$|on[- ]site$|actively reviewing|promoted by|responses managed|\d+\+?\s+applicants)/i.test(
         t,
       )
     ) {
@@ -1153,10 +1164,10 @@ function mainWorldScrapeLinkedInJob() {
 
   let jobTitle = '';
 
-  // 1. FIRST check exact active jobId link (guarantees true LinkedIn Job Title and NEVER scrapes LinkedIn's "Use AI to assess how you fit" banner!)
+  // 1. FIRST check exact active jobId link (matches both /jobs/view/12345 and slugged /jobs/view/role-name-12345/)
   if (jobId) {
     const idLinks = queryAllInRoots(
-      `a[href*="/jobs/view/${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
+      `a[href*="/jobs/view/"][href*="${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
       document,
     );
     for (const lnk of idLinks) {

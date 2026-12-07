@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV7) return;
-  window.__rolecraftContentLoadedV7 = true;
+  if (window.__rolecraftContentLoadedV8) return;
+  window.__rolecraftContentLoadedV8 = true;
 
-  // Clean up any older v0.3-v0.6 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v0.7 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -12,9 +12,10 @@
   let minimized = false;
   let busy = false;
   let handsFreeEnabled = true;
+  let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot ON: Clicks Easy Apply → Next → Upload resume & selects your role-labelled CV.';
+    'Auto-Pilot ON: Clicks Easy Apply → Next → Upload resume & selects Company_YourName_CV.pdf.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -39,8 +40,18 @@
   function isInvalidScrapedJobTitle(raw) {
     const t = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!t || t.length < 3 || t.length > 120) return true;
+    // Reject salary / compensation pills (e.g. "40K GBP/yr - 48K GBP/yr", "£40,000 - £48,000/yr")
     if (
-      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$|linkedin role$|target role$)/i.test(
+      /\b(?:gbp|usd|eur|cad|aud)\b/i.test(t) ||
+      /[£$€]\s*\d/.test(t) ||
+      /\b\d+\s*k?\s*\/?\s*(?:yr|hr|mo|wk|annum)\b/i.test(t) ||
+      /\b(?:\/yr|\/hr|\/mo|\/wk|per\s+(?:year|annum|hour|month|day))\b/i.test(t) ||
+      /^[\d,.\s\-–—+kK£$€/%a-z]{0,4}\d[\d,.\s\-–—+kK£$€/%]*(?:yr|hr|pa|ote)?$/i.test(t)
+    ) {
+      return true;
+    }
+    if (
+      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$|linkedin role$|target role$|full[- ]time$|part[- ]time$|contract$|temporary$|permanent$|internship$|hybrid$|remote$|on[- ]site$|actively reviewing|promoted by|responses managed|\d+\+?\s+applicants)/i.test(
         t,
       )
     ) {
@@ -265,10 +276,10 @@
 
     let domTitle = '';
 
-    // 1. FIRST check exact active jobId link so LinkedIn's "Use AI to assess how you fit" h2 banner is NEVER scraped as jobTitle!
+    // 1. FIRST check exact active jobId link (matches both /jobs/view/12345 and slugged /jobs/view/role-name-12345/)
     if (jobId) {
       for (const lnk of queryAllDeepLocal(
-        `a[href*="/jobs/view/${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
+        `a[href*="/jobs/view/"][href*="${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
         document,
       )) {
         const strong = lnk.querySelector('strong') || lnk;
@@ -809,35 +820,43 @@
   }
 
   function buildJobSpecificPdfFilename(fullName, jobTitle, companyName) {
-    const cleanPart = (s, maxLen) =>
+    const cleanCompany = (s, maxLen) =>
       String(s || '')
-        .replace(/[^a-zA-Z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '')
+        .replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .replace(/^[.\s_]+|[.\s_]+$/g, '')
         .slice(0, maxLen)
-        .replace(/_+$/g, '');
+        .trim();
 
-    const validRole =
-      jobTitle && !isInvalidScrapedJobTitle(jobTitle) ? cleanPart(jobTitle, 36) : '';
+    const compactUserName =
+      String(fullName || syncedCandidateName || 'Candidate')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((part) => part.replace(/[^a-zA-Z0-9]/g, ''))
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join('') || 'Candidate';
+
     const validComp =
       companyName &&
       !/^(hiring company|hiring organization|target company|linkedin|rolecraft|ai)$/i.test(
         String(companyName).trim(),
       )
-        ? cleanPart(companyName, 24)
+        ? cleanCompany(companyName, 36)
         : '';
 
-    // Label the CV PDF strictly by Role Title and/or Company Name (never "AI" or "RoleCraft")
-    if (validRole && validComp) {
-      return `${validRole}_${validComp}_CV.pdf`;
+    const validRole =
+      jobTitle && !isInvalidScrapedJobTitle(jobTitle) ? cleanCompany(jobTitle, 36) : '';
+
+    // Format strictly as "<Company Name>_<UserName>_CV.pdf" (e.g. "Stonor search_AlexanderVartsos_CV.pdf")
+    if (validComp) {
+      return `${validComp}_${compactUserName}_CV.pdf`;
     }
     if (validRole) {
-      return `${validRole}_CV.pdf`;
+      return `${validRole}_${compactUserName}_CV.pdf`;
     }
-    if (validComp) {
-      return `${validComp}_CV.pdf`;
-    }
-    const nameSlug = cleanPart(fullName || 'Candidate', 28) || 'Candidate';
-    return `${nameSlug}_CV.pdf`;
+    return `${compactUserName}_CV.pdf`;
   }
 
   /**
@@ -1546,8 +1565,11 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     const currentJob = syncActiveJobState();
 
     chrome.storage.local.get(
-      ['rolecraftPendingDraft', 'rolecraftLatestDraft', 'rolecraftHandsFreeEasyApply'],
+      ['rolecraftPendingDraft', 'rolecraftLatestDraft', 'rolecraftHandsFreeEasyApply', 'rolecraftMasterProfile'],
       (res) => {
+        if (res?.rolecraftMasterProfile?.full_name) {
+          syncedCandidateName = String(res.rolecraftMasterProfile.full_name).trim();
+        }
         if (typeof res?.rolecraftHandsFreeEasyApply === 'boolean') {
           handsFreeEnabled = res.rolecraftHandsFreeEasyApply;
         }
@@ -1605,6 +1627,10 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      if (changes.rolecraftMasterProfile?.newValue?.full_name) {
+        syncedCandidateName = String(changes.rolecraftMasterProfile.newValue.full_name).trim();
+        renderWidget();
+      }
       if (changes.rolecraftHandsFreeEasyApply !== undefined) {
         handsFreeEnabled = changes.rolecraftHandsFreeEasyApply.newValue !== false;
         renderWidget();
@@ -1689,7 +1715,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
 
     const previewFilename =
       activePkg?.pdf_filename ||
-      buildJobSpecificPdfFilename('', activeJob.job_title, activeJob.company_name);
+      buildJobSpecificPdfFilename(syncedCandidateName, activeJob.job_title, activeJob.company_name);
 
     const jdChars = (activeJob.job_description || '').length;
     const jdBadgeText =
@@ -1702,7 +1728,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v0.7</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v0.7.1</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
