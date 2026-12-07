@@ -1,20 +1,32 @@
 const LIVE_STUDIO_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
 
-chrome.storage.local.get(['rolecraftMasterProfile', 'rolecraftStudioUrl'], (res) => {
-  const connEl = document.getElementById('conn');
-  const prof = res?.rolecraftMasterProfile;
-  if (prof && (prof.full_name || prof.master_cv_text)) {
-    connEl.className = 'pill ok';
-    connEl.textContent = `✓ Master CV Synced: ${prof.full_name || 'Ready'} (Auto-Tailor ON)`;
-  } else {
-    connEl.className = 'pill warn';
-    connEl.textContent = 'Open RoleCraft Browser Studio once to sync your Master CV';
-  }
+const chk = document.getElementById('handsfree-chk');
 
-  document.getElementById('open-studio-btn').onclick = () => {
-    chrome.tabs.create({ url: res?.rolecraftStudioUrl || LIVE_STUDIO_URL });
-  };
-});
+chrome.storage.local.get(
+  ['rolecraftMasterProfile', 'rolecraftStudioUrl', 'rolecraftHandsFreeEasyApply'],
+  (res) => {
+    const connEl = document.getElementById('conn');
+    const prof = res?.rolecraftMasterProfile;
+    const handsFree = res?.rolecraftHandsFreeEasyApply !== false;
+    chk.checked = handsFree;
+
+    if (prof && (prof.full_name || prof.master_cv_text)) {
+      connEl.className = 'pill ok';
+      connEl.textContent = `✓ Master CV Synced: ${prof.full_name || 'Ready'}`;
+    } else {
+      connEl.className = 'pill warn';
+      connEl.textContent = 'Open RoleCraft Browser Studio once to sync your Master CV';
+    }
+
+    document.getElementById('open-studio-btn').onclick = () => {
+      chrome.tabs.create({ url: res?.rolecraftStudioUrl || LIVE_STUDIO_URL });
+    };
+  },
+);
+
+chk.onchange = () => {
+  chrome.storage.local.set({ rolecraftHandsFreeEasyApply: chk.checked });
+};
 
 document.getElementById('autofill-btn').onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

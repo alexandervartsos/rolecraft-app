@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "RoleCraft — LinkedIn JD Reader, ATS CV Creator & Auto-Uploader",
-  "version": "0.5.0",
-  "description": "Reads the active LinkedIn Job Description, generates a custom ATS-optimised CV PDF for that exact role & company, and automatically uploads it to LinkedIn.",
+  "name": "RoleCraft — Hands-Free LinkedIn Easy Apply & ATS CV Uploader",
+  "version": "0.6.0",
+  "description": "Automatically reads the active LinkedIn Job Description, generates a custom ATS-optimised CV PDF, clicks Easy Apply, advances to Resume, and uploads the CV.",
   "permissions": ["activeTab", "storage", "scripting", "downloads", "debugger"],
   "host_permissions": [
     "https://*.linkedin.com/*",
@@ -15,7 +15,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft LinkedIn ATS CV Creator & Auto-Uploader (v0.5.0)",
+    "default_title": "RoleCraft Hands-Free Easy Apply & ATS CV Uploader (v0.6.0)",
     "default_popup": "popup.html"
   },
   "content_scripts": [

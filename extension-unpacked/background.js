@@ -101,7 +101,30 @@ async function ensureCustomCvDownloadedToDisk(pdfBase64, pdfFilename, forceFresh
     return null;
   }
 
-  // 2. Download the custom JD-tailored CV PDF straight into Downloads
+  // Clean up any older download of this exact filename in the current profile so we avoid "(1).pdf" suffixes
+  if (forceFreshDownload) {
+    try {
+      const prior = await chrome.downloads.search({ limit: 15, orderBy: ['-startTime'] });
+      for (const item of prior || []) {
+        if (stripUniquifySuffix(item.filename || '') === targetStem && item.state === 'complete') {
+          try {
+            await chrome.downloads.removeFile(item.id);
+          } catch {
+            // File already deleted or outside current profile
+          }
+          try {
+            await chrome.downloads.erase({ id: item.id });
+          } catch {
+            // Ignore
+          }
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  // 2. Download the custom JD-tailored CV PDF straight into Downloads (uniquify never prompts or stalls across profiles)
   const dataUrl = `data:application/pdf;base64,${pdfBase64}`;
   const downloadId = await chrome.downloads.download({
     url: dataUrl,
@@ -377,6 +400,65 @@ function mainWorldInspectAndPrepare(opts) {
     return uploadButtons.length > 0;
   }
 
+  function isExcludedFromApplyButtonSearch(el) {
+    if (!el || !el.closest) return false;
+    if (
+      el.closest(
+        '#search-reusables__filters-bar, .search-reusables__filter-pill-button, .jobs-search-box, .scaffold-layout__list, .jobs-search-results-list, .jobs-search-two-pane__results, [role="dialog"], header, nav',
+      )
+    ) {
+      return true;
+    }
+    const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+    return aria.includes('filter');
+  }
+
+  function findRealEasyApplyButton() {
+    const detailRoots = queryAllDeep(
+      '.jobs-search__job-details--wrapper, .jobs-search__job-details, .scaffold-layout__detail, .jobs-details__main-content, .job-view-layout, .jobs-unified-top-card, .job-details-jobs-unified-top-card__container--two-pane',
+      document,
+    );
+    const scope = detailRoots.find((r) => isVisible(r)) || document;
+    const candidates = queryAllDeep(
+      'button.jobs-apply-button, .jobs-apply-button--top-card button, [data-live-test-job-apply-button], button[aria-label*="Easy Apply" i], a[aria-label*="Easy Apply" i], button, [role="button"]',
+      scope,
+    );
+    for (const btn of candidates) {
+      if (btn.disabled || btn.getAttribute('aria-disabled') === 'true' || !isVisible(btn)) continue;
+      if (isExcludedFromApplyButtonSearch(btn)) continue;
+      const txt = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || ''))
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      if (/\beasy\s+apply\b/.test(txt) && !/\bfilter\b/.test(txt)) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
+  function dispatchHumanLikeClick(el) {
+    try {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } catch {
+      // Ignore
+    }
+    const rect = el.getBoundingClientRect();
+    const cx = Math.round(rect.left + rect.width / 2);
+    const cy = Math.round(rect.top + rect.height / 2);
+    const evInit = { bubbles: true, cancelable: true, composed: true, clientX: cx, clientY: cy, button: 0 };
+    try {
+      el.dispatchEvent(new window.PointerEvent('pointerdown', evInit));
+      el.dispatchEvent(new window.MouseEvent('mousedown', evInit));
+      el.dispatchEvent(new window.PointerEvent('pointerup', evInit));
+      el.dispatchEvent(new window.MouseEvent('mouseup', evInit));
+    } catch {
+      // Fallback to standard click
+    }
+    el.click();
+    return { x: cx, y: cy };
+  }
+
   if (isSettingsPage) {
     return hasResumeUploadTarget(document)
       ? { state: 'ready_for_file_upload', company: 'LinkedIn Saved Resumes', filledCount: 0 }
@@ -385,22 +467,12 @@ function mainWorldInspectAndPrepare(opts) {
 
   const modal = findEasyApplyModal();
   if (!modal) {
-    if (autoOpenEasyApply) {
-      const buttons = queryAllDeep(
-        'button.jobs-apply-button, .jobs-apply-button--top-card button, button[aria-label*="Easy Apply"], button',
-        document,
-      );
-      const easyBtn = buttons.find((btn) => {
-        if (btn.disabled || !isVisible(btn)) return false;
-        const txt = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || '')).toLowerCase();
-        return txt.includes('easy apply');
-      });
-      if (easyBtn) {
-        easyBtn.click();
-        return { state: 'clicked_easy_apply' };
-      }
+    const easyBtn = findRealEasyApplyButton();
+    if (autoOpenEasyApply && easyBtn) {
+      const coords = dispatchHumanLikeClick(easyBtn);
+      return { state: 'clicked_easy_apply', x: coords.x, y: coords.y };
     }
-    return { state: 'no_modal' };
+    return { state: 'no_modal', hasEasyApplyButton: Boolean(easyBtn) };
   }
 
   const company = extractCompanyFromModal(modal);
@@ -430,7 +502,10 @@ function mainWorldInspectAndPrepare(opts) {
   if (autoAdvanceStep1) {
     const lowerModal = modalText.toLowerCase();
     const isResumeStep = lowerModal.includes('upload resume') || lowerModal.includes('resume*');
-    if (!isResumeStep) {
+    const errorEls = queryAllDeep('.artdeco-inline-feedback--error, .fb-dash-form-element__error-field', modal).filter(
+      (e) => isVisible(e) && (e.textContent || '').trim().length > 2,
+    );
+    if (!isResumeStep && errorEls.length === 0) {
       const nextBtns = queryAllDeep('button', modal);
       const nextBtn = nextBtns.find((b) => {
         if (b.disabled || !isVisible(b)) return false;
@@ -442,7 +517,7 @@ function mainWorldInspectAndPrepare(opts) {
         return /^next\b/.test(t) || t.includes('continue to next step');
       });
       if (nextBtn) {
-        nextBtn.click();
+        dispatchHumanLikeClick(nextBtn);
         return { state: 'advanced_step_1', company, filledCount };
       }
     }
@@ -492,6 +567,14 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
       }
       return out;
     }
+    function getDeepText(rootEl) {
+      const chunks = [];
+      for (const r of collectRoots(rootEl)) {
+        const txt = r.textContent || '';
+        if (txt) chunks.push(txt);
+      }
+      return chunks.join(' ').replace(/\\s+/g, ' ').trim();
+    }
     function isVis(el) {
       if (!el) return false;
       const rc = el.getBoundingClientRect();
@@ -503,7 +586,7 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, isSettingsPage) 
     let scope = document;
     if (!isSettings) {
       const modals = queryAllDeep('.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], [role="dialog"], [aria-modal="true"]');
-      const found = modals.find((m) => isVis(m) && /apply to |easy apply|upload resume|resume\\*/i.test((m.getAttribute('aria-label') || '') + ' ' + (m.textContent || '')));
+      const found = modals.find((m) => isVis(m) && /apply to |easy apply|upload resume|resume\\*/i.test((m.getAttribute('aria-label') || '') + ' ' + getDeepText(m).slice(0, 1800)));
       if (found) scope = found;
     }
     function findResumeInput() {
@@ -928,8 +1011,24 @@ function mainWorldScrapeLinkedInJob() {
     .map((s) => s.trim())
     .filter((s) => s && !/^linkedin$/i.test(s) && !/^jobs$/i.test(s) && !/top job picks/i.test(s));
 
-  const finalTitle = jobTitle || ( !hasLeftRail ? titleParts[0] : '' ) || 'LinkedIn Role';
-  const finalCompany = companyName || ( !hasLeftRail ? titleParts[1] : '' ) || 'Hiring Company';
+  const easyApplyCandidates = queryAllInRoots(
+    'button.jobs-apply-button, .jobs-apply-button--top-card button, [data-live-test-job-apply-button], button[aria-label*="Easy Apply" i], a[aria-label*="Easy Apply" i], button, [role="button"]',
+    searchScope,
+  );
+  const hasEasyApplyBtn = easyApplyCandidates.some((btn) => {
+    if (btn.disabled || isInsideLeftSearchList(btn)) return false;
+    if (btn.closest && btn.closest('#search-reusables__filters-bar, .search-reusables__filter-pill-button')) {
+      return false;
+    }
+    const txt = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || ''))
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+    return /\beasy\s+apply\b/.test(txt) && !/\bfilter\b/.test(txt);
+  });
+
+  const finalTitle = jobTitle || (!hasLeftRail ? titleParts[0] : '') || 'LinkedIn Role';
+  const finalCompany = companyName || (!hasLeftRail ? titleParts[1] : '') || 'Hiring Company';
 
   return {
     job_id: jobId,
@@ -937,6 +1036,7 @@ function mainWorldScrapeLinkedInJob() {
     company_name: finalCompany,
     job_description: jobDescription,
     has_modal: Boolean(modalCompany),
+    has_easy_apply_button: hasEasyApplyBtn,
   };
 }
 
@@ -949,6 +1049,36 @@ const STATE_PRIORITY = {
   no_input_on_settings: 20,
   no_modal: 10,
 };
+
+async function dispatchNativeCdpClickAt(tabId, x, y) {
+  if (!x || !y) return;
+  const target = { tabId };
+  let attached = false;
+  try {
+    await chrome.debugger.attach(target, '1.3');
+    attached = true;
+    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x,
+      y,
+      button: 'left',
+      clickCount: 1,
+    });
+  } catch {
+    // Ignore if DevTools is open
+  } finally {
+    if (attached) {
+      await chrome.debugger.detach(target).catch(() => {});
+    }
+  }
+}
 
 let uploadOperationLock = false;
 
@@ -1007,6 +1137,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             bestScore = sc;
             best = r;
           }
+        }
+
+        if (best.state === 'clicked_easy_apply' && p.useNativeCdpEasyApplyClick && best.x && best.y) {
+          await dispatchNativeCdpClickAt(tabId, best.x, best.y);
         }
 
         if (best.state !== 'ready_for_file_upload') {

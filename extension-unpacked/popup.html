@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>RoleCraft LinkedIn ATS CV Auto-Uploader</title>
+  <title>RoleCraft Hands-Free Easy Apply</title>
   <style>
     body {
       margin: 0;
       padding: 14px;
-      width: 300px;
+      width: 306px;
       font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       background: #f2f4f7;
       color: #16202c;
@@ -24,7 +24,7 @@
     .sub {
       color: #495869;
       font-size: 12px;
-      margin-bottom: 11px;
+      margin-bottom: 10px;
       line-height: 1.45;
     }
     .pill {
@@ -32,7 +32,7 @@
       border-radius: 6px;
       font-size: 12px;
       font-weight: 600;
-      margin-bottom: 10px;
+      margin-bottom: 9px;
       border: 1px solid #dfe4ea;
       background: #fff;
     }
@@ -45,6 +45,18 @@
       background: #fff8eb;
       border-color: #f5d491;
       color: #8a5300;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fff;
+      border: 1px solid #d5dce4;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      font-weight: 600;
     }
     button {
       width: 100%;
@@ -68,10 +80,14 @@
   </style>
 </head>
 <body>
-  <div class="title">RoleCraft LinkedIn Copilot v0.5</div>
-  <div class="sub">Reads the active LinkedIn Job Description, generates an ATS-optimised CV for that exact role, and automatically uploads it into Easy Apply.</div>
+  <div class="title">RoleCraft Auto-Pilot v0.6</div>
+  <div class="sub">Automatically clicks LinkedIn <strong>Easy Apply</strong>, reads the Job Description, builds your ATS CV, and uploads it into the Resume step.</div>
   <div id="conn" class="pill ok">✓ Checking synced Master CV…</div>
-  <button id="autofill-btn" class="primary" type="button">⚡ Read JD, Create ATS CV &amp; Upload</button>
+  <label class="toggle-row" for="handsfree-chk">
+    <span>🤖 Auto-Click Easy Apply &amp; Upload CV</span>
+    <input id="handsfree-chk" type="checkbox" checked />
+  </label>
+  <button id="autofill-btn" class="primary" type="button">⚡ Click Easy Apply &amp; Upload ATS CV Now</button>
   <button id="open-studio-btn" class="secondary" type="button">Open RoleCraft Browser Studio</button>
   <script src="popup.js"></script>
 </body>
