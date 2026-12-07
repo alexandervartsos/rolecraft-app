@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>RoleCraft LinkedIn Auto-Attach</title>
+  <title>RoleCraft LinkedIn ATS CV Auto-Uploader</title>
   <style>
     body {
       margin: 0;
       padding: 14px;
-      width: 292px;
+      width: 300px;
       font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       background: #f2f4f7;
       color: #16202c;
@@ -15,7 +15,7 @@
     }
     .title {
       font-weight: 700;
-      font-size: 14px;
+      font-size: 13.5px;
       color: #771331;
       letter-spacing: 0.03em;
       text-transform: uppercase;
@@ -41,6 +41,11 @@
       border-color: #b6e7cf;
       color: #0f7043;
     }
+    .pill.warn {
+      background: #fff8eb;
+      border-color: #f5d491;
+      color: #8a5300;
+    }
     button {
       width: 100%;
       padding: 8.5px 10px;
@@ -63,10 +68,10 @@
   </style>
 </head>
 <body>
-  <div class="title">RoleCraft Auto-Attach</div>
-  <div class="sub">Automatically attaches your newly drafted CV PDFs directly into LinkedIn Easy Apply &amp; Saved Resumes.</div>
-  <div id="conn" class="pill ok">✓ Ready — Connected to RoleCraft Browser Studio</div>
-  <button id="autofill-btn" class="primary" type="button">⚡ Tailor &amp; Auto-Attach on Active Tab</button>
+  <div class="title">RoleCraft LinkedIn Copilot v0.5</div>
+  <div class="sub">Reads the active LinkedIn Job Description, generates an ATS-optimised CV for that exact role, and automatically uploads it into Easy Apply.</div>
+  <div id="conn" class="pill ok">✓ Checking synced Master CV…</div>
+  <button id="autofill-btn" class="primary" type="button">⚡ Read JD, Create ATS CV &amp; Upload</button>
   <button id="open-studio-btn" class="secondary" type="button">Open RoleCraft Browser Studio</button>
   <script src="popup.js"></script>
 </body>
