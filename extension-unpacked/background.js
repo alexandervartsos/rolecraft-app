@@ -1971,11 +1971,17 @@ function mainWorldScrapeLinkedInJob(opts) {
     return false;
   }
 
+  const stripVerifiedBadge = (s) =>
+    String(s || '')
+      .replace(/\s+with\s+verification$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
   const isDirectJobViewPage = /^\/jobs\/view\//i.test(window.location.pathname || '');
   const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
   const titleParts = cleanDocTitle
     .split(/\s+[|–—]\s+|\s+-\s+/)
-    .map((s) => s.trim())
+    .map((s) => stripVerifiedBadge(s))
     .filter(
       (s) =>
         s &&
@@ -1987,7 +1993,7 @@ function mainWorldScrapeLinkedInJob(opts) {
 
   let jobTitle = '';
 
-  // 1. On direct /jobs/view/<id>/ pages, LinkedIn's <title> ("Account Manager | Stonor Search | LinkedIn") is 100% canonical!
+  // 1. On direct /jobs/view/<id>/ pages, LinkedIn's <title> ("Senior Account Executive | Neko London | LinkedIn") is 100% canonical!
   if (isDirectJobViewPage && titleParts[0] && !isInvalidScrapedJobTitle(titleParts[0])) {
     jobTitle = titleParts[0];
   }
@@ -2007,10 +2013,7 @@ function mainWorldScrapeLinkedInJob(opts) {
         continue;
       }
       const strong = lnk.querySelector('strong') || lnk;
-      const txt = (strong.innerText || strong.textContent || '')
-        .split('\n')[0]
-        .replace(/\s+/g, ' ')
-        .trim();
+      const txt = stripVerifiedBadge((strong.innerText || strong.textContent || '').split('\n')[0]);
       if (!isInvalidScrapedJobTitle(txt)) {
         jobTitle = txt;
         break;
@@ -2040,10 +2043,7 @@ function mainWorldScrapeLinkedInJob(opts) {
         ) {
           continue;
         }
-        const txt = (el.innerText || el.textContent || '')
-          .split('\n')[0]
-          .replace(/\s+/g, ' ')
-          .trim();
+        const txt = stripVerifiedBadge((el.innerText || el.textContent || '').split('\n')[0]);
         if (!isInvalidScrapedJobTitle(txt)) {
           jobTitle = txt;
           break;
@@ -2077,6 +2077,51 @@ function mainWorldScrapeLinkedInJob(opts) {
         }
       }
       if (companyName) break;
+    }
+  }
+
+  // Extract top-card location & attribute pills (e.g. "35K GBP/yr + Bonus", "✓ Hybrid", "✓ Full-time")
+  let location = '';
+  for (const el of queryAllInRoots(
+    '.job-details-jobs-unified-top-card__primary-description-container .tvm__text, .jobs-unified-top-card__bullet, .topcard__flavor--bullet',
+    searchScope,
+  )) {
+    if (isInsideLeftSearchList(el)) continue;
+    const t = (el.textContent || '').replace(/^[·•\s]+|[·•\s]+$/g, '').replace(/\s+/g, ' ').trim();
+    if (
+      t.length >= 3 &&
+      t.length <= 68 &&
+      t !== companyName &&
+      !/\b(?:ago|applicants|clicked|promoted|reposted|managed|reviewing)\b/i.test(t)
+    ) {
+      location = t;
+      break;
+    }
+  }
+
+  let salaryIndication = '';
+  let workMode = '';
+  let employmentType = '';
+  const pillEls = queryAllInRoots(
+    '.job-details-preferences-and-skills__pill, .job-details-jobs-unified-top-card__job-insight, .jobs-unified-top-card__job-insight, button.job-details-preferences-and-skills__pill, li.job-details-jobs-unified-top-card__job-insight',
+    searchScope,
+  );
+  for (const pel of pillEls) {
+    if (isInsideLeftSearchList(pel) || isInsideAboutTheCompany(pel)) continue;
+    const pt = (pel.innerText || pel.textContent || '')
+      .replace(/^[✓✔·•\s]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!pt || pt.length > 90) continue;
+    if (!workMode && /^(?:Hybrid|Remote|On-site)$/i.test(pt)) {
+      workMode = pt.charAt(0).toUpperCase() + pt.slice(1).toLowerCase();
+    } else if (!employmentType && /^(?:Full-time|Part-time|Contract|Temporary|Internship)$/i.test(pt)) {
+      employmentType = pt.charAt(0).toUpperCase() + pt.slice(1).toLowerCase();
+    } else if (
+      !salaryIndication &&
+      (/\b(?:GBP|USD|EUR|CAD|AUD)\b/i.test(pt) || /[£$€]\s*\d/.test(pt) || /\b\d{2,3}\s*[kK]\s*\/?\s*(?:yr|hr|pa)\b/i.test(pt))
+    ) {
+      salaryIndication = pt;
     }
   }
 
@@ -2142,6 +2187,10 @@ function mainWorldScrapeLinkedInJob(opts) {
     job_id: jobId,
     job_title: finalTitle,
     company_name: finalCompany,
+    location,
+    work_mode: workMode,
+    salary_indication: salaryIndication,
+    employment_type: employmentType,
     job_description: jobDescription,
     has_modal: Boolean(modalCompany),
     has_easy_apply_button: hasEasyApplyBtn,

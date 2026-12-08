@@ -4,12 +4,12 @@
 Uses only Python 3 stdlib so it runs identically locally and in GitHub Actions
 without external dependencies.
 1. Queries LinkedIn's public 60-card guest search page across 12 major career tracks.
-2. Politely enriches uncached postings via jobs-guest/jobs/api/jobPosting/{job_id}
-   in round-robin order across categories so browser scans compare Master CVs
-   against complete, unscrolled LinkedIn job descriptions.
-Every entry is guaranteed to have a verified numeric LinkedIn job ID and canonical
-direct URL:
-    https://www.linkedin.com/jobs/view/{job_id}
+2. Politely enriches postings via jobs-guest/jobs/api/jobPosting/{job_id} in round-robin
+   order, capturing the canonical topcard__title, company, location, salary, employment_type,
+   seniority, easy_apply status, and full unscrolled job description.
+3. Reconciles search-card titles, work modes, salaries (+ Bonus / OTE), and employment types
+   against full job descriptions so search-card taxonomy overrides (e.g. "Account Manager" vs
+   actual "Senior Account Executive") and vague "Hybrid / On-site" guesses are eliminated.
 """
 
 from __future__ import annotations
@@ -27,16 +27,18 @@ import urllib.parse
 import urllib.request
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
-PUBLIC_FEED_PATH = ROOT_DIR / "linkedin-live-feed.json"
+PUBLIC_FEED_PATH = (
+    ROOT_DIR / "frontend" / "public" / "linkedin-live-feed.json"
+    if (ROOT_DIR / "frontend" / "public").exists()
+    else ROOT_DIR / "linkedin-live-feed.json"
+)
 TS_SEED_PATH = ROOT_DIR / "frontend" / "src" / "api" / "linkedinLiveSeed.ts"
 
 HEADERS = {
-    "User-Agent": "RoleCraft/0.1",
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8",
 }
 
-# Each public /jobs/search/ page returns up to 60 real LinkedIn postings in 1 request!
-# (keywords, location, easy_apply_only, f_WT, category_tag)
 SEARCH_BATCHES: list[tuple[str, str, bool, str, str]] = [
     ("Software Engineer", "United Kingdom", True, "", "software engineer developer full stack backend frontend typescript python java c# rust"),
     ("Software Engineer", "United Kingdom", False, "2", "software engineer developer remote uk typescript react python rust golang"),
@@ -60,6 +62,12 @@ LOC_RE = re.compile(r'class="[^"]*job-search-card__location[^"]*"[^>]*>(.*?)</sp
 TIME_RE = re.compile(r'<time[^>]*datetime="([^"]*)"[^>]*>(.*?)</time>', re.S | re.I)
 TAG_STRIP_RE = re.compile(r"<[^>]+>", re.S)
 
+TOPCARD_TITLE_RE = re.compile(r'class="[^"]*topcard__title[^"]*"[^>]*>(.*?)</h[123]>', re.S | re.I)
+TOPCARD_ORG_RE = re.compile(r'class="[^"]*topcard__org-name-link[^"]*"[^>]*>(.*?)</a>', re.S | re.I)
+TOPCARD_LOC_RE = re.compile(r'class="[^"]*topcard__flavor--bullet[^"]*"[^>]*>(.*?)</span>', re.S | re.I)
+SALARY_BLOCK_RE = re.compile(r'class="[^"]*(?:compensation__salary|salary)[^"]*"[^>]*>(.*?)</(?:div|span)>', re.S | re.I)
+APPLY_URL_CODE_RE = re.compile(r'<code[^>]*id="applyUrl"[^>]*>(.*?)</code>', re.S | re.I)
+
 DESC_MARKUP_RE = re.compile(
     r'class="[^"]*(?:show-more-less-html__markup|description__text)[^"]*"[^>]*>(.*?)</div>',
     re.S | re.I,
@@ -67,6 +75,30 @@ DESC_MARKUP_RE = re.compile(
 CRITERIA_PAIR_RE = re.compile(
     r'description__job-criteria-subheader[^>]*>\s*([^<]+?)\s*</h3>\s*<span[^>]*>\s*([^<]+?)\s*</span>',
     re.S | re.I,
+)
+
+ROLE_NOUNS = {
+    "executive", "manager", "engineer", "developer", "analyst", "director", "consultant",
+    "designer", "specialist", "lead", "architect", "officer", "coordinator", "administrator",
+    "accountant", "controller", "associate", "head", "partner", "recruiter", "strategist",
+    "owner", "scientist", "technician", "advisor", "counsel", "producer", "editor",
+    "principal", "vp",
+}
+
+PILL_SALARY_RE = re.compile(
+    r"\b\d{2,3}(?:[.,]\d+)?\s*[kK]?\s*(?:GBP|USD|EUR|CAD|AUD)\s*/?\s*(?:yr|year|hr|hour|mo|month|day|pa|annum)"
+    r"(?:\s*(?:[-–—]|\bto\b)\s*\d{2,3}(?:[.,]\d+)?\s*[kK]?\s*(?:GBP|USD|EUR|CAD|AUD)?\s*/?\s*(?:yr|year|hr|hour|mo|month|day|pa|annum)?)?"
+    r"(?:\s*(?:\+|\band\b|\bplus\b|\bwith\b)\s*(?:uncapped\s+)?(?:bonus|ote|commission|equity|benefits))?\b",
+    re.I,
+)
+
+SYMBOL_SALARY_RE = re.compile(
+    r"(?:\b(?:up\s+to|circa|from)\s+)?[£$€]\s?\d{2,3}(?:,\d{3}|\.\d+)?\s*[kK]?"
+    r"(?:\s*(?:[-–—]|\bto\b)\s*[£$€]?\s?\d{2,3}(?:,\d{3}|\.\d+)?\s*[kK]?)?"
+    r"(?:\s*(?:per\s+(?:annum|year|day|hour|month)|p\.?a\.?|/yr|/day|/hr|/mo))?"
+    r"(?:\s+base)?"
+    r"(?:\s*(?:\+|\band\b|\bplus\b)\s*(?:uncapped\s+)?(?:\d+%\s*)?(?:bonus|ote|commission|equity|car\s+allowance))?",
+    re.I,
 )
 
 
@@ -86,7 +118,181 @@ def clean_multiline_html(raw: str) -> str:
     for line in lines:
         if line and (not compact or compact[-1] != line):
             compact.append(line)
-    return "\n".join(compact[:40]).strip()
+    return "\n".join(compact[:45]).strip()
+
+
+def clean_display_title(raw: str) -> str:
+    t = re.sub(r"(?i)\s+with\s+verification$", "", (raw or "")).strip()
+    t = " ".join(t.split())
+    segments = re.split(r"\s+\|\s+|\s+[–—]\s+|\s+-\s+", t)
+    if len(segments) > 1:
+        kept = [segments[0].strip()]
+        for seg in segments[1:]:
+            s = seg.strip()
+            if not s or re.search(
+                r"(?i)[£$€]|up\s+to\s+\d|\b\d{2,3}k\b|\bbonus\b|\bote\b|\bhybrid\b|\bremote\b|\bon[- ]?site\b"
+                r"|\belite\b|\bleading\b|\bglobal\s+phenomenon\b|\binvestment\s+bank\b"
+                r"|\blondon\b|\bmanchester\b|\bbirmingham\b|\breading\b|\bbristol\b|\bleeds\b|\bnewcastle\b|\buk\b|!",
+                s,
+            ):
+                break
+            if len(" - ".join(kept)) + len(s) <= 54:
+                kept.append(s)
+            else:
+                break
+        t = " - ".join(kept)
+    return re.sub(r"[|—–,-]+\s*$", "", t).strip()
+
+
+def is_plausible_standalone_role_title(cand: str) -> bool:
+    c = " ".join((cand or "").split()).strip()
+    if len(c) < 4 or len(c) > 64:
+        return False
+    if c[0] in "•-*#" or c[-1] in ".:?!":
+        return False
+    if re.match(
+        r"(?i)^(?:about|we\b|we're|we’re|our\b|join\b|reporting\s+to|department|who\s+we|what\s+we|what\s+you"
+        r"|the\s+role|the\s+company|are\s+you|i'm|i’m|looking\s+for|at\s+|overview|summary|company|benefits"
+        r"|responsibilities|requirements|key\s+responsibilities|location|salary|package|hybrid|remote)\b",
+        c,
+    ):
+        return False
+    words = c.split()
+    if len(words) < 2 or len(words) > 8:
+        return False
+    tokens = set(re.findall(r"[a-z0-9+#.]+", c.lower()))
+    return bool(tokens & ROLE_NOUNS)
+
+
+def extract_salary(text: str) -> str:
+    if not text:
+        return ""
+    pm = PILL_SALARY_RE.search(text)
+    if pm:
+        val = " ".join(pm.group(0).split())
+        val = re.sub(r"(?i)\s+(?:and|plus)\s+(bonus|ote|commission|equity)", r" + \1", val)
+        return val
+    sm = SYMBOL_SALARY_RE.search(text)
+    if sm:
+        val = " ".join(sm.group(0).split())
+        val = re.sub(r"(?i)^up\s+to\b", "Up to", val)
+        val = re.sub(r"(?i)^circa\b", "Circa", val)
+        val = re.sub(r"(?i)^from\b", "From", val)
+        val = re.sub(
+            r"(?i)\s+(?:and|plus)\s+((?:uncapped\s+)?(?:\d+%\s*)?(?:bonus|ote|commission|equity|car\s+allowance))",
+            r" + \1",
+            val,
+        )
+        val = re.sub(
+            r"(?i)\+\s*(bonus|ote|commission|equity)\b",
+            lambda m: "+ " + ("OTE" if m.group(1).upper() == "OTE" else m.group(1).capitalize()),
+            val,
+        )
+        return val
+    return ""
+
+
+def extract_exact_work_mode(text: str, hint: str = "") -> str:
+    clean_hint = (hint or "").strip()
+    exact_hint = clean_hint if clean_hint in ("Remote", "Hybrid", "On-site") else ""
+    sample = (text or "")[:2200]
+    if re.search(r"(?i)\bhybrid\b", sample):
+        return "Hybrid"
+    if re.search(r"(?i)\b(?:100%\s*remote|fully\s*remote|remote[- ]first|work\s*from\s*home|remote)\b", sample) and not re.search(
+        r"(?i)\b(?:not|no|non)[- ]remote\b", sample
+    ):
+        return "Remote"
+    if re.search(r"(?i)\b(?:on[- ]site|onsite|office[- ]based|5\s*days?\s*in\s*(?:the\s*)?office|in[- ]office)\b", sample):
+        return "On-site"
+    return exact_hint
+
+
+def extract_employment_type(text: str, hint: str = "") -> str:
+    combined = f"{hint or ''}\n{(text or '')[:1800]}"
+    if re.search(r"(?i)\bfull[- ]time\b", combined):
+        return "Full-time"
+    if re.search(r"(?i)\bpart[- ]time\b", combined):
+        return "Part-time"
+    if re.search(r"(?i)\b(?:contract|contractor|inside\s+ir35|outside\s+ir35|fixed[- ]term)\b", combined):
+        return "Contract"
+    if re.search(r"(?i)\b(?:temporary|temp)\b", combined):
+        return "Temporary"
+    if re.search(r"(?i)\binternship\b", combined):
+        return "Internship"
+    return ""
+
+
+def reconcile_job_entry(item: dict) -> bool:
+    """Reconciles search-card metadata against full description and returns True if updated."""
+    orig_snapshot = (
+        item.get("job_title"),
+        item.get("work_mode"),
+        item.get("salary_indication"),
+        item.get("employment_type"),
+    )
+    raw_title = (item.get("job_title") or "").strip()
+    raw_desc = (item.get("description") or "").strip()
+
+    resolved_title = (item.get("detail_topcard_title") or "").strip()
+    if resolved_title:
+        resolved_title = clean_display_title(resolved_title)
+    else:
+        resolved_title = clean_display_title(raw_title)
+
+    if raw_desc and not item.get("detail_topcard_title"):
+        desc_lines = [" ".join(l.split()).strip() for l in raw_desc.splitlines() if l.strip()]
+        explicit_title = ""
+        for ln in desc_lines[:6]:
+            m = re.match(r"(?i)^(?:job\s*title|role\s*title|position\s*title|role|position)\s*:\s*([^;|]+)", ln)
+            if m:
+                cand = clean_display_title(m.group(1))
+                if is_plausible_standalone_role_title(cand):
+                    explicit_title = cand
+                    break
+        if explicit_title:
+            resolved_title = explicit_title
+        elif desc_lines:
+            l0_cand = clean_display_title(desc_lines[0])
+            if is_plausible_standalone_role_title(l0_cand):
+                l1 = desc_lines[1] if len(desc_lines) > 1 else ""
+                l1_is_meta = bool(
+                    "|" in l1
+                    or re.search(r"(?i)\b(?:hybrid|remote|on[- ]?site|london|manchester|uk|full[- ]time|contract)\b", l1)
+                    or re.search(r"(?i)[£$€]\s*\d|\b\d{2,3}k\b", l1)
+                )
+                body_open = " ".join(desc_lines[1:5]).lower()
+                l0_low = l0_cand.lower()
+                stripped_sen = re.sub(r"(?i)^(?:senior|junior|lead|principal|staff|associate|chief|head\s+of)\s+", "", l0_low).strip()
+                prose_confirms = l0_low in body_open or (len(stripped_sen) >= 6 and stripped_sen in body_open)
+                raw_toks = {t for t in re.findall(r"[a-z0-9+#]+", resolved_title.lower()) if len(t) >= 3}
+                cand_toks = [t for t in re.findall(r"[a-z0-9+#]+", l0_low) if len(t) >= 3]
+                shares_tok = any(t in raw_toks for t in cand_toks)
+                if l1_is_meta or prose_confirms or shares_tok or not resolved_title:
+                    resolved_title = l0_cand
+
+    sal = (
+        extract_salary(item.get("salary_indication") or "")
+        or extract_salary(raw_desc)
+        or extract_salary(raw_title)
+        or (item.get("salary_indication") or "").strip()
+    )
+    mode = extract_exact_work_mode(f"{raw_desc}\n{raw_title}", item.get("work_mode") or "")
+    emp_type = extract_employment_type(f"{raw_desc}\n{raw_title}", item.get("employment_type") or "")
+
+    if resolved_title:
+        item["job_title"] = resolved_title
+    item["work_mode"] = mode
+    if sal:
+        item["salary_indication"] = sal
+    if emp_type:
+        item["employment_type"] = emp_type
+
+    return (
+        item.get("job_title"),
+        item.get("work_mode"),
+        item.get("salary_indication"),
+        item.get("employment_type"),
+    ) != orig_snapshot
 
 
 def infer_work_mode(title: str, location: str, f_wt: str) -> str:
@@ -101,7 +307,7 @@ def infer_work_mode(title: str, location: str, f_wt: str) -> str:
         return "Remote"
     if "hybrid" in combined:
         return "Hybrid"
-    return "Hybrid / On-site"
+    return ""
 
 
 def parse_search_html(
@@ -127,31 +333,33 @@ def parse_search_html(
         l_m = LOC_RE.search(card_slice)
         tm_m = TIME_RE.search(card_slice)
 
-        title = clean_text(t_m.group(1)) if t_m else ""
+        raw_title = clean_text(t_m.group(1)) if t_m else ""
         company = clean_text(c_m.group(1)) if c_m else ""
         location = clean_text(l_m.group(1)) if l_m else ""
         posted_iso = tm_m.group(1).strip() if tm_m else ""
         posted_at = clean_text(tm_m.group(2)) if tm_m else "Recently posted"
 
-        if not title or not company or "***" in title or "***" in company:
+        if not raw_title or not company or "***" in raw_title or "***" in company:
             continue
 
-        items.append(
-            {
-                "job_id": job_id,
-                "job_title": title,
-                "company_name": company,
-                "location": location or "United Kingdom",
-                "work_mode": infer_work_mode(title, location, f_wt),
-                "posted_at": posted_at or "Recently posted",
-                "posted_iso": posted_iso,
-                "job_url": f"https://www.linkedin.com/jobs/view/{job_id}",
-                "easy_apply": bool(easy_apply_batch),
-                "categories": [category_tag],
-                "seniority": "",
-                "description": "",
-            }
-        )
+        entry = {
+            "job_id": job_id,
+            "job_title": raw_title,
+            "company_name": company,
+            "location": location or "United Kingdom",
+            "work_mode": infer_work_mode(raw_title, location, f_wt),
+            "salary_indication": extract_salary(raw_title),
+            "employment_type": "",
+            "posted_at": posted_at or "Recently posted",
+            "posted_iso": posted_iso,
+            "job_url": f"https://www.linkedin.com/jobs/view/{job_id}",
+            "easy_apply": bool(easy_apply_batch),
+            "categories": [category_tag],
+            "seniority": "",
+            "description": "",
+        }
+        reconcile_job_entry(entry)
+        items.append(entry)
     return items
 
 
@@ -167,7 +375,6 @@ def fetch_url(url: str) -> tuple[int, str]:
 
 
 def select_round_robin_uncached(jobs: list[dict], max_count: int) -> list[dict]:
-    """Select uncached jobs evenly across category buckets so all professions get full JDs."""
     buckets: dict[str, list[dict]] = {}
     for job in jobs:
         if (job.get("description") or "").strip():
@@ -206,7 +413,7 @@ def enrich_job_descriptions(jobs: list[dict], max_details: int) -> int:
         return 0
 
     print(
-        f"Enriching full job descriptions for up to {len(targets)} postings across categories...",
+        f"Enriching full job descriptions & canonical topcard metadata for up to {len(targets)} postings...",
         flush=True,
     )
     enriched_count = 0
@@ -239,22 +446,63 @@ def enrich_job_descriptions(jobs: list[dict], max_details: int) -> int:
         if status != 200 or not d_html:
             continue
 
+        # 1. Canonical Top-Card Title, Company, Location & Compensation from detail HTML
+        tc_title_m = TOPCARD_TITLE_RE.search(d_html)
+        if tc_title_m:
+            tc_title = clean_text(tc_title_m.group(1))
+            if tc_title and "***" not in tc_title:
+                job["detail_topcard_title"] = tc_title
+                job["job_title"] = clean_display_title(tc_title)
+
+        tc_org_m = TOPCARD_ORG_RE.search(d_html)
+        if tc_org_m:
+            tc_org = clean_text(tc_org_m.group(1))
+            if tc_org and "***" not in tc_org:
+                job["company_name"] = tc_org
+
+        tc_loc_m = TOPCARD_LOC_RE.search(d_html)
+        if tc_loc_m:
+            tc_loc = clean_text(tc_loc_m.group(1))
+            if tc_loc and "applicant" not in tc_loc.lower():
+                job["location"] = tc_loc
+
+        sal_m = SALARY_BLOCK_RE.search(d_html)
+        if sal_m:
+            sal_txt = clean_text(sal_m.group(1))
+            if sal_txt:
+                job["salary_indication"] = sal_txt
+
+        # 2. Full Job Description Markup
         d_m = DESC_MARKUP_RE.search(d_html)
         if d_m:
             desc = clean_multiline_html(d_m.group(1))
             if len(desc) >= 60:
-                job["description"] = desc[:2600]
+                job["description"] = desc[:3000]
                 enriched_count += 1
 
-        lower_html = d_html.lower()
-        if "easy apply" in lower_html or "onsiteapply" in lower_html:
-            job["easy_apply"] = True
+        # 3. Accurate Easy Apply vs External Apply detection
+        apply_code_m = APPLY_URL_CODE_RE.search(d_html)
+        if apply_code_m:
+            code_val = apply_code_m.group(1).lower()
+            if "http" in code_val and "linkedin.com/signup" not in code_val and "linkedin.com/login" not in code_val:
+                job["easy_apply"] = False
+            elif "linkedin.com/signup" in code_val:
+                job["easy_apply"] = True
+        else:
+            lower_html = d_html.lower()
+            if "easy apply" in lower_html or "onsiteapply" in lower_html:
+                job["easy_apply"] = True
 
+        # 4. Structured Job Criteria (Seniority level, Employment type)
         for cm in CRITERIA_PAIR_RE.finditer(d_html):
             label = clean_text(cm.group(1)).lower()
             val = clean_text(cm.group(2))
             if "seniority" in label and val:
                 job["seniority"] = val
+            elif "employment type" in label and val:
+                job["employment_type"] = val
+
+        reconcile_job_entry(job)
 
         if enriched_count > 0 and enriched_count % 15 == 0:
             print(f"  Enriched {enriched_count}/{len(targets)} full LinkedIn JDs so far...", flush=True)
@@ -265,6 +513,7 @@ def enrich_job_descriptions(jobs: list[dict], max_details: int) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--reconcile-only", action="store_true", help="Reconcile cached titles, work modes, salaries & employment types offline without network calls")
     parser.add_argument("--enrich-only", action="store_true", help="Only enrich uncached descriptions in existing feed")
     parser.add_argument("--max-details", type=int, default=90, help="Max uncached job descriptions to fetch this run")
     args = parser.parse_args()
@@ -282,9 +531,9 @@ def main() -> int:
 
     jobs_by_id: dict[str, dict] = {}
 
-    if args.enrich_only and existing_by_id:
+    if (args.reconcile_only or args.enrich_only) and existing_by_id:
         jobs_by_id = dict(existing_by_id)
-        print(f"Loaded {len(jobs_by_id)} existing verified postings for full-JD enrichment.", flush=True)
+        print(f"Loaded {len(jobs_by_id)} existing verified postings.", flush=True)
     else:
         consecutive_429 = 0
         print(f"Fetching {len(SEARCH_BATCHES)} polite 60-card LinkedIn search pages...", flush=True)
@@ -336,16 +585,20 @@ def main() -> int:
                     existing["easy_apply"] = existing["easy_apply"] or card["easy_apply"]
                     if cat_tag not in existing["categories"]:
                         existing["categories"].append(cat_tag)
-                    if card["work_mode"] in ("Remote", "Hybrid") and existing["work_mode"] == "Hybrid / On-site":
+                    if card["work_mode"] in ("Remote", "Hybrid") and not existing.get("work_mode"):
                         existing["work_mode"] = card["work_mode"]
                 else:
                     prev_cached = existing_by_id.get(jid)
                     if prev_cached and prev_cached.get("description"):
                         card["description"] = prev_cached["description"]
                         card["seniority"] = prev_cached.get("seniority", "")
+                        card["employment_type"] = prev_cached.get("employment_type", "")
+                        card["salary_indication"] = prev_cached.get("salary_indication", "") or card.get("salary_indication", "")
+                        if prev_cached.get("detail_topcard_title"):
+                            card["detail_topcard_title"] = prev_cached["detail_topcard_title"]
+                    reconcile_job_entry(card)
                     jobs_by_id[jid] = card
 
-        # Merge recent previously indexed verified jobs (up to 10 days old)
         today = dt.date.today()
         for jid, prev_item in existing_by_id.items():
             if jid not in jobs_by_id:
@@ -359,24 +612,29 @@ def main() -> int:
                             continue
                 except Exception:
                     pass
+                reconcile_job_entry(prev_item)
                 jobs_by_id[jid] = prev_item
 
     verified_jobs: list[dict] = []
+    reconciled_updates = 0
     for item in jobs_by_id.values():
         jid = str(item.get("job_id", "")).strip()
         if not jid.isdigit() or len(jid) < 7:
             continue
         item["job_url"] = f"https://www.linkedin.com/jobs/view/{jid}"
+        if reconcile_job_entry(item):
+            reconciled_updates += 1
         verified_jobs.append(item)
+
+    print(f"Reconciled metadata across {len(verified_jobs)} postings ({reconciled_updates} updated).", flush=True)
 
     if not verified_jobs:
         print("ERROR: 0 LinkedIn jobs available.", file=sys.stderr)
         return 1 if not PUBLIC_FEED_PATH.exists() else 0
 
-    # Enrich uncached full job descriptions across all categories
-    enrich_job_descriptions(verified_jobs, args.max_details)
+    if not args.reconcile_only:
+        enrich_job_descriptions(verified_jobs, args.max_details)
 
-    # Sort so postings with full descriptions come first inside the feed while preserving category variety
     total_with_desc = sum(1 for j in verified_jobs if (j.get("description") or "").strip())
 
     payload = {
@@ -394,7 +652,6 @@ def main() -> int:
     )
 
     if TS_SEED_PATH.parent.exists():
-        # Prefer full-JD items in the 100-item offline seed
         rich_first = sorted(verified_jobs, key=lambda x: 0 if (x.get("description") or "").strip() else 1)
         seed_step = max(1, len(rich_first) // 100)
         seed_jobs = []
@@ -405,7 +662,9 @@ def main() -> int:
                     "job_title": item["job_title"],
                     "company_name": item["company_name"],
                     "location": item["location"],
-                    "work_mode": item["work_mode"],
+                    "work_mode": item.get("work_mode", ""),
+                    "salary_indication": item.get("salary_indication", ""),
+                    "employment_type": item.get("employment_type", ""),
                     "posted_at": item["posted_at"],
                     "posted_iso": item.get("posted_iso", ""),
                     "job_url": item["job_url"],
@@ -424,6 +683,8 @@ def main() -> int:
             "  company_name: string\n"
             "  location: string\n"
             "  work_mode: string\n"
+            "  salary_indication?: string\n"
+            "  employment_type?: string\n"
             "  posted_at: string\n"
             "  posted_iso?: string\n"
             "  job_url: string\n"

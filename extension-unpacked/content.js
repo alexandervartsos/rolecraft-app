@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV13) return;
-  window.__rolecraftContentLoadedV13 = true;
+  if (window.__rolecraftContentLoadedV14) return;
+  window.__rolecraftContentLoadedV14 = true;
 
-  // Clean up any older v0.3-v0.9.0 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v1.0.0 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -16,7 +16,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot v1.0 ON: Scans full JD, uploads Tailored CV (+ Cover Letter), answers screening Qs & logs to Studio.';
+    'Auto-Pilot v1.1 ON: Exact LinkedIn post sync, Tailored CV + Cover Letter upload, Q&A solver & Studio tracker.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -40,6 +40,7 @@
   const submittedJobKeys = new Set();
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedJobKeys = new Set();
+  const liveSyncedPostSigs = new Set();
 
   const STOP_WORDS = new Set([
     'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'will', 'are', 'our',
@@ -49,8 +50,15 @@
     'including', 'preferred', 'required', 'must', 'plus', 'bonus', 'about', 'responsibilities',
   ]);
 
+  function stripLinkedInTitleNoise(raw) {
+    return String(raw || '')
+      .replace(/\s+with\s+verification$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   function isInvalidScrapedJobTitle(raw) {
-    const t = String(raw || '').replace(/\s+/g, ' ').trim();
+    const t = stripLinkedInTitleNoise(raw);
     if (!t || t.length < 3 || t.length > 120) return true;
     // Reject dates / timestamps mistaken for role titles (e.g. "May 2024", "2023 - Present")
     if (
@@ -302,7 +310,7 @@
     const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
     const docParts = cleanDocTitle
       .split(/\s+[|–—]\s+|\s+-\s+/)
-      .map((s) => s.trim())
+      .map((s) => stripLinkedInTitleNoise(s))
       .filter(
         (s) =>
           s &&
@@ -314,42 +322,18 @@
 
     let domTitle = '';
 
-    // 1. On direct /jobs/view/<id>/ pages, LinkedIn's <title> ("Account Manager | Stonor Search | LinkedIn") is 100% canonical!
+    // 1. On direct /jobs/view/<id>/ pages, LinkedIn's <title> ("Senior Account Executive | Neko London | LinkedIn") is 100% canonical!
     if (isDirectJobViewPage && docParts[0] && !isInvalidScrapedJobTitle(docParts[0])) {
       domTitle = docParts[0];
     }
 
-    // 2. Exact active jobId link (matches both /jobs/view/12345 and slugged /jobs/view/role-name-12345/)
-    if (!domTitle && jobId) {
-      for (const lnk of queryAllDeepLocal(
-        `a[href*="/jobs/view/"][href*="${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
-        document,
-      )) {
-        if (
-          lnk.closest?.(
-            'aside, footer, [class*="feedback"], [class*="survey"], [class*="upsell"], [class*="premium"]',
-          )
-        ) {
-          continue;
-        }
-        const strong = lnk.querySelector('strong') || lnk;
-        const t = (strong.innerText || strong.textContent || '')
-          .split('\n')[0]
-          .replace(/\s+/g, ' ')
-          .trim();
-        if (!isInvalidScrapedJobTitle(t)) {
-          domTitle = t;
-          break;
-        }
-      }
-    }
-
-    // 3. Explicit LinkedIn job-title selectors & h1 FIRST (before generic links or h2 inside the right detail pane)
+    // 2. Explicit LinkedIn detail top-card title selectors FIRST (before left-rail search list links whose card titles can be taxonomy buckets!)
     if (!domTitle) {
       for (const sel of [
         '.job-details-jobs-unified-top-card__job-title',
         '.jobs-unified-top-card__job-title',
         '.top-card-layout__title',
+        '.topcard__title',
         'h1',
         '.job-details-jobs-unified-top-card__container--two-pane a[href*="/jobs/view/"]',
         'a[href*="/jobs/view/"]',
@@ -364,16 +348,35 @@
           ) {
             continue;
           }
-          const t = (el.innerText || el.textContent || '')
-            .split('\n')[0]
-            .replace(/\s+/g, ' ')
-            .trim();
+          const t = stripLinkedInTitleNoise((el.innerText || el.textContent || '').split('\n')[0]);
           if (!isInvalidScrapedJobTitle(t)) {
             domTitle = t;
             break;
           }
         }
         if (domTitle) break;
+      }
+    }
+
+    // 3. Fallback to exact active jobId link if top-card h1 wasn't rendered yet
+    if (!domTitle && jobId) {
+      for (const lnk of queryAllDeepLocal(
+        `a[href*="/jobs/view/"][href*="${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
+        document,
+      )) {
+        if (
+          lnk.closest?.(
+            'aside, footer, [class*="feedback"], [class*="survey"], [class*="upsell"], [class*="premium"]',
+          )
+        ) {
+          continue;
+        }
+        const strong = lnk.querySelector('strong') || lnk;
+        const t = stripLinkedInTitleNoise((strong.innerText || strong.textContent || '').split('\n')[0]);
+        if (!isInvalidScrapedJobTitle(t)) {
+          domTitle = t;
+          break;
+        }
       }
     }
 
@@ -516,15 +519,15 @@
       roleTitleOverride.trim() ||
       domTitle ||
       (cacheMatchesId && scrapedJobCache?.job_title && !isInvalidScrapedJobTitle(scrapedJobCache.job_title)
-        ? scrapedJobCache.job_title
+        ? stripLinkedInTitleNoise(scrapedJobCache.job_title)
         : '') ||
       (!hasLeftRail ? docParts[0] : '') ||
       'LinkedIn Role';
 
     let companyName =
       companyNameOverride.trim() ||
-      modalCompany ||
       domComp ||
+      modalCompany ||
       (cacheMatchesId && scrapedJobCache?.company_name && scrapedJobCache.company_name !== 'Hiring Company'
         ? scrapedJobCache.company_name
         : '') ||
@@ -541,7 +544,7 @@
       const m = jobDescription.match(
         /\b(?:looking|searching|hiring|recruiting)\s+for\s+(?:an?|our\s+next)\s+([A-Z][A-Za-z0-9/&,\- ]{2,52}?)(?=\s+to\s+(?:join|lead|drive|manage|own|build|look|grow|support)|\s+who\b|\s+at\s+|[.,!])/i,
       );
-      if (m && m[1] && !isInvalidScrapedJobTitle(m[1])) jobTitle = m[1].trim();
+      if (m && m[1] && !isInvalidScrapedJobTitle(m[1])) jobTitle = stripLinkedInTitleNoise(m[1]);
     }
     if (companyName === 'Hiring Company' && jobDescription.length > 40) {
       const cm =
@@ -552,7 +555,7 @@
 
     let domLocation = '';
     const locEl = queryAllDeepLocal(
-      '.job-details-jobs-unified-top-card__primary-description-container .tvm__text, .jobs-unified-top-card__bullet, .topcard__flavor--bullet',
+      '.job-details-jobs-unified-top-card__primary-description-container .tvm__text, .job-details-jobs-unified-top-card__tertiary-description-container .tvm__text, .jobs-unified-top-card__bullet, .topcard__flavor--bullet',
       scope,
     ).find((el) => {
       if (isInsideLeftSearchListLocal(el)) return false;
@@ -560,12 +563,76 @@
       return (
         t.length >= 3 &&
         t.length <= 68 &&
-        !/\b(?:ago|applicants|clicked|promoted|reposted|managed|reviewing)\b/i.test(t) &&
+        !/\b(?:ago|applicants|clicked|promoted|reposted|managed|reviewing|responses)\b/i.test(t) &&
         t !== companyName
       );
     });
     if (locEl) {
       domLocation = (locEl.textContent || '').replace(/^[·•\s]+|[·•\s]+$/g, '').trim();
+    } else if (cacheMatchesId && scrapedJobCache?.location) {
+      domLocation = scrapedJobCache.location;
+    }
+
+    // Scrape exact LinkedIn top-card pills ("35K GBP/yr + Bonus", "✓ Hybrid", "✓ Full-time")
+    let domWorkMode = cacheMatchesId ? scrapedJobCache?.work_mode || '' : '';
+    let domSalary = cacheMatchesId ? scrapedJobCache?.salary_indication || '' : '';
+    let domEmploymentType = cacheMatchesId ? scrapedJobCache?.employment_type || '' : '';
+
+    const pillEls = queryAllDeepLocal(
+      '.job-details-preferences-and-skills__pill, .job-details-fit-level-preferences button, .job-details-fit-level-preferences span, .job-details-jobs-unified-top-card__job-insight, .jobs-unified-top-card__job-insight, .compensation__salary',
+      scope,
+    );
+    for (const pel of pillEls) {
+      if (isInsideLeftSearchListLocal(pel)) continue;
+      const rawPill = getVisibleDeepTextLocal(pel)
+        .replace(/^[✓✔•·\s]+/, '')
+        .replace(/\s+Matches your job preferences.*$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!rawPill || rawPill.length > 90) continue;
+      if (!domWorkMode && /^(?:Hybrid|Remote|On-site)$/i.test(rawPill)) {
+        domWorkMode =
+          /^hybrid$/i.test(rawPill) ? 'Hybrid' : /^remote$/i.test(rawPill) ? 'Remote' : 'On-site';
+      } else if (
+        !domEmploymentType &&
+        /^(?:Full[- ]time|Part[- ]time|Contract|Temporary|Internship|Volunteer)$/i.test(rawPill)
+      ) {
+        domEmploymentType = rawPill.replace(/^full[- ]time$/i, 'Full-time').replace(/^part[- ]time$/i, 'Part-time');
+      } else if (
+        !domSalary &&
+        (/(?:[£$€]\s*\d|\b\d+(?:\.\d+)?\s*[kKmM]?\s*(?:GBP|USD|EUR)\b)/i.test(rawPill) &&
+          /(?:\/yr|\/hr|\/mo|per\s+(?:year|annum|hour|day)|p\.?a\.?|bonus|ote|[£$€]\s*\d+\s*[kK])/i.test(rawPill))
+      ) {
+        domSalary = rawPill;
+      }
+    }
+
+    const jdHead = jobDescription.slice(0, 1200);
+    if (!domWorkMode) {
+      if (/\bhybrid\b/i.test(jdHead)) domWorkMode = 'Hybrid';
+      else if (/\b(?:fully\s+remote|100%\s+remote|work\s+from\s+home|remote[- ]first|\bremote\b)/i.test(jdHead))
+        domWorkMode = 'Remote';
+      else if (/\b(?:on[- ]site|office[- ]based|5\s+days\s+(?:a\s+week\s+)?in\s+(?:the\s+)?office)\b/i.test(jdHead))
+        domWorkMode = 'On-site';
+    }
+    if (!domSalary) {
+      const sm =
+        jdHead.match(
+          /\b(?:up\s+to\s+|circa\s+)?(?:[£$€]\s*\d[\d,.]*\s*[kKmM]?|\d+(?:\.\d+)?\s*[kKmM]\s*(?:GBP|USD|EUR))(?:\/yr|\/hr)?(?:\s*(?:[-–—]|to)\s*(?:[£$€]?\s*\d[\d,.]*\s*[kKmM]?|\d+(?:\.\d+)?\s*[kKmM]\s*(?:GBP|USD|EUR))(?:\/yr|\/hr)?)?(?:\s*(?:per\s+(?:annum|year|day|hour)|p\.?a\.?|\/yr))?(?:\s*(?:\+|plus|and|with)\s*(?:uncapped\s+)?(?:bonus|ote|commission|equity))?/i,
+        ) || null;
+      if (sm && sm[0]) {
+        domSalary = sm[0]
+          .replace(/\s+/g, ' ')
+          .replace(/^up to\b/i, 'Up to')
+          .replace(/\s+(?:and|plus)\s+(bonus|ote|commission)\b/i, (_, b) => ` + ${b[0].toUpperCase()}${b.slice(1)}`)
+          .trim();
+      }
+    }
+    if (!domEmploymentType) {
+      if (/\bfull[- ]time\b/i.test(jdHead)) domEmploymentType = 'Full-time';
+      else if (/\bpart[- ]time\b/i.test(jdHead)) domEmploymentType = 'Part-time';
+      else if (/\bfixed[- ]term\s+contract\b|\b\d+[- ]month\s+contract\b/i.test(jdHead))
+        domEmploymentType = 'Contract';
     }
 
     return {
@@ -573,9 +640,53 @@
       job_title: jobTitle,
       company_name: companyName,
       location: domLocation,
+      work_mode: domWorkMode,
+      salary_indication: domSalary,
+      employment_type: domEmploymentType,
       job_url: jobId ? `https://www.linkedin.com/jobs/view/${jobId}` : window.location.href.split('?')[0],
       job_description: jobDescription,
     };
+  }
+
+  function syncLiveLinkedInPostToStudio(job) {
+    if (!job || !job.job_id || !/^\d{7,15}$/.test(String(job.job_id))) return;
+    if (!job.job_title || isInvalidScrapedJobTitle(job.job_title)) return;
+    if (!job.company_name || job.company_name === 'Hiring Company') return;
+    const desc = String(job.job_description || '').trim();
+    if (desc.length < 120) return;
+
+    const easyApply = Boolean(scrapedJobCache?.has_easy_apply_button || hasRealEasyApplyButtonLocal());
+    const sig = `${job.job_id}::${job.job_title}::${job.company_name}::${job.work_mode || ''}::${job.salary_indication || ''}::${job.employment_type || ''}::${Math.min(3500, desc.length)}`;
+    if (liveSyncedPostSigs.has(sig)) return;
+    liveSyncedPostSigs.add(sig);
+
+    try {
+      chrome.storage.local.get(['rolecraftLiveLinkedInPosts'], (res) => {
+        const prev = Array.isArray(res?.rolecraftLiveLinkedInPosts)
+          ? res.rolecraftLiveLinkedInPosts
+          : [];
+        const record = {
+          job_id: String(job.job_id),
+          job_title: stripLinkedInTitleNoise(job.job_title),
+          company_name: String(job.company_name).trim(),
+          location: String(job.location || 'United Kingdom').trim(),
+          work_mode: String(job.work_mode || '').trim(),
+          salary_indication: String(job.salary_indication || '').trim(),
+          employment_type: String(job.employment_type || '').trim(),
+          posted_at: 'Live on LinkedIn',
+          job_url: `https://www.linkedin.com/jobs/view/${job.job_id}`,
+          easy_apply: easyApply,
+          categories: [],
+          description: desc.slice(0, 3500),
+          synced_at: new Date().toISOString(),
+        };
+        const filtered = prev.filter((p) => p && String(p.job_id) !== record.job_id);
+        filtered.unshift(record);
+        chrome.storage.local.set({ rolecraftLiveLinkedInPosts: filtered.slice(0, 150) });
+      });
+    } catch {
+      // Non-blocking live post sync
+    }
   }
 
   function hasRealEasyApplyButtonLocal() {
@@ -680,6 +791,7 @@
     if (nextKey) {
       activeJobKey = nextKey;
     }
+    syncLiveLinkedInPostToStudio(job);
     return job;
   }
 
@@ -726,12 +838,21 @@
 
   const EXT_DOMAIN_SKILLS = [
     ['Key Account Management', ['key account', 'key accounts', 'account manager', 'account management', 'high-value accounts', 'existing accounts']],
-    ['B2B Sales & Business Development', ['b2b sales', 'new business', 'business development', 'sales team', 'hitting targets']],
+    ['Account Executive & Client Servicing', ['account executive', 'senior account executive', 'account director', 'client services', 'client servicing', 'day-to-day client']],
+    ['Marketing / Digital Agency Experience', ['marketing agency', 'digital marketing agency', 'creative agency', 'integrated agency', 'communications agency', 'pr agency', 'media agency', 'agency environment', 'agency experience']],
+    ['Integrated Campaigns & Media Delivery', ['integrated campaigns', 'integrated marketing', 'campaign delivery', 'campaign management', 'end-to-end campaign', 'multi-channel campaign', 'creative briefs', 'production schedules']],
+    ['Digital Marketing, SEO & Paid Media', ['digital marketing', 'paid social', 'paid media', 'ppc', 'seo', 'google ads', 'social media strategy', 'content marketing', 'email marketing']],
+    ['PR, Brand & Communications', ['public relations', 'brand strategy', 'brand positioning', 'corporate communications', 'copywriting', 'media relations']],
+    ['Budget, Margin & Timeline Management', ['managing multiple projects, budgets', 'budgets and deadlines', 'project budgets', 'budget management', 'cost estimates', 'commercial margin']],
+    ['Financial Services & Fintech Sector', ['financial services', 'fintech', 'asset management', 'wealth management', 'capital markets', 'investment banking', 'insurance sector', 'fca']],
+    ['B2B Commercial Experience', ['b2b experience', 'b2b and/or', 'b2b clients', 'b2b marketing', 'b2b environment']],
+    ['B2B Sales & Business Development', ['b2b sales', 'new business', 'business development', 'sales team', 'hitting targets', 'outbound sales']],
     ['Territory & Portfolio Growth', ['territory', 'growing accounts', 'grow accounts', 'growing relationships', 'portfolio of']],
     ['Client Relationship Management', ['customer relationships', 'client relationships', 'trusted contact', 'primary point of contact', 'client status meetings', 'site visits']],
     ['Multi-Level Stakeholder Engagement', ['relationships at every level', 'site managers to directors', 'stakeholder management', 'leadership decisions', 'executive stakeholders']],
     ['Commercial Negotiation & Acumen', ['negotiation', 'commercial skills', 'commercial acumen', 'persuasive', 'pricing']],
     ['Contract Renewals, Upsell & Expansion', ['renewal', 'renewals', 'upsell', 'cross-sell', 'account expansion', 'net retention']],
+    ['Customer Success & SaaS Retention', ['customer success', 'customer onboarding', 'net revenue retention', 'churn reduction', 'adoption']],
     ['Proactive Issue Resolution & Retention', ['resolving issues', 'issue resolution', 'fielding and resolving', 'turning challenges into stronger relationships', 'retention']],
     ['Cross-Functional Operations Coordination', ['internal transport', 'workshop', 'customer support', 'end-to-end', 'timeliness', 'what we promise is what we deliver', 'cross-functional']],
     ['CRM, Pipeline & Activity Reporting', ['pipeline', 'account activity', 'accurate records', 'performance-tracking', 'identify trends', 'crm', 'salesforce', 'hubspot']],
@@ -739,6 +860,9 @@
     ['SLA & Service Governance', ['sla', 'service delivery', 'service level', 'qbr', 'quarterly business review', 'governance']],
     ['ServiceNow & ITSM Platforms', ['servicenow', 'itsm', 'itil', 'itom', 'cmdb']],
     ['SaaS & Enterprise Software', ['saas', 'enterprise software', 'software solutions', 'digital transformation', 'cloud platform']],
+    ['Recruitment & 360 Talent Acquisition', ['360 recruitment', 'talent acquisition', 'recruitment consultant', 'candidate sourcing', 'headhunting']],
+    ['Healthcare, NHS & Public Sector', ['nhs', 'public sector', 'local government', 'clinical', 'healthcare']],
+    ['E-Commerce, Retail & FMCG', ['e-commerce', 'ecommerce', 'fmcg', 'retail', 'shopify', 'merchandising']],
     ['Multi-Account Organisation', ['juggle several accounts', 'high daily volume', 'attention to detail', 'good organisation']],
     ['Project & Programme Management', ['project management', 'programme management', 'prince2', 'pmp', 'pmo', 'delivery manager']],
     ['Operations & Supply Chain', ['operations manager', 'supply chain', 'procurement', 'logistics', 'lean', 'operational efficiency']],
@@ -1406,11 +1530,17 @@
         : orderedSkills.length > 0
           ? 0.72
           : 0.55;
-    const metricBonus = verifiedMetrics.length >= 2 ? 9 : verifiedMetrics.length === 1 ? 6 : 0;
-    const matchScore = Math.min(
-      96,
-      Math.max(46, Math.round(38 + domainRatio * 34 + tokenRatio * 18 + metricBonus)),
-    );
+    const metricBonus = verifiedMetrics.length >= 2 ? 7 : verifiedMetrics.length === 1 ? 5 : 0;
+    const missingDomainSkills = jdRequiredSkills.filter((s) => !jdMatchedDomainSkills.includes(s));
+    let rawMatchScore = Math.round(36 + domainRatio * 36 + tokenRatio * 17 + metricBonus);
+    if (missingDomainSkills.length >= 3) {
+      rawMatchScore = Math.min(rawMatchScore, 74);
+    } else if (missingDomainSkills.length === 2) {
+      rawMatchScore = Math.min(rawMatchScore, 83);
+    } else if (missingDomainSkills.length === 1) {
+      rawMatchScore = Math.min(rawMatchScore, 89);
+    }
+    const matchScore = Math.min(96, Math.max(44, rawMatchScore));
 
     return {
       application_id: '',
@@ -1422,7 +1552,7 @@
       jd_expanded: Boolean(job.jd_expanded !== false),
       match_score: matchScore,
       matching_skills: jdMatchedDomainSkills,
-      missing_keywords: jdRequiredSkills.filter((s) => !jdMatchedDomainSkills.includes(s)).slice(0, 5),
+      missing_keywords: missingDomainSkills.slice(0, 6),
       evidenced_domain_skills: evidencedDomainSkills,
       company_name: companyClean || job.company_name,
       job_title: roleTitle,
@@ -1959,17 +2089,20 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         : activeJob?.job_url || window.location.href.split('?')[0];
       const rawJd = activeJob?.job_description || pkg.job_description || `${jobTitle} at ${companyName}`;
       const jdLower = rawJd.toLowerCase();
-      const workMode = /\bhybrid\b/.test(jdLower)
-        ? 'Hybrid'
-        : /\bremote\b/.test(jdLower)
-          ? 'Remote'
-          : /\bon[- ]site\b/.test(jdLower)
-            ? 'On-site'
-            : 'Unspecified';
+      const workMode =
+        activeJob?.work_mode ||
+        (/\bhybrid\b/.test(jdLower)
+          ? 'Hybrid'
+          : /\bremote\b/.test(jdLower)
+            ? 'Remote'
+            : /\bon[- ]site\b/.test(jdLower)
+              ? 'On-site'
+              : 'Unspecified');
       const salMatch = rawJd.match(
-        /£\s*\d[\d,.]*\s*[kK]?(?:\s*[-–—to]+\s*£?\s*\d[\d,.]*\s*[kK]?)?(?:\s*(?:per\s+(?:annum|year)|p\.?a\.?|\/yr))?/i,
+        /\b(?:up\s+to\s+|circa\s+)?(?:£\s*\d[\d,.]*\s*[kK]?|\d+(?:\.\d+)?\s*[kK]\s*GBP)(?:\/yr)?(?:\s*[-–—to]+\s*(?:£?\s*\d[\d,.]*\s*[kK]?|\d+(?:\.\d+)?\s*[kK]\s*GBP)(?:\/yr)?)?(?:\s*(?:per\s+(?:annum|year)|p\.?a\.?|\/yr))?(?:\s*(?:\+|plus|and)\s*(?:uncapped\s+)?(?:bonus|ote|commission))?/i,
       );
-      const salaryRange = salMatch ? salMatch[0].replace(/\s+/g, ' ').trim() : '';
+      const salaryRange =
+        activeJob?.salary_indication || (salMatch ? salMatch[0].replace(/\s+/g, ' ').trim() : '');
       const locationStr = activeJob?.location || profile?.location || 'United Kingdom';
       const matchScore = Number(pkg.match_score) || 88;
       const matchingSkills = Array.isArray(pkg.matching_skills) ? pkg.matching_skills : [];
@@ -2032,7 +2165,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           },
           engine: engineUsed,
         },
-        notes: `Submitted on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.0 (${pkg.pdf_filename}${
+        notes: `Submitted on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.1 (${pkg.pdf_filename}${
           coverLetterAttachedSignature ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''}).`,
         applied_at: nowIso,
@@ -2813,12 +2946,20 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 
+    const postPillsSummary = [
+      activeJob.salary_indication,
+      activeJob.work_mode && activeJob.work_mode !== 'Unspecified' ? activeJob.work_mode : '',
+      activeJob.employment_type,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
     root.innerHTML = `
       <div class="rc-ext-card">
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v1.0.0</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v1.1.0</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -2835,11 +2976,17 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           </div>
 
           ${
+            !isSettingsPage && postPillsSummary
+              ? `<div style="font-size:10.5px;color:#495869;font-weight:600;margin:-3px 0 2px 0;">${escAttr(postPillsSummary)}</div>`
+              : ''
+          }
+
+          ${
             !isSettingsPage && showRoleEditor
               ? `
             <div style="display:flex;flex-direction:column;gap:5px;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:7px 8px;">
-              <input id="rc-role-input" type="text" value="${escAttr(roleTitleOverride || activeJob.job_title)}" placeholder="Target Job Title (e.g. Account Manager)" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
-              <input id="rc-comp-input" type="text" value="${escAttr(companyNameOverride || activeJob.company_name)}" placeholder="Company Name (e.g. Stonor Search)" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
+              <input id="rc-role-input" type="text" value="${escAttr(roleTitleOverride || activeJob.job_title)}" placeholder="Target Job Title (e.g. Senior Account Executive)" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
+              <input id="rc-comp-input" type="text" value="${escAttr(companyNameOverride || activeJob.company_name)}" placeholder="Company Name (e.g. Neko London)" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
             </div>
           `
               : ''

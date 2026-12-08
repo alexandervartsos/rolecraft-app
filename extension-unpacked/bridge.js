@@ -1,6 +1,7 @@
 (() => {
-  const EXT_VERSION = '1.0.0';
+  const EXT_VERSION = '1.1.0';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
+  const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
 
   function normText(s) {
     return String(s || '')
@@ -44,6 +45,21 @@
       chrome.storage.local.set(updates);
     } catch {
       // Ignore storage parse errors
+    }
+  }
+
+  function syncLivePostsFromExtensionStorage() {
+    try {
+      chrome.storage.local.get(['rolecraftLiveLinkedInPosts'], (res) => {
+        if (chrome.runtime.lastError) return;
+        const livePosts = Array.isArray(res?.rolecraftLiveLinkedInPosts)
+          ? res.rolecraftLiveLinkedInPosts
+          : [];
+        if (livePosts.length === 0) return;
+        window.localStorage.setItem(LIVE_POSTS_KEY, JSON.stringify(livePosts.slice(0, 150)));
+      });
+    } catch {
+      // Ignore
     }
   }
 
@@ -145,6 +161,7 @@
       document.documentElement.dataset.rolecraftExtensionVersion = EXT_VERSION;
     }
     syncVaultFromLocalStorage();
+    syncLivePostsFromExtensionStorage();
     syncApplicationsFromExtensionStorage();
     window.dispatchEvent(
       new CustomEvent('ROLECRAFT_EXTENSION_READY', { detail: { version: EXT_VERSION } }),
@@ -156,18 +173,23 @@
     document.addEventListener('DOMContentLoaded', markBridgeReady, { once: true });
   }
 
-  if (!window.__rolecraftBridgeListenerAttachedV6) {
-    window.__rolecraftBridgeListenerAttachedV6 = true;
+  if (!window.__rolecraftBridgeListenerAttachedV7) {
+    window.__rolecraftBridgeListenerAttachedV7 = true;
 
     window.addEventListener('focus', () => {
       syncVaultFromLocalStorage();
+      syncLivePostsFromExtensionStorage();
       syncApplicationsFromExtensionStorage();
     });
 
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === 'local' && changes.rolecraftSyncedApplications) {
+        if (area !== 'local') return;
+        if (changes.rolecraftSyncedApplications) {
           syncApplicationsFromExtensionStorage();
+        }
+        if (changes.rolecraftLiveLinkedInPosts) {
+          syncLivePostsFromExtensionStorage();
         }
       });
     }
