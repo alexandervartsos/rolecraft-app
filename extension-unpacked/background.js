@@ -182,6 +182,8 @@ function mainWorldInspectAndPrepare(opts) {
     coverLetter,
     autoOpenEasyApply,
     autoAdvanceStep1,
+    autoSubmitApplication,
+    resumeAlreadyAttached,
     isSettingsPage,
     forceAttach,
   } = opts || {};
@@ -278,11 +280,29 @@ function mainWorldInspectAndPrepare(opts) {
 
   function getCleanButtonLabel(el) {
     if (!el) return '';
-    // Prefer visible innerText (excludes visually-hidden screen-reader spans when styled off-screen in some cases)
     const raw = (el.innerText || getVisibleDeepText(el) || el.textContent || '')
       .replace(/\s+/g, ' ')
       .trim();
     return raw;
+  }
+
+  function findPostSubmitSuccessModal() {
+    const candidates = queryAllDeep(
+      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]',
+    );
+    for (const el of candidates) {
+      if (!isVisible(el)) continue;
+      if (el.closest && el.closest('.msg-overlay-conversation-bubble, .global-nav')) continue;
+      const txt = ((el.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(el)).toLowerCase();
+      if (
+        txt.includes('application sent') ||
+        txt.includes('your application was sent') ||
+        txt.includes('application submitted')
+      ) {
+        return el;
+      }
+    }
+    return null;
   }
 
   function findEasyApplyModal() {
@@ -292,11 +312,18 @@ function mainWorldInspectAndPrepare(opts) {
     for (const el of candidates) {
       if (!isVisible(el)) continue;
       if (el.closest && el.closest('.msg-overlay-conversation-bubble, .global-nav')) continue;
+      const quickTxt = ((el.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(el)).toLowerCase();
+      if (
+        quickTxt.includes('application sent') ||
+        quickTxt.includes('your application was sent') ||
+        quickTxt.includes('application submitted')
+      ) {
+        continue;
+      }
       if (
         el.matches?.('.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"]') ||
         el.closest?.('#interop-outlet')
       ) {
-        const quickTxt = ((el.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(el)).toLowerCase();
         if (!quickTxt.includes('discard application') || candidates.length === 1) {
           if (
             quickTxt.includes('apply') ||
@@ -311,16 +338,15 @@ function mainWorldInspectAndPrepare(opts) {
           }
         }
       }
-      const txt = ((el.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(el)).toLowerCase();
       if (
-        txt.includes('apply to ') ||
-        txt.includes('easy apply') ||
-        txt.includes('upload resume') ||
-        txt.includes('upload cv') ||
-        txt.includes('resume') ||
-        txt.includes('contact info') ||
-        txt.includes('review your application') ||
-        txt.includes('submit application')
+        quickTxt.includes('apply to ') ||
+        quickTxt.includes('easy apply') ||
+        quickTxt.includes('upload resume') ||
+        quickTxt.includes('upload cv') ||
+        quickTxt.includes('resume') ||
+        quickTxt.includes('contact info') ||
+        quickTxt.includes('review your application') ||
+        quickTxt.includes('submit application')
       ) {
         return el;
       }
@@ -350,7 +376,9 @@ function mainWorldInspectAndPrepare(opts) {
       const proto =
         el.tagName === 'TEXTAREA'
           ? window.HTMLTextAreaElement.prototype
-          : window.HTMLInputElement.prototype;
+          : el.tagName === 'SELECT'
+            ? window.HTMLSelectElement.prototype
+            : window.HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, 'value');
       if (desc && desc.set) desc.set.call(el, val);
       else el.value = val;
@@ -421,20 +449,97 @@ function mainWorldInspectAndPrepare(opts) {
       )
         filledCount++;
       else if (
-        (labelText.includes('salary') || labelText.includes('compensation')) &&
-        setNative(ctrl, fields.salary_expectations)
-      )
-        filledCount++;
-      else if (
+        (labelText.includes('salary') || labelText.includes('compensation') || labelText.includes('remuneration') || labelText.includes('pay')) &&
+        fields.salary_expectations
+      ) {
+        const isNumberInput = ctrl.type === 'number' || ctrl.getAttribute('inputmode') === 'numeric' || ctrl.getAttribute('inputmode') === 'decimal';
+        const salVal = isNumberInput
+          ? (String(fields.salary_expectations).replace(/,/g, '').match(/\d+/) || [''])[0]
+          : fields.salary_expectations;
+        if (salVal && setNative(ctrl, salVal)) filledCount++;
+      } else if (
         (labelText.includes('notice') || labelText.includes('start date')) &&
         setNative(ctrl, fields.notice_period)
       )
         filledCount++;
-      else if (labelText.includes('years of experience')) {
-        const digits = String(fields.years_of_experience || '').match(/\d+/);
-        if (setNative(ctrl, digits ? digits[0] : fields.years_of_experience)) filledCount++;
+      else if (labelText.includes('years') || labelText.includes('how many years') || labelText.includes('experience with') || labelText.includes('experience in')) {
+        const digits = String(fields.years_of_experience || '3').match(/\d+/);
+        if (setNative(ctrl, digits ? digits[0] : fields.years_of_experience || '3')) filledCount++;
       }
     }
+
+    // Answer common <select> dropdowns (Email/Phone Country Code, Right to Work / Sponsorship) if currently on "Select an option"
+    const selects = queryAllDeep('select', modalRoot);
+    for (const sel of selects) {
+      if (sel.disabled) continue;
+      const curVal = String(sel.value || '').trim();
+      const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim().toLowerCase();
+      if (curVal && !/^select\b|^choose\b|^--/i.test(curOptText)) continue;
+
+      const rootNode = sel.getRootNode && sel.getRootNode();
+      let lbl = '';
+      if (sel.id && rootNode && typeof rootNode.querySelector === 'function') {
+        try {
+          lbl = rootNode.querySelector(`label[for="${CSS.escape(sel.id)}"]`)?.textContent || '';
+        } catch {
+          // Ignore
+        }
+      }
+      const qText = `${lbl} ${sel.getAttribute('aria-label') || ''}`.replace(/\s+/g, ' ').toLowerCase();
+      const optsList = Array.from(sel.options || []).filter((o) => o.value && !/^select\b|^choose\b|^--/i.test((o.textContent || '').trim()));
+      if (optsList.length === 0) continue;
+
+      let chosen = null;
+      if (qText.includes('email')) {
+        chosen = optsList.find((o) => fields.email && (o.textContent || '').includes(fields.email)) || optsList[0];
+      } else if (qText.includes('country code') && String(fields.phone || '').startsWith('+44')) {
+        chosen = optsList.find((o) => /united kingdom|\+44/i.test(o.textContent || '')) || optsList[0];
+      } else if (/sponsorship|visa/i.test(qText) && /right to work|authorized|citizen|no sponsorship/i.test(String(fields.work_authorization || ''))) {
+        chosen = optsList.find((o) => /^no\b/i.test((o.textContent || '').trim()));
+      } else if (/authorized|legally|right to work|eligible|commute|comfortable|english|proficient/i.test(qText)) {
+        chosen = optsList.find((o) => /^yes\b/i.test((o.textContent || '').trim()));
+      }
+      if (chosen && setNative(sel, chosen.value)) {
+        filledCount++;
+      }
+    }
+
+    // Answer unanswered Yes/No screening radio fieldsets when grounded in Master Profile work authorization / location
+    const fieldsets = queryAllDeep('fieldset', modalRoot);
+    for (const fs of fieldsets) {
+      const radios = queryAllDeep('input[type="radio"]', fs);
+      if (radios.length === 0 || radios.some((r) => r.checked)) continue;
+      // Never touch resume selection cards here!
+      const fsText = getVisibleDeepText(fs).toLowerCase();
+      if (fsText.includes('.pdf') || fsText.includes('.docx')) continue;
+
+      let wantYes = null;
+      if (/sponsorship|require.*visa/i.test(fsText)) {
+        if (/right to work|authorized|uk|no sponsorship/i.test(String(fields.work_authorization || ''))) {
+          wantYes = false;
+        }
+      } else if (/authorized|legally|right to work|eligible to work|commute|relocate|comfortable|driver|english|background check/i.test(fsText)) {
+        wantYes = true;
+      }
+      if (wantYes !== null) {
+        const targetRadio = radios.find((r) => {
+          const rl = (
+            (r.value || '') +
+            ' ' +
+            (fs.querySelector(`label[for="${CSS.escape(r.id || '')}"]`)?.textContent || r.parentElement?.textContent || '')
+          )
+            .trim()
+            .toLowerCase();
+          return wantYes ? /\byes\b/.test(rl) : /\bno\b/.test(rl);
+        });
+        if (targetRadio) {
+          targetRadio.click();
+          filledCount++;
+        }
+      }
+    }
+
+    // Uncheck optional "Follow <Company> to stay up to date with their page" marketing checkbox if desired? Keep LinkedIn default untouched unless user prefers, so we don't alter follow preference.
     return filledCount;
   }
 
@@ -483,10 +588,6 @@ function mainWorldInspectAndPrepare(opts) {
     });
   }
 
-  /**
-   * Returns true ONLY when the modal is actually showing the Resume upload step
-   * (so if LinkedIn is still on Step 1 "Contact info" showing the blue "Next" button, we click "Next" first!).
-   */
   function isOnResumeUploadStep(scopeRoot, visibleModalText) {
     if (findVisibleUploadResumeButton(scopeRoot)) {
       return true;
@@ -495,7 +596,6 @@ function mainWorldInspectAndPrepare(opts) {
     if (inputs.length === 0) return false;
     if (isSettingsPage) return true;
     const lower = String(visibleModalText || '').toLowerCase();
-    // On Step 2 Resume, LinkedIn displays "Resume", "Upload resume", "CV", or existing ".pdf" / ".docx" resume cards
     return (
       lower.includes('resume') ||
       lower.includes('curriculum vitae') ||
@@ -566,10 +666,114 @@ function mainWorldInspectAndPrepare(opts) {
     return { x: cx, y: cy };
   }
 
+  function findSubmitApplicationButton(modalRoot) {
+    const explicitSubmit = queryAllDeep(
+      'button[data-easy-apply-submit-button], button[aria-label*="Submit application" i]',
+      modalRoot,
+    ).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && isVisible(b));
+    if (explicitSubmit) return explicitSubmit;
+
+    return (
+      queryAllDeep('button, [role="button"]:not(a)', modalRoot).find((b) => {
+        if (b.disabled || b.getAttribute('aria-disabled') === 'true' || !isVisible(b)) return false;
+        if (b.tagName === 'A' || b.hasAttribute('href') || b.closest?.('a, [href]')) return false;
+        const clean = getCleanButtonLabel(b).toLowerCase();
+        const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+        if (/\b(back|previous|dismiss|close|cancel|discard|upload)\b/.test(`${clean} ${aria}`)) {
+          return false;
+        }
+        return (
+          /^submit\s+application$/i.test(clean) ||
+          clean === 'submit' ||
+          aria.includes('submit application')
+        );
+      }) || null
+    );
+  }
+
+  function findReviewButton(modalRoot) {
+    const explicitReview = queryAllDeep(
+      'button[aria-label*="Review your application" i]',
+      modalRoot,
+    ).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && isVisible(b));
+    if (explicitReview) return explicitReview;
+
+    return (
+      queryAllDeep('button, [role="button"]:not(a)', modalRoot).find((b) => {
+        if (b.disabled || b.getAttribute('aria-disabled') === 'true' || !isVisible(b)) return false;
+        if (b.tagName === 'A' || b.hasAttribute('href') || b.closest?.('a, [href]')) return false;
+        const clean = getCleanButtonLabel(b).toLowerCase();
+        const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+        if (/\b(back|previous|dismiss|close|cancel|discard|upload|submit)\b/.test(`${clean} ${aria}`)) {
+          return false;
+        }
+        return clean === 'review' || /^review\s+application$/i.test(clean) || aria.includes('review your application');
+      }) || null
+    );
+  }
+
+  function findNextButton(modalRoot) {
+    const explicitNext = queryAllDeep(
+      'button[data-easy-apply-next-button], button[aria-label*="Continue to next step" i]',
+      modalRoot,
+    ).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && isVisible(b));
+    if (explicitNext) return explicitNext;
+
+    return (
+      queryAllDeep('button, [role="button"]:not(a)', modalRoot).find((b) => {
+        if (b.disabled || b.getAttribute('aria-disabled') === 'true' || !isVisible(b)) return false;
+        if (b.tagName === 'A' || b.hasAttribute('href') || b.closest?.('a, [href]')) return false;
+        const clean = getCleanButtonLabel(b).toLowerCase();
+        const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+        const combined = `${clean} ${aria}`.trim();
+        if (
+          /\b(submit|review|back|previous|dismiss|close|cancel|save|discard|upload)\b/.test(combined)
+        ) {
+          return false;
+        }
+        return (
+          clean === 'next' ||
+          clean === 'continue' ||
+          /^next\b/.test(clean) ||
+          aria.includes('continue to next step')
+        );
+      }) || null
+    );
+  }
+
+  function getVisibleValidationError(modalRoot) {
+    const errorEls = queryAllDeep(
+      '.artdeco-inline-feedback--error, .fb-dash-form-element__error-field, [data-test-form-element-error-messages], [role="alert"]',
+      modalRoot,
+    ).filter((e) => {
+      if (!isVisible(e)) return false;
+      const t = getVisibleDeepText(e);
+      return t.length > 2 && !/help us improve/i.test(t);
+    });
+    return errorEls.length > 0 ? getVisibleDeepText(errorEls[0]).slice(0, 120) : '';
+  }
+
   if (isSettingsPage) {
     return isOnResumeUploadStep(document, getVisibleDeepText(document))
       ? { state: 'ready_for_file_upload', company: 'LinkedIn Saved Resumes', filledCount: 0 }
       : { state: 'no_input_on_settings' };
+  }
+
+  // If LinkedIn is showing the post-submit "Application sent" dialog, click "Done" / "Dismiss" cleanly!
+  const successModal = findPostSubmitSuccessModal();
+  if (successModal) {
+    const doneBtn = queryAllDeep(
+      'button[aria-label*="Dismiss" i], button.artdeco-modal__dismiss, button',
+      successModal,
+    ).find((b) => {
+      if (b.disabled || !isVisible(b)) return false;
+      const t = (getCleanButtonLabel(b) + ' ' + (b.getAttribute('aria-label') || '')).toLowerCase();
+      return /\b(done|dismiss|close)\b/.test(t);
+    });
+    if (doneBtn) {
+      dispatchHumanLikeClick(doneBtn);
+    }
+    return { state: 'application_sent_confirmed' };
   }
 
   const modal = findEasyApplyModal();
@@ -586,64 +790,99 @@ function mainWorldInspectAndPrepare(opts) {
   const filledCount = fillModalFields(modal);
   const modalText = getVisibleDeepText(modal);
 
-  // Check if our custom PDF is ALREADY listed in the modal's resume radio list (and make sure it is selected!)
+  // Check if our custom Tailored CV PDF is listed in the modal's resume radio list (and make sure its green card is checked!)
+  let matchedAttachedFilename = '';
   if (!forceAttach && Array.isArray(checkFilenames)) {
     for (const fn of checkFilenames) {
-      if (fn && modalText.includes(fn)) {
+      if (!fn) continue;
+      const stem = String(fn).replace(/\.pdf$/i, '');
+      if (modalText.includes(fn) || (stem.length > 6 && modalText.includes(stem))) {
         const radios = queryAllDeep('input[type="radio"]', modal);
         for (const r of radios) {
           const card = r.closest('div, label, li');
           const cardTxt = getVisibleDeepText(card || r);
-          if (cardTxt.includes(fn) && !r.checked) {
+          if ((cardTxt.includes(fn) || (stem.length > 6 && cardTxt.includes(stem))) && !r.checked) {
             dispatchHumanLikeClick(r);
           }
         }
-        return { state: 'already_attached', filename: fn, company, filledCount };
+        matchedAttachedFilename = fn;
+        break;
       }
     }
   }
 
-  if (isOnResumeUploadStep(modal, modalText)) {
+  const isResumeReadyToAdvance = Boolean(matchedAttachedFilename || resumeAlreadyAttached);
+
+  // If our Tailored CV is NOT attached yet and we are on the Resume upload step -> upload it FIRST before ever clicking Next/Review/Submit!
+  if (!isResumeReadyToAdvance && isOnResumeUploadStep(modal, modalText)) {
     return { state: 'ready_for_file_upload', company, filledCount };
   }
 
-  // Step 1 ("Contact info") or other pre-Resume step -> click the blue "Next" button automatically!
+  const validationErr = getVisibleValidationError(modal);
+  if (validationErr) {
+    return {
+      state: 'needs_user_input',
+      errorText: validationErr,
+      company,
+      filledCount,
+      filename: matchedAttachedFilename,
+    };
+  }
+
+  // AFTER Tailored CV is confirmed attached & selected, automatically advance Next -> Review -> Submit application!
+  if (isResumeReadyToAdvance && autoSubmitApplication) {
+    const submitBtn = findSubmitApplicationButton(modal);
+    if (submitBtn) {
+      const coords = dispatchHumanLikeClick(submitBtn);
+      return {
+        state: 'submitted_application',
+        x: coords.x,
+        y: coords.y,
+        filename: matchedAttachedFilename,
+        company,
+        filledCount,
+      };
+    }
+
+    const reviewBtn = findReviewButton(modal);
+    if (reviewBtn) {
+      const coords = dispatchHumanLikeClick(reviewBtn);
+      return {
+        state: 'advanced_post_resume',
+        buttonClicked: 'Review',
+        x: coords.x,
+        y: coords.y,
+        filename: matchedAttachedFilename,
+        company,
+        filledCount,
+      };
+    }
+
+    const postNextBtn = findNextButton(modal);
+    if (postNextBtn) {
+      const coords = dispatchHumanLikeClick(postNextBtn);
+      return {
+        state: 'advanced_post_resume',
+        buttonClicked: 'Next',
+        x: coords.x,
+        y: coords.y,
+        filename: matchedAttachedFilename,
+        company,
+        filledCount,
+      };
+    }
+  }
+
+  if (matchedAttachedFilename) {
+    return { state: 'already_attached', filename: matchedAttachedFilename, company, filledCount };
+  }
+
+  // Pre-Resume step (e.g. Step 1 "Contact info") -> click the blue "Next" button automatically to reach the Resume step!
   if (autoAdvanceStep1) {
-    const errorEls = queryAllDeep(
-      '.artdeco-inline-feedback--error, .fb-dash-form-element__error-field, [data-test-form-element-error-messages]',
-      modal,
-    ).filter((e) => isVisible(e) && getVisibleDeepText(e).length > 2);
-
-    if (errorEls.length === 0) {
-      const explicitNext = queryAllDeep(
-        'button[data-easy-apply-next-button], button[aria-label*="Continue to next step" i]',
-        modal,
-      ).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true' && isVisible(b));
-
-      const genericNext =
-        explicitNext ||
-        queryAllDeep('button, [role="button"]', modal).find((b) => {
-          if (b.disabled || b.getAttribute('aria-disabled') === 'true' || !isVisible(b)) return false;
-          const clean = getCleanButtonLabel(b).toLowerCase();
-          const aria = (b.getAttribute('aria-label') || '').trim().toLowerCase();
-          const combined = `${clean} ${aria}`.trim();
-          if (
-            /\b(submit|review|back|previous|dismiss|close|cancel|save|discard|upload)\b/.test(combined)
-          ) {
-            return false;
-          }
-          return (
-            clean === 'next' ||
-            clean === 'continue' ||
-            /^next\b/.test(clean) ||
-            aria.includes('continue to next step')
-          );
-        });
-
-      if (genericNext) {
-        const coords = dispatchHumanLikeClick(genericNext);
-        return { state: 'advanced_step_1', x: coords.x, y: coords.y, company, filledCount };
-      }
+    const genericNext = findNextButton(modal);
+    if (genericNext) {
+      const coords = dispatchHumanLikeClick(genericNext);
+      return { state: 'advanced_step_1', x: coords.x, y: coords.y, company, filledCount };
     }
   }
 
@@ -1510,7 +1749,11 @@ function mainWorldScrapeLinkedInJob(opts) {
 }
 
 const STATE_PRIORITY = {
+  submitted_application: 120,
+  application_sent_confirmed: 115,
+  advanced_post_resume: 110,
   ready_for_file_upload: 100,
+  needs_user_input: 98,
   already_attached: 95,
   advanced_step_1: 80,
   clicked_easy_apply: 75,
@@ -1590,6 +1833,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               coverLetter: p.coverLetter || '',
               autoOpenEasyApply: Boolean(p.autoOpenEasyApply),
               autoAdvanceStep1: Boolean(p.autoAdvanceStep1),
+              autoSubmitApplication: Boolean(p.autoSubmitApplication),
+              resumeAlreadyAttached: Boolean(p.resumeAlreadyAttached),
               isSettingsPage: Boolean(p.isSettingsPage),
               forceAttach: Boolean(p.forceAttach),
             },
@@ -1612,7 +1857,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await dispatchNativeCdpClickAt(tabId, best.x, best.y);
         }
 
-        if (best.state === 'advanced_step_1' && p.useNativeCdpStepClick && best.x && best.y) {
+        if (
+          (best.state === 'advanced_step_1' ||
+            best.state === 'advanced_post_resume' ||
+            best.state === 'submitted_application') &&
+          p.useNativeCdpStepClick &&
+          best.x &&
+          best.y
+        ) {
           await dispatchNativeCdpClickAt(tabId, best.x, best.y);
         }
 

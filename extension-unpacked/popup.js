@@ -1,14 +1,22 @@
 const LIVE_STUDIO_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
 
 const chk = document.getElementById('handsfree-chk');
+const autoSubmitChk = document.getElementById('autosubmit-chk');
 
 chrome.storage.local.get(
-  ['rolecraftMasterProfile', 'rolecraftStudioUrl', 'rolecraftHandsFreeEasyApply'],
+  [
+    'rolecraftMasterProfile',
+    'rolecraftStudioUrl',
+    'rolecraftHandsFreeEasyApply',
+    'rolecraftAutoSubmitEasyApply',
+  ],
   (res) => {
     const connEl = document.getElementById('conn');
     const prof = res?.rolecraftMasterProfile;
     const handsFree = res?.rolecraftHandsFreeEasyApply !== false;
+    const autoSubmit = res?.rolecraftAutoSubmitEasyApply !== false;
     chk.checked = handsFree;
+    if (autoSubmitChk) autoSubmitChk.checked = autoSubmit;
 
     if (prof && (prof.full_name || prof.master_cv_text)) {
       connEl.className = 'pill ok';
@@ -27,6 +35,12 @@ chrome.storage.local.get(
 chk.onchange = () => {
   chrome.storage.local.set({ rolecraftHandsFreeEasyApply: chk.checked });
 };
+
+if (autoSubmitChk) {
+  autoSubmitChk.onchange = () => {
+    chrome.storage.local.set({ rolecraftAutoSubmitEasyApply: autoSubmitChk.checked });
+  };
+}
 
 document.getElementById('create-new-cv-btn').onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

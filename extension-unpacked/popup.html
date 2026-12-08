@@ -85,15 +85,19 @@
   </style>
 </head>
 <body>
-  <div class="title">RoleCraft Auto-Pilot v0.8.0</div>
-  <div class="sub">Scans the full Job Description behind <strong>... more</strong>, crafts a clean executive CV (<strong>Company_YourName_CV.pdf</strong>), and runs <strong>Easy Apply → Next → Upload resume</strong>.</div>
+  <div class="title">RoleCraft Auto-Pilot v0.9.0</div>
+  <div class="sub">Scans the full Job Description behind <strong>... more</strong>, crafts a clean executive CV (<strong>Company_YourName_CV.pdf</strong>), and runs <strong>Easy Apply → Next → Upload resume → Submit application</strong>.</div>
   <div id="conn" class="pill ok">✓ Checking synced Master CV…</div>
-  <label class="toggle-row" for="handsfree-chk">
+  <label class="toggle-row" for="handsfree-chk" style="margin-bottom:6px;">
     <span>🤖 Auto-Click Easy Apply &amp; Upload CV</span>
     <input id="handsfree-chk" type="checkbox" checked />
   </label>
+  <label class="toggle-row" for="autosubmit-chk" style="background:#eef6ff;border-color:#bfd8f6;color:#0a4b94;">
+    <span>🚀 Auto-Click Submit Application</span>
+    <input id="autosubmit-chk" type="checkbox" checked />
+  </label>
   <button id="create-new-cv-btn" class="emerald" type="button">✨ Create New Tailored CV for This Role</button>
-  <button id="autofill-btn" class="primary" type="button">⚡ Click Easy Apply &amp; Upload ATS CV Now</button>
+  <button id="autofill-btn" class="primary" type="button">⚡ Easy Apply → Upload CV → Submit Now</button>
   <button id="open-studio-btn" class="secondary" type="button">Open RoleCraft Browser Studio</button>
   <script src="popup.js"></script>
 </body>

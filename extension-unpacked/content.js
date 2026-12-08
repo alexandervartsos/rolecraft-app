@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV11) return;
-  window.__rolecraftContentLoadedV11 = true;
+  if (window.__rolecraftContentLoadedV12) return;
+  window.__rolecraftContentLoadedV12 = true;
 
-  // Clean up any older v0.3-v0.7.3 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v0.8.0 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -12,19 +12,22 @@
   let minimized = false;
   let busy = false;
   let handsFreeEnabled = true;
+  let autoSubmitEnabled = true;
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot ON: Clicks "... more" to scan full JD & ATS score, then Easy Apply → Next → Upload resume.';
+    'Auto-Pilot ON: Scans full JD behind "... more", then Easy Apply → Next → Upload CV → Submit application.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
   let activeJobKey = '';
   let activeJobSwitchedAt = Date.now();
   let pdfAttachedSignature = '';
+  let applicationSubmittedSignature = '';
   let autoOpenArmed = false;
   let autoOpenAttempts = 0;
   let autoAdvanceAttempts = 0;
+  let postResumeAdvanceAttempts = 0;
   let attachInFlight = false;
   let autoBuildInFlight = false;
   let roleTitleOverride = '';
@@ -32,6 +35,7 @@
   let showRoleEditor = false;
   const autoTriggeredJobKeys = new Set();
   const expandedMoreJobKeys = new Set();
+  const submittedJobKeys = new Set();
 
   const STOP_WORDS = new Set([
     'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'will', 'are', 'our',
@@ -248,7 +252,9 @@
         txt.includes('resume') ||
         txt.includes('contact info') ||
         txt.includes('review your application') ||
-        txt.includes('submit application')
+        txt.includes('submit application') ||
+        txt.includes('application sent') ||
+        txt.includes('your application was sent')
       );
     });
   }
@@ -633,14 +639,16 @@
       showRoleEditor = false;
       cachedPackage = null;
       pdfAttachedSignature = '';
+      applicationSubmittedSignature = '';
       autoOpenArmed = false;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
+      postResumeAdvanceAttempts = 0;
       activeJobSwitchedAt = Date.now();
       statusTone = 'ok';
       statusText = handsFreeEnabled
-        ? `Auto-Pilot reading "${job.job_title}" JD — clicking Easy Apply → Next → Upload resume…`
-        : `✓ Read JD for ${job.job_title} at ${job.company_name} — click below to open Easy Apply & upload your CV.`;
+        ? `Auto-Pilot reading "${job.job_title}" JD — Easy Apply → Next → Upload CV${autoSubmitEnabled ? ' → Submit application' : ''}…`
+        : `✓ Read JD for ${job.job_title} at ${job.company_name} — click below to Easy Apply & upload your CV.`;
     }
     if (nextKey && !activeJobKey) {
       activeJobSwitchedAt = Date.now();
@@ -1529,6 +1537,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           useNativeCdpEasyApplyClick: Boolean(opts.useNativeCdpEasyApplyClick),
           useNativeCdpStepClick: Boolean(opts.useNativeCdpStepClick),
           autoAdvanceStep1: Boolean(opts.autoAdvanceStep1),
+          autoSubmitApplication: Boolean(opts.autoSubmitApplication),
+          resumeAlreadyAttached: Boolean(opts.resumeAlreadyAttached),
           isSettingsPage,
           forceAttach: Boolean(opts.forceAttach),
           ensureDownloadNow: Boolean(opts.ensureDownloadNow),
@@ -1552,6 +1562,41 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     const sig = packageSignature(pkg);
     const shownName = res.filename || res.downloadedFilename || pkg.pdf_filename;
 
+    if (res.state === 'submitted_application' || res.state === 'application_sent_confirmed') {
+      pdfAttachedSignature = sig;
+      applicationSubmittedSignature = sig;
+      if (pkg.job_key) {
+        submittedJobKeys.add(pkg.job_key);
+      }
+      autoOpenArmed = false;
+      autoOpenAttempts = 0;
+      autoAdvanceAttempts = 0;
+      postResumeAdvanceAttempts = 0;
+      chrome.storage.local.remove('rolecraftPendingDraft');
+      statusTone = 'ok';
+      statusText = `✓ Submitted application with "${shownName}"!`;
+      renderWidget();
+      return;
+    }
+
+    if (res.state === 'advanced_post_resume') {
+      pdfAttachedSignature = sig;
+      autoOpenArmed = false;
+      postResumeAdvanceAttempts += 1;
+      statusTone = 'ok';
+      statusText = `✓ Clicked ${res.buttonClicked || 'Next'} — advancing to Submit application with "${shownName}"…`;
+      renderWidget();
+      return;
+    }
+
+    if (res.state === 'needs_user_input') {
+      autoOpenArmed = false;
+      statusTone = '';
+      statusText = `Paused before Submit — answer LinkedIn's required field (${res.errorText || 'check modal'}), then RoleCraft will finish submitting "${shownName}"!`;
+      renderWidget();
+      return;
+    }
+
     if (res.state === 'attached' || res.state === 'already_attached') {
       pdfAttachedSignature = sig;
       autoOpenArmed = false;
@@ -1559,7 +1604,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       autoAdvanceAttempts = 0;
       chrome.storage.local.remove('rolecraftPendingDraft');
       statusTone = 'ok';
-      statusText = `✓ Selected "${shownName}" in LinkedIn Upload resume! Review & click Submit when ready.`;
+      statusText = autoSubmitEnabled
+        ? `✓ Selected "${shownName}" — clicking Submit application…`
+        : `✓ Selected "${shownName}" in LinkedIn Upload resume! Review & click Submit when ready.`;
       renderWidget();
       return;
     }
@@ -1570,8 +1617,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         autoOpenArmed = false;
       }
       autoAdvanceAttempts = 0;
+      postResumeAdvanceAttempts = 0;
       statusTone = 'ok';
-      statusText = `✓ Opened Easy Apply — clicking Next → Upload resume & selecting "${shownName}"…`;
+      statusText = `✓ Opened Easy Apply — clicking Next → Upload resume${autoSubmitEnabled ? ' → Submit application' : ''} for "${shownName}"…`;
       renderWidget();
       return;
     }
@@ -1580,7 +1628,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       autoOpenArmed = false;
       autoAdvanceAttempts += 1;
       statusTone = 'ok';
-      statusText = `✓ Clicked Next — clicking Upload resume & selecting "${shownName}"…`;
+      statusText = `✓ Clicked Next — clicking Upload resume${autoSubmitEnabled ? ' → Submit application' : ''} for "${shownName}"…`;
       renderWidget();
       return;
     }
@@ -1603,6 +1651,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     busy = true;
     cachedPackage = null;
     pdfAttachedSignature = '';
+    applicationSubmittedSignature = '';
+    postResumeAdvanceAttempts = 0;
     statusTone = '';
     statusText =
       'Re-scanning full Job Description & creating a brand-new Tailored CV for this role…';
@@ -1624,17 +1674,25 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         useNativeCdpEasyApplyClick: false,
         useNativeCdpStepClick: modalOpen,
         autoAdvanceStep1: modalOpen,
+        autoSubmitApplication: false,
+        resumeAlreadyAttached: false,
         forceAttach: true,
         ensureDownloadNow: true,
         forceFreshDownload: true,
         onlyWhenReadyToUpload: false,
       });
 
-      if (res && (res.state === 'attached' || res.state === 'already_attached' || res.state === 'advanced_step_1')) {
+      if (
+        res &&
+        (res.state === 'attached' ||
+          res.state === 'already_attached' ||
+          res.state === 'advanced_step_1' ||
+          res.state === 'submitted_application')
+      ) {
         handleDriverResult(pkg, res);
       } else {
         statusTone = 'ok';
-        statusText = `✓ Created & downloaded fresh Tailored CV "${pkg.pdf_filename}" (${pkg.match_score}% ATS for ${pkg.job_title})! Click Easy Apply below to upload it.`;
+        statusText = `✓ Created & downloaded fresh Tailored CV "${pkg.pdf_filename}" (${pkg.match_score}% ATS for ${pkg.job_title})! Click Easy Apply below to upload & submit.`;
       }
     } catch (err) {
       statusTone = 'err';
@@ -1649,6 +1707,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     if (busy) return;
     busy = true;
     pdfAttachedSignature = '';
+    applicationSubmittedSignature = '';
+    postResumeAdvanceAttempts = 0;
     statusTone = '';
     statusText =
       'Step 1/2: Clicking "... more" & scanning full Job Description for accurate ATS score & tailored CV…';
@@ -1665,16 +1725,19 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       autoOpenArmed = true;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
+      postResumeAdvanceAttempts = 0;
       statusTone = 'ok';
-      statusText = `Step 2/2: Full JD scanned (${(pkg.jd_chars_read || 0).toLocaleString()} chars · ${pkg.match_score}% ATS) — clicking Easy Apply → Next → Upload resume…`;
+      statusText = `Step 2/2: Full JD scanned (${(pkg.jd_chars_read || 0).toLocaleString()} chars · ${pkg.match_score}% ATS) — Easy Apply → Next → Upload CV${autoSubmitEnabled ? ' → Submit application' : ''}…`;
       renderWidget();
 
-      // Step 2: Now click Easy Apply -> Next -> Upload resume -> Select Company_YourName_CV.pdf!
+      // Step 2: Now click Easy Apply -> Next -> Upload resume -> Select Company_YourName_CV.pdf (-> Submit application)!
       const res = await executeDownloadAndUploadStep(pkg, {
         autoOpenEasyApply: true,
         useNativeCdpEasyApplyClick: false,
         useNativeCdpStepClick: false,
         autoAdvanceStep1: true,
+        autoSubmitApplication: autoSubmitEnabled,
+        resumeAlreadyAttached: false,
         forceAttach: true,
         ensureDownloadNow: true,
         forceFreshDownload: true,
@@ -1684,7 +1747,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       if (!res || res.state === 'no_modal') {
         statusTone = 'ok';
         statusText = res?.hasEasyApplyButton
-          ? `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload resume for "${pkg.pdf_filename}"…`
+          ? `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload resume${autoSubmitEnabled ? ' → Submit application' : ''} for "${pkg.pdf_filename}"…`
           : `✓ Full JD scanned (${pkg.match_score}% ATS) & downloaded "${pkg.pdf_filename}"! (External apply role — attach from your Downloads folder.)`;
         if (!res?.hasEasyApplyButton) {
           autoOpenArmed = false;
@@ -1715,7 +1778,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
 
   // Continuous Auto-Pilot watcher (every 600ms):
   // 1. Tracks when the user selects any LinkedIn job (clearing old job drafts immediately).
-  // 2. Automatically clicks Easy Apply -> Next -> Upload resume -> Selects the Role/Company-labelled CV!
+  // 2. Automatically clicks Easy Apply -> Next -> Upload resume -> Selects Company_YourName_CV.pdf -> Submit application!
   window.setInterval(async () => {
     const onJobsSurface =
       window.location.pathname.startsWith('/jobs') || hasVisibleEasyApplyModalLocal();
@@ -1745,7 +1808,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       ? Boolean(cachedPackage?.pdf_base64)
       : Boolean(cachedPackage?.pdf_base64 && cachedPackage.job_key === currentKey);
 
-    // Hands-Free Auto-Click Easy Apply trigger (fires at most ONCE per selected job so closing a modal never loops!)
+    // Hands-Free Auto-Click Easy Apply trigger (fires at most ONCE per selected job so closing/submitting a modal never loops!)
     const jdReadyForHandsFree =
       (currentJob.job_description || '').length >= 120 ||
       Date.now() - activeJobSwitchedAt >= 1200;
@@ -1759,6 +1822,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       !autoOpenArmed &&
       currentKey &&
       !autoTriggeredJobKeys.has(currentKey) &&
+      !submittedJobKeys.has(currentKey) &&
       jdReadyForHandsFree &&
       hasRealEasyApplyButtonLocal()
     ) {
@@ -1767,18 +1831,27 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       return;
     }
 
-    // If user manually opened Easy Apply (even with Hands-Free OFF), immediately build the role-labelled CV and run Next -> Upload resume!
-    if (modalOpen && !isSettingsPage && !pkgMatchesCurrentJob && !busy && !autoBuildInFlight) {
+    // If user manually opened Easy Apply (even with Hands-Free OFF), immediately build the role-labelled CV and run Next -> Upload resume (-> Submit application)!
+    if (
+      modalOpen &&
+      !isSettingsPage &&
+      !pkgMatchesCurrentJob &&
+      !submittedJobKeys.has(currentKey) &&
+      !busy &&
+      !autoBuildInFlight
+    ) {
       autoBuildInFlight = true;
       autoTriggeredJobKeys.add(currentKey);
       statusTone = 'ok';
-      statusText = `Reading "${currentJob.job_title}" JD — clicking Next → Upload resume…`;
+      statusText = `Reading "${currentJob.job_title}" JD — clicking Next → Upload resume${autoSubmitEnabled ? ' → Submit application' : ''}…`;
       renderWidget();
       try {
         const freshPkg = await createOptimisedAtsCvForActiveJob();
         cachedPackage = freshPkg;
         pdfAttachedSignature = '';
+        applicationSubmittedSignature = '';
         autoAdvanceAttempts = 0;
+        postResumeAdvanceAttempts = 0;
         renderWidget();
       } catch (err) {
         statusTone = 'err';
@@ -1815,26 +1888,42 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     }
 
     if (!modalOpen && !isSettingsPage && !autoOpenArmed) {
-      if (pdfAttachedSignature || autoAdvanceAttempts > 0) {
+      if (pdfAttachedSignature || autoAdvanceAttempts > 0 || postResumeAdvanceAttempts > 0) {
         pdfAttachedSignature = '';
         autoAdvanceAttempts = 0;
+        postResumeAdvanceAttempts = 0;
       }
       return;
     }
 
     const sig = packageSignature(cachedPackage);
-    if (pdfAttachedSignature === sig && !autoOpenArmed) {
-      return;
+    const cvAlreadyAttached = pdfAttachedSignature === sig;
+    const appAlreadySubmitted = applicationSubmittedSignature === sig;
+
+    if (cvAlreadyAttached && !autoOpenArmed) {
+      // Stop once we either submitted (and dismissed any post-submit confirmation dialog) OR if Auto-Submit is turned OFF!
+      if (!autoSubmitEnabled || isSettingsPage || postResumeAdvanceAttempts >= 12) {
+        return;
+      }
+      if (appAlreadySubmitted && !modalOpen) {
+        return;
+      }
     }
 
-    // Whenever Easy Apply is open and CV isn't attached yet, ALWAYS click Next (up to 6 pre-Resume steps) -> Upload resume -> Select CV!
-    const shouldAdvancePreResumeSteps = modalOpen && !isSettingsPage && autoAdvanceAttempts < 6;
+    const shouldAdvancePreResumeSteps =
+      modalOpen && !isSettingsPage && !cvAlreadyAttached && autoAdvanceAttempts < 6;
+    const shouldAdvanceAndSubmitPostResume =
+      modalOpen && !isSettingsPage && cvAlreadyAttached && autoSubmitEnabled && postResumeAdvanceAttempts < 12;
 
     const res = await executeDownloadAndUploadStep(cachedPackage, {
       autoOpenEasyApply: autoOpenArmed,
       useNativeCdpEasyApplyClick: autoOpenArmed && autoOpenAttempts >= 1,
-      useNativeCdpStepClick: shouldAdvancePreResumeSteps && autoAdvanceAttempts >= 1,
+      useNativeCdpStepClick:
+        (shouldAdvancePreResumeSteps && autoAdvanceAttempts >= 1) ||
+        (shouldAdvanceAndSubmitPostResume && postResumeAdvanceAttempts >= 1),
       autoAdvanceStep1: shouldAdvancePreResumeSteps,
+      autoSubmitApplication: autoSubmitEnabled && !isSettingsPage,
+      resumeAlreadyAttached: cvAlreadyAttached,
       forceAttach: false,
       ensureDownloadNow: false,
       onlyWhenReadyToUpload: true,
@@ -1872,13 +1961,22 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     const currentJob = syncActiveJobState();
 
     chrome.storage.local.get(
-      ['rolecraftPendingDraft', 'rolecraftLatestDraft', 'rolecraftHandsFreeEasyApply', 'rolecraftMasterProfile'],
+      [
+        'rolecraftPendingDraft',
+        'rolecraftLatestDraft',
+        'rolecraftHandsFreeEasyApply',
+        'rolecraftAutoSubmitEasyApply',
+        'rolecraftMasterProfile',
+      ],
       (res) => {
         if (res?.rolecraftMasterProfile?.full_name) {
           syncedCandidateName = String(res.rolecraftMasterProfile.full_name).trim();
         }
         if (typeof res?.rolecraftHandsFreeEasyApply === 'boolean') {
           handsFreeEnabled = res.rolecraftHandsFreeEasyApply;
+        }
+        if (typeof res?.rolecraftAutoSubmitEasyApply === 'boolean') {
+          autoSubmitEnabled = res.rolecraftAutoSubmitEasyApply;
         }
         studioLatestDraft = res?.rolecraftLatestDraft || null;
         const pending = res?.rolecraftPendingDraft;
@@ -1896,20 +1994,24 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             job_key: jobKey,
           };
           pdfAttachedSignature = '';
+          applicationSubmittedSignature = '';
           minimized = false;
 
           if (wantsSyncResumes || wantsAutoAttach || pending.autoOpenEasyApply) {
             autoOpenArmed = !wantsSyncResumes;
             autoOpenAttempts = 0;
             autoAdvanceAttempts = 0;
+            postResumeAdvanceAttempts = 0;
             statusTone = 'ok';
             statusText = wantsSyncResumes
               ? `Uploading "${cachedPackage.pdf_filename}" into your LinkedIn Saved Resumes…`
-              : `Clicking Easy Apply → Next → Upload resume for "${cachedPackage.pdf_filename}"…`;
+              : `Easy Apply → Next → Upload resume${autoSubmitEnabled ? ' → Submit application' : ''} for "${cachedPackage.pdf_filename}"…`;
             renderWidget();
             void executeDownloadAndUploadStep(cachedPackage, {
               autoOpenEasyApply: autoOpenArmed,
               autoAdvanceStep1: !wantsSyncResumes,
+              autoSubmitApplication: !wantsSyncResumes && autoSubmitEnabled,
+              resumeAlreadyAttached: false,
               forceAttach: true,
               ensureDownloadNow: true,
               onlyWhenReadyToUpload: false,
@@ -1923,7 +2025,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             job_key: computeJobKey(currentJob),
           };
           statusTone = 'ok';
-          statusText = `✓ CV "${cachedPackage.pdf_filename}" ready — opening Easy Apply → Next → Upload resume!`;
+          statusText = `✓ CV "${cachedPackage.pdf_filename}" ready — Easy Apply → Next → Upload resume${autoSubmitEnabled ? ' → Submit application' : ''}!`;
         }
 
         renderWidget();
@@ -1940,6 +2042,10 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       }
       if (changes.rolecraftHandsFreeEasyApply !== undefined) {
         handsFreeEnabled = changes.rolecraftHandsFreeEasyApply.newValue !== false;
+        renderWidget();
+      }
+      if (changes.rolecraftAutoSubmitEasyApply !== undefined) {
+        autoSubmitEnabled = changes.rolecraftAutoSubmitEasyApply.newValue !== false;
         renderWidget();
       }
 
@@ -1962,17 +2068,21 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         job_key: jobKey,
       };
       pdfAttachedSignature = '';
+      applicationSubmittedSignature = '';
       minimized = false;
       autoOpenArmed = !isSettingsPage;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
+      postResumeAdvanceAttempts = 0;
       statusTone = 'ok';
-      statusText = `Clicking Easy Apply → Next → Upload resume for "${cachedPackage.pdf_filename}"…`;
+      statusText = `Easy Apply → Next → Upload resume${autoSubmitEnabled ? ' → Submit application' : ''} for "${cachedPackage.pdf_filename}"…`;
       renderWidget();
 
       void executeDownloadAndUploadStep(cachedPackage, {
         autoOpenEasyApply: autoOpenArmed,
         autoAdvanceStep1: !isSettingsPage,
+        autoSubmitApplication: !isSettingsPage && autoSubmitEnabled,
+        resumeAlreadyAttached: false,
         forceAttach: true,
         ensureDownloadNow: true,
         onlyWhenReadyToUpload: false,
@@ -2053,7 +2163,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v0.8.0</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v0.9.0</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -2087,9 +2197,14 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           ${
             !isSettingsPage
               ? `
-            <label style="display:flex;align-items:center;justify-content:space-between;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:6px 9px;margin-bottom:2px;font-size:11.5px;font-weight:600;cursor:pointer;">
+            <label style="display:flex;align-items:center;justify-content:space-between;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:5px 9px;font-size:11.5px;font-weight:600;cursor:pointer;">
               <span>Auto-Click Easy Apply → Next → Upload CV</span>
               <input id="rc-handsfree-toggle" type="checkbox" ${handsFreeEnabled ? 'checked' : ''} />
+            </label>
+
+            <label style="display:flex;align-items:center;justify-content:space-between;background:#eef6ff;border:1px solid #bfd8f6;border-radius:6px;padding:5px 9px;margin-bottom:2px;font-size:11.5px;font-weight:600;color:#0a4b94;cursor:pointer;">
+              <span>🚀 Auto-Click Submit Application</span>
+              <input id="rc-autosubmit-toggle" type="checkbox" ${autoSubmitEnabled ? 'checked' : ''} />
             </label>
 
             <button id="rc-create-new-cv-btn" class="rc-ext-btn rc-ext-btn-success" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} title="Re-scan the full Job Description and create & download a fresh Tailored CV specifically for this role">
@@ -2103,8 +2218,10 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             <button id="rc-tailor-fill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''}>
               ${
                 busy || autoBuildInFlight
-                  ? 'Clicking Next → Upload resume…'
-                  : '⚡ Easy Apply → Next → Upload Tailored CV'
+                  ? 'Uploading CV & Submitting…'
+                  : autoSubmitEnabled
+                    ? '⚡ Easy Apply → Upload CV → Submit Application'
+                    : '⚡ Easy Apply → Next → Upload Tailored CV'
               }
             </button>
           `
@@ -2114,7 +2231,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           ${
             !isSettingsPage && hasListCards
               ? `
-            <button id="rc-next-job-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" ${busy ? 'disabled' : ''} title="Select the next unapplied Easy Apply job in LinkedIn's left list and automatically tailor & upload your CV">
+            <button id="rc-next-job-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" ${busy ? 'disabled' : ''} title="Select the next unapplied Easy Apply job in LinkedIn's left list and automatically tailor, upload & submit your CV">
               ⏭ Next Easy Apply Role → Auto-Apply
             </button>
           `
@@ -2125,8 +2242,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             activePkg
               ? `
             <div class="rc-ext-row">
-              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Click Next -> Upload resume and select ${escAttr(activePkg.pdf_filename)}">
-                📎 Next &amp; Upload CV
+              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Upload ${escAttr(activePkg.pdf_filename)} and click Submit application">
+                🚀 Upload &amp; Submit
               </button>
               <button id="rc-dl-pdf-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button">
                 Download .PDF
@@ -2179,6 +2296,18 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       };
     }
 
+    const asToggle = document.getElementById('rc-autosubmit-toggle');
+    if (asToggle) {
+      asToggle.onchange = () => {
+        autoSubmitEnabled = Boolean(asToggle.checked);
+        chrome.storage.local.set({ rolecraftAutoSubmitEasyApply: autoSubmitEnabled });
+        if (autoSubmitEnabled) {
+          postResumeAdvanceAttempts = 0;
+        }
+        renderWidget();
+      };
+    }
+
     const createNewCvBtn = document.getElementById('rc-create-new-cv-btn');
     if (createNewCvBtn) {
       createNewCvBtn.onclick = () => {
@@ -2199,6 +2328,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         if (rEl && rEl.value.trim()) roleTitleOverride = rEl.value.trim();
         if (cEl && cEl.value.trim()) companyNameOverride = cEl.value.trim();
         showRoleEditor = false;
+        submittedJobKeys.delete(currentJobKey);
         void runReadJdCreateAtsCvAndUpload();
       };
     }
@@ -2211,7 +2341,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           handsFreeEnabled = true;
           chrome.storage.local.set({ rolecraftHandsFreeEasyApply: true });
           statusTone = 'ok';
-          statusText = 'Selected next Easy Apply role — clicking Easy Apply → Next → Upload resume…';
+          statusText = `Selected next Easy Apply role — Easy Apply → Upload CV${autoSubmitEnabled ? ' → Submit application' : ''}…`;
           renderWidget();
         }
       };
@@ -2222,13 +2352,18 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       stepBtn.onclick = () => {
         if (!activePkg) return;
         autoAdvanceAttempts = 0;
+        postResumeAdvanceAttempts = 0;
+        applicationSubmittedSignature = '';
+        const cvAlreadyOn = pdfAttachedSignature === packageSignature(activePkg);
         void executeDownloadAndUploadStep(activePkg, {
           autoOpenEasyApply: true,
           autoAdvanceStep1: true,
+          autoSubmitApplication: true,
+          resumeAlreadyAttached: cvAlreadyOn,
           useNativeCdpStepClick: true,
-          forceAttach: true,
-          ensureDownloadNow: true,
-          onlyWhenReadyToUpload: false,
+          forceAttach: !cvAlreadyOn,
+          ensureDownloadNow: !cvAlreadyOn,
+          onlyWhenReadyToUpload: cvAlreadyOn,
         }).then((r) => handleDriverResult(activePkg, r));
       };
     }
@@ -2273,9 +2408,11 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       scrapedJobCache = null;
       cachedPackage = null;
       pdfAttachedSignature = '';
+      applicationSubmittedSignature = '';
       autoOpenArmed = false;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
+      postResumeAdvanceAttempts = 0;
       if (window.location.pathname.startsWith('/jobs')) {
         scheduleStaggeredScrapes();
         loadInitialDraftsAndCheckAutoAttach();
