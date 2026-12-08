@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV10) return;
-  window.__rolecraftContentLoadedV10 = true;
+  if (window.__rolecraftContentLoadedV11) return;
+  window.__rolecraftContentLoadedV11 = true;
 
-  // Clean up any older v0.3-v0.7.2 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v0.7.3 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -27,6 +27,9 @@
   let autoAdvanceAttempts = 0;
   let attachInFlight = false;
   let autoBuildInFlight = false;
+  let roleTitleOverride = '';
+  let companyNameOverride = '';
+  let showRoleEditor = false;
   const autoTriggeredJobKeys = new Set();
   const expandedMoreJobKeys = new Set();
 
@@ -41,6 +44,15 @@
   function isInvalidScrapedJobTitle(raw) {
     const t = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!t || t.length < 3 || t.length > 120) return true;
+    // Reject dates / timestamps mistaken for role titles (e.g. "May 2024", "2023 - Present")
+    if (
+      /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}\b/i.test(
+        t,
+      ) ||
+      /^(?:19|20)\d{2}\s*(?:[-–—]|\bto\b)/i.test(t)
+    ) {
+      return true;
+    }
     // Reject salary / compensation pills (e.g. "40K GBP/yr - 48K GBP/yr", "£40,000 - £48,000/yr")
     if (
       /\b(?:gbp|usd|eur|cad|aud)\b/i.test(t) ||
@@ -52,20 +64,21 @@
       return true;
     }
     if (
-      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$|linkedin role$|target role$|full[- ]time$|part[- ]time$|contract$|temporary$|permanent$|internship$|hybrid$|remote$|on[- ]site$|actively reviewing|promoted by|responses managed|\d+\+?\s+applicants)/i.test(
+      /^(apply to |about the (?:job|company)|life at\b|meet the hiring team|how your profile|how you (?:match|fit|compare)|help us improve|give feedback|share feedback|report this job|is this job|are these results|did you find|rate this|tell us|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|jobs you might|other jobs|related jobs|people also viewed|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|job alert|create alert|sign in|join now|skip to|notifications\b|messaging\b|resume\b|contact info|easy apply$|save$|saved$|share$|follow$|following$|linkedin role$|target role$|full[- ]time$|part[- ]time$|contract$|temporary$|permanent$|internship$|hybrid$|remote$|on[- ]site$|actively reviewing|promoted by|responses managed|\d+\+?\s+applicants|\d+\s+(?:minute|hour|day|week|month)s?\s+ago)/i.test(
         t,
       )
     ) {
       return true;
     }
     if (
-      /\b(?:use ai to|assess how you fit|with ai|ai-powered job|job search faster|try premium|hiring team|profile and resume|match details)\b/i.test(
+      /\b(?:help us improve|improve linkedin|use ai to|assess how you fit|with ai|ai-powered job|job search faster|try premium|reactivate premium|hiring team|profile and resume|match details|are these results helpful|report this job|job alert)\b/i.test(
         t,
       )
     ) {
       return true;
     }
-    if (/^(?:ai|cv|resume|tailored|rolecraft)$/i.test(t)) {
+    if (/[?!]$/.test(t)) return true;
+    if (/^(?:ai|cv|resume|tailored|rolecraft|linkedin)$/i.test(t)) {
       return true;
     }
     return false;
@@ -275,14 +288,40 @@
       queryAllDeepLocal('.scaffold-layout__list, .jobs-search-results-list', document).length > 0;
     const scope = detailRoot || (!hasLeftRail ? document.querySelector('main') || document : document);
 
+    const isDirectJobViewPage = /^\/jobs\/view\//i.test(window.location.pathname || '');
+    const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
+    const docParts = cleanDocTitle
+      .split(/\s+[|–—]\s+|\s+-\s+/)
+      .map((s) => s.trim())
+      .filter(
+        (s) =>
+          s &&
+          !/^linkedin$/i.test(s) &&
+          !/^jobs$/i.test(s) &&
+          !/top job picks/i.test(s) &&
+          !isInvalidScrapedJobTitle(s),
+      );
+
     let domTitle = '';
 
-    // 1. FIRST check exact active jobId link (matches both /jobs/view/12345 and slugged /jobs/view/role-name-12345/)
-    if (jobId) {
+    // 1. On direct /jobs/view/<id>/ pages, LinkedIn's <title> ("Account Manager | Stonor Search | LinkedIn") is 100% canonical!
+    if (isDirectJobViewPage && docParts[0] && !isInvalidScrapedJobTitle(docParts[0])) {
+      domTitle = docParts[0];
+    }
+
+    // 2. Exact active jobId link (matches both /jobs/view/12345 and slugged /jobs/view/role-name-12345/)
+    if (!domTitle && jobId) {
       for (const lnk of queryAllDeepLocal(
         `a[href*="/jobs/view/"][href*="${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
         document,
       )) {
+        if (
+          lnk.closest?.(
+            'aside, footer, [class*="feedback"], [class*="survey"], [class*="upsell"], [class*="premium"]',
+          )
+        ) {
+          continue;
+        }
         const strong = lnk.querySelector('strong') || lnk;
         const t = (strong.innerText || strong.textContent || '')
           .split('\n')[0]
@@ -295,19 +334,26 @@
       }
     }
 
-    // 2. Explicit LinkedIn job-title selectors, then strictly filtered h1 / h2 inside the right detail pane
+    // 3. Explicit LinkedIn job-title selectors & h1 FIRST (before generic links or h2 inside the right detail pane)
     if (!domTitle) {
       for (const sel of [
         '.job-details-jobs-unified-top-card__job-title',
         '.jobs-unified-top-card__job-title',
         '.top-card-layout__title',
-        'a[href*="/jobs/view/"]',
         'h1',
+        '.job-details-jobs-unified-top-card__container--two-pane a[href*="/jobs/view/"]',
+        'a[href*="/jobs/view/"]',
         'h2',
       ]) {
         for (const el of queryAllDeepLocal(sel, scope)) {
           if (isInsideLeftSearchListLocal(el)) continue;
-          if (el.closest?.('aside, [class*="premium"], [class*="coach"], [class*="upsell"]')) continue;
+          if (
+            el.closest?.(
+              'aside, footer, [role="banner"], [role="alert"], [class*="premium"], [class*="coach"], [class*="upsell"], [class*="feedback"], [class*="survey"], [class*="similar"], [class*="footer"]',
+            )
+          ) {
+            continue;
+          }
           const t = (el.innerText || el.textContent || '')
             .split('\n')[0]
             .replace(/\s+/g, ' ')
@@ -321,23 +367,31 @@
       }
     }
 
-    let domComp = '';
-    for (const sel of [
-      '.job-details-jobs-unified-top-card__company-name',
-      '.jobs-unified-top-card__company-name',
-      '.topcard__org-name-link',
-      'a[href*="/company/"]',
-      'a[href*="/school/"]',
-    ]) {
-      for (const el of queryAllDeepLocal(sel, scope)) {
-        if (isInsideLeftSearchListLocal(el)) continue;
-        const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (t && t.length >= 2 && t.length <= 80 && !/^(follow|view page|learn more|company logo)$/i.test(t)) {
-          domComp = t;
-          break;
+    let domComp = isDirectJobViewPage && docParts[1] ? docParts[1] : '';
+    if (!domComp) {
+      for (const sel of [
+        '.job-details-jobs-unified-top-card__company-name',
+        '.jobs-unified-top-card__company-name',
+        '.topcard__org-name-link',
+        'a[href*="/company/"]',
+        'a[href*="/school/"]',
+      ]) {
+        for (const el of queryAllDeepLocal(sel, scope)) {
+          if (isInsideLeftSearchListLocal(el)) continue;
+          if (el.getAttribute('href')?.includes('/life')) continue;
+          const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+          if (
+            t &&
+            t.length >= 2 &&
+            t.length <= 80 &&
+            !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more)$/i.test(t)
+          ) {
+            domComp = t;
+            break;
+          }
         }
+        if (domComp) break;
       }
-      if (domComp) break;
     }
 
     const isInsideAboutCompanyLocal = (el) => {
@@ -448,20 +502,8 @@
     const cacheMatchesId =
       scrapedJobCache && (!jobId || !scrapedJobCache.job_id || scrapedJobCache.job_id === jobId);
 
-    const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
-    const docParts = cleanDocTitle
-      .split(/\s+[|–—-]\s+/)
-      .map((s) => s.trim())
-      .filter(
-        (s) =>
-          s &&
-          !/^linkedin$/i.test(s) &&
-          !/^jobs$/i.test(s) &&
-          !/top job picks/i.test(s) &&
-          !isInvalidScrapedJobTitle(s),
-      );
-
     let jobTitle =
+      roleTitleOverride.trim() ||
       domTitle ||
       (cacheMatchesId && scrapedJobCache?.job_title && !isInvalidScrapedJobTitle(scrapedJobCache.job_title)
         ? scrapedJobCache.job_title
@@ -470,6 +512,7 @@
       'LinkedIn Role';
 
     let companyName =
+      companyNameOverride.trim() ||
       modalCompany ||
       domComp ||
       (cacheMatchesId && scrapedJobCache?.company_name && scrapedJobCache.company_name !== 'Hiring Company'
@@ -575,10 +618,19 @@
   }
 
   function syncActiveJobState() {
+    const rawId = extractJobIdFromHref(window.location.href);
+    if (rawId && activeJobKey && activeJobKey.startsWith('id:') && activeJobKey !== `id:${rawId}`) {
+      roleTitleOverride = '';
+      companyNameOverride = '';
+      showRoleEditor = false;
+    }
     const job = scrapeActiveJobLocal();
     const nextKey = computeJobKey(job);
     if (nextKey && activeJobKey && nextKey !== activeJobKey) {
-      // User switched to a DIFFERENT job on LinkedIn -> immediately drop old job's CV!
+      // User switched to a DIFFERENT job on LinkedIn -> immediately drop old job's CV & overrides!
+      roleTitleOverride = '';
+      companyNameOverride = '';
+      showRoleEditor = false;
       cachedPackage = null;
       pdfAttachedSignature = '';
       autoOpenArmed = false;
@@ -777,14 +829,24 @@
         if (dm && stripped.length <= 115) {
           const dateStr = dm[0].trim();
           const before = stripped.slice(0, dm.index || 0).replace(/[|—–,-]+\s*$/, '').trim();
-          const nextL = joined[i + 1] || '';
+          const after = stripped
+            .slice((dm.index || 0) + dm[0].length)
+            .replace(/^[|—–,-]+\s*/, '')
+            .trim();
+          const titleOnLine = before || after;
+          const nextL = (joined[i + 1] || '').trim();
           const afterNext = joined[i + 2] || '';
-          if (isCompanyLine(nextL) && (afterNext.startsWith('- ') || afterNext === '')) {
-            structured.push(`### ${before || 'Role'} — ${nextL.trim()} (${dateStr})`);
+          if (!titleOnLine && nextL && !nextL.startsWith('- ') && !nextL.startsWith('#')) {
+            structured.push(`### ${nextL} (${dateStr})`);
             i++;
             continue;
           }
-          structured.push(`### ${before && !/[—–|()]/.test(stripped) ? `${before} (${dateStr})` : stripped}`);
+          if (titleOnLine && isCompanyLine(nextL) && (afterNext.startsWith('- ') || afterNext === '')) {
+            structured.push(`### ${titleOnLine} — ${nextL} (${dateStr})`);
+            i++;
+            continue;
+          }
+          structured.push(`### ${titleOnLine && !/[—–|()]/.test(stripped) ? `${titleOnLine} (${dateStr})` : stripped}`);
           continue;
         }
       }
@@ -1040,25 +1102,88 @@
 
     const orderedSkills = prioritizedSkills.slice(0, 12);
 
+    // Parse & deduplicate metrics by numeric value (so "£8m" and "£8,000,000" NEVER appear twice, and currency is never mislabelled as "quality/efficiency gains"!)
+    const parseCurrencyValue = (m) => {
+      const numPart = parseFloat(m.replace(/[£$€,\s]/g, ''));
+      if (!Number.isFinite(numPart)) return NaN;
+      if (/\b(?:bn|billion)\b/i.test(m) || /bn$/i.test(m)) return numPart * 1e9;
+      if (/\b(?:m|million)\b/i.test(m) || /m$/i.test(m)) return numPart * 1e6;
+      if (/\bk\b/i.test(m) || /k$/i.test(m)) return numPart * 1e3;
+      return numPart;
+    };
+
     const rawMetrics =
-      healedMaster.match(/(?:£|\$|€)\s*\d[\d,.]*(?:\s*(?:k|m|bn))?|\b\d+(?:\.\d+)?%(?=\s|[.,;:)]|$)/gi) || [];
-    const verifiedMetrics = [];
+      healedMaster.match(/(?:£|\$|€)\s*\d[\d,.]*(?:\s*(?:k|m|bn|million|billion))?|\b\d+(?:\.\d+)?%(?=\s|[.,;:)]|$)/gi) || [];
+    const currencyMetrics = [];
+    const percentMetrics = [];
+
     for (const m of rawMetrics) {
       const n = m.replace(/\s+/g, ' ').trim();
-      if (!verifiedMetrics.some((x) => x.toLowerCase() === n.toLowerCase())) verifiedMetrics.push(n);
+      if (/^[£$€]/.test(n)) {
+        const val = parseCurrencyValue(n);
+        const dupIdx = currencyMetrics.findIndex((x) => {
+          const xv = parseCurrencyValue(x);
+          return (
+            x.toLowerCase() === n.toLowerCase() ||
+            (Number.isFinite(val) && Number.isFinite(xv) && Math.abs(val - xv) <= Math.max(1, val * 0.01))
+          );
+        });
+        if (dupIdx === -1) {
+          currencyMetrics.push(n);
+        } else if (n.length < currencyMetrics[dupIdx].length) {
+          // Prefer compact human-readable form like "£8m" over "£8,000,000"
+          currencyMetrics[dupIdx] = n;
+        }
+      } else if (/%$/.test(n)) {
+        if (!percentMetrics.some((x) => x.toLowerCase() === n.toLowerCase())) {
+          percentMetrics.push(n);
+        }
+      }
     }
-    verifiedMetrics.sort((a, b) => (/^[£$€]/.test(b) ? 1 : 0) - (/^[£$€]/.test(a) ? 1 : 0));
 
-    // Extract most recent role title from Master CV for natural positioning
-    let recentRoleTitle = (profile.headline || '').split('|')[0].trim() || 'Account & Operations Professional';
+    const verifiedMetrics = [...currencyMetrics, ...percentMetrics];
+
+    // Extract most recent role title from Master CV while stripping dates/employers and rejecting pure date headings ("### May 2024 - To date")!
+    const sanitizeExtractedRoleTitle = (raw) => {
+      const cleaned = String(raw || '')
+        .replace(EXT_DATE_RANGE_RE, '')
+        .replace(
+          /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(?:19|20)\d{2}\b/gi,
+          '',
+        )
+        .replace(/\b(?:19|20)\d{2}\b/g, '')
+        .replace(/\b(?:to\s+date|present|current)\b/gi, '')
+        .split(/\s+[—–|-]\s+|\s*\(/)[0]
+        .replace(/[|—–,()-]+\s*$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (
+        !cleaned ||
+        cleaned.length < 3 ||
+        cleaned.length > 60 ||
+        /^(?:role|position|title|job|candidate)$/i.test(cleaned) ||
+        isInvalidScrapedJobTitle(cleaned) ||
+        !/[A-Za-z]{3,}/.test(cleaned)
+      ) {
+        return '';
+      }
+      return cleaned;
+    };
+
+    let recentRoleTitle = '';
     for (const ln of healedMaster.split('\n')) {
       if (ln.startsWith('### ')) {
-        const rp = ln.slice(4).split(/\s+[—–|-]\s+|\s*\(/)[0].trim();
-        if (rp && rp.length <= 60) {
-          recentRoleTitle = rp;
+        const candidate = sanitizeExtractedRoleTitle(ln.slice(4));
+        if (candidate) {
+          recentRoleTitle = candidate;
           break;
         }
       }
+    }
+    if (!recentRoleTitle) {
+      recentRoleTitle =
+        sanitizeExtractedRoleTitle((profile.headline || '').split('|')[0]) ||
+        (roleTitle && !isInvalidScrapedJobTitle(roleTitle) ? roleTitle : 'Account Manager');
     }
 
     // Strip duplicate top H1/headline/summary/skills blocks from healedMaster
@@ -1124,16 +1249,20 @@
     flushBullets();
 
     const highlightSkills = orderedSkills.slice(0, 3).join(', ');
+    const topCurrency = currencyMetrics[0] || '';
+    const topPercent = percentMetrics[0] || '';
     const metricClause =
-      verifiedMetrics.length >= 2
-        ? ` (including verified ${verifiedMetrics[0]} operational scale and ${verifiedMetrics[1]} quality/efficiency gains)`
-        : verifiedMetrics.length === 1
-          ? ` (backed by verified ${verifiedMetrics[0]} commercial/operational impact)`
-          : '';
+      topCurrency && topPercent
+        ? `, including ${topCurrency} in annual account operations and ${topPercent} process improvements`
+        : topCurrency
+          ? `, including ${topCurrency} in annual commercial and account operations`
+          : topPercent
+            ? `, delivering ${topPercent} measured process and quality improvements`
+            : '';
 
     const execSummary = isCommercial
-      ? `Results-driven ${recentRoleTitle} bringing proven ownership of high-value client operations${metricClause} to the ${roleTitle} mandate${companyClean ? ` at ${companyClean}` : ''}. Trusted primary client partner experienced in leading regular account performance reviews, building multi-level relationships from frontline contacts to senior decision-makers, resolving issues swiftly to strengthen retention, and coordinating across internal operational teams so every customer commitment is delivered accurately and on time. Combines structured CRM and performance-tracking discipline with proactive commercial drive to protect existing revenue and expand key account activity.`
-      : `${recentRoleTitle} tailored for the ${roleTitle} mandate${companyClean ? ` at ${companyClean}` : ''}, bringing verified ownership across ${highlightSkills || 'end-to-end delivery and stakeholder management'}${metricClause}. Experienced in driving cross-functional accountability, resolving operational challenges proactively, and maintaining rigorous performance reporting.`;
+      ? `Experienced ${recentRoleTitle} with a proven track record managing high-value client relationships and end-to-end commercial operations${metricClause}. Trusted primary point of contact skilled in leading regular account reviews, engaging stakeholders from frontline teams to senior decision-makers, resolving issues swiftly to protect retention, and coordinating internal delivery teams so every client commitment is met on time. Brings structured CRM and pipeline discipline alongside proactive commercial drive to grow ${companyClean ? `${companyClean}'s` : 'key'} client accounts in the ${roleTitle} role.`
+      : `Experienced ${recentRoleTitle} aligned to the ${roleTitle} role${companyClean ? ` at ${companyClean}` : ''}, bringing proven ownership across ${highlightSkills || 'end-to-end delivery and stakeholder management'}${metricClause}. Skilled in driving cross-functional accountability, resolving operational challenges proactively, and maintaining clear performance reporting.`;
 
     const contacts = [
       profile.location,
@@ -1146,12 +1275,8 @@
       .filter(Boolean)
       .join(' • ');
 
-    const rolePrefix = roleTitle.toLowerCase().slice(0, 12);
-    const bannerPillars = orderedSkills
-      .filter((s) => !s.toLowerCase().startsWith(rolePrefix))
-      .slice(0, 3)
-      .join(' | ');
-    const bannerHeadline = bannerPillars ? `${roleTitle} | ${bannerPillars}` : roleTitle;
+    // Clean, executive top subtitle (ONLY the target role title — no pipe-stuffed keyword bar at the very top!)
+    const bannerHeadline = roleTitle;
 
     const skillsBlock =
       orderedSkills.length > 0 ? `\n## Core Competencies\n${orderedSkills.join(' • ')}\n` : '';
@@ -1160,7 +1285,7 @@
       ? bodyJoined
       : `## Professional Experience\n${bodyJoined}`;
 
-    const md = `# ${fullName}\n**${bannerHeadline}**\n${contacts}\n\n## Executive Summary\n${execSummary}\n${skillsBlock}\n${bodyCleaned}`;
+    const md = `# ${fullName}\n**${bannerHeadline}**\n${contacts}\n\n## Professional Summary\n${execSummary}\n${skillsBlock}\n${bodyCleaned}`;
     const safeFile = buildJobSpecificPdfFilename(fullName, roleTitle, companyClean);
 
     // Compute accurate multi-factor ATS Match Score across 100% of the expanded Job Description
@@ -1198,7 +1323,7 @@
       pdf_base64: compileSimplePdfBase64(md),
       cover_letter: `Dear ${companyClean ? `${companyClean} Hiring` : 'Hiring'} Team,\n\nI am writing to apply for the ${roleTitle} position${
         companyClean ? ` at ${companyClean}` : ''
-      }. Drawing on my verified track record as an ${recentRoleTitle} across ${highlightSkills || 'client relationship ownership and commercial delivery'}${metricClause}, I focus on building trusted multi-level stakeholder relationships, resolving challenges swiftly, and ensuring every customer commitment is delivered accurately and on time.\n\nSincerely,\n${fullName}`,
+      }. Drawing on my track record as an ${recentRoleTitle} across ${highlightSkills || 'client relationship ownership and commercial delivery'}${metricClause}, I focus on building trusted multi-level stakeholder relationships, resolving challenges swiftly, and ensuring every customer commitment is delivered accurately and on time.\n\nSincerely,\n${fullName}`,
       executive_summary: execSummary,
       fields: {
         full_name: fullName,
@@ -1276,10 +1401,15 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
   /**
    * Clicks "... more" AT MOST ONCE per job to expand & scan 100% of the active LinkedIn Job Description,
    * computes an accurate full-JD ATS score, and generates the tailored CV (<Company Name>_<UserName>_CV.pdf).
+   * When `forceFreshGeneration` is true, bypasses any cached Studio draft and creates a brand-new Tailored CV directly from the live JD!
    */
-  async function createOptimisedAtsCvForActiveJob() {
+  async function createOptimisedAtsCvForActiveJob(opts = {}) {
+    const forceFreshGeneration = Boolean(opts?.forceFreshGeneration);
     const preJob = syncActiveJobState();
     const preKey = computeJobKey(preJob);
+    if (forceFreshGeneration && preKey) {
+      expandedMoreJobKeys.delete(preKey);
+    }
     const shouldExpandMore = !preKey || !expandedMoreJobKeys.has(preKey);
     if (preKey) {
       expandedMoreJobKeys.add(preKey);
@@ -1290,6 +1420,12 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       await new Promise((r) => window.setTimeout(r, 240));
       job = await refreshMainWorldJobScrape(false);
     }
+    if (roleTitleOverride.trim()) {
+      job = { ...job, job_title: roleTitleOverride.trim() };
+    }
+    if (companyNameOverride.trim()) {
+      job = { ...job, company_name: companyNameOverride.trim() };
+    }
 
     const stored = await new Promise((resolve) =>
       chrome.storage.local.get(
@@ -1298,8 +1434,13 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       ),
     );
 
-    // 1. Only reuse a Studio draft if it explicitly matches THIS exact job_id / job_title + company
-    if (doesDraftMatchActiveJob(stored?.rolecraftLatestDraft, job)) {
+    // 1. Only reuse a Studio draft if NOT forcing fresh generation AND it explicitly matches THIS exact job_id / job_title + company
+    if (
+      !forceFreshGeneration &&
+      !roleTitleOverride.trim() &&
+      !companyNameOverride.trim() &&
+      doesDraftMatchActiveJob(stored?.rolecraftLatestDraft, job)
+    ) {
       return {
         ...stored.rolecraftLatestDraft,
         job_id: job.job_id || stored.rolecraftLatestDraft.job_id || '',
@@ -1352,7 +1493,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     const profile = stored?.rolecraftMasterProfile;
     if (!profile?.master_cv_text && !profile?.full_name) {
       throw new Error(
-        'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Easy Apply!',
+        'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Create New Tailored CV!',
       );
     }
 
@@ -1448,6 +1589,58 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       autoOpenArmed = false;
       statusTone = 'ok';
       statusText = `✓ CV "${shownName}" ready — selects automatically on Upload resume step!`;
+      renderWidget();
+    }
+  }
+
+  /**
+   * User-requested "Create New Tailored CV for This Role" button action:
+   * Force-rescans the full JD (discarding any stale cached CV), generates & downloads a brand-new
+   * <Company>_<UserName>_CV.pdf tailored cleanly to this role, and immediately attaches it if Easy Apply is open!
+   */
+  async function runCreateNewTailoredCvForJob() {
+    if (busy) return;
+    busy = true;
+    cachedPackage = null;
+    pdfAttachedSignature = '';
+    statusTone = '';
+    statusText =
+      'Re-scanning full Job Description & creating a brand-new Tailored CV for this role…';
+    renderWidget();
+
+    try {
+      await new Promise((resolve) =>
+        chrome.storage.local.remove(['rolecraftPendingDraft', 'rolecraftLatestDraft'], resolve),
+      );
+      studioLatestDraft = null;
+
+      const pkg = await createOptimisedAtsCvForActiveJob({ forceFreshGeneration: true });
+      cachedPackage = pkg;
+      autoTriggeredJobKeys.add(pkg.job_key || computeJobKey(syncActiveJobState()));
+
+      const modalOpen = hasVisibleEasyApplyModalLocal();
+      const res = await executeDownloadAndUploadStep(pkg, {
+        autoOpenEasyApply: false,
+        useNativeCdpEasyApplyClick: false,
+        useNativeCdpStepClick: modalOpen,
+        autoAdvanceStep1: modalOpen,
+        forceAttach: true,
+        ensureDownloadNow: true,
+        forceFreshDownload: true,
+        onlyWhenReadyToUpload: false,
+      });
+
+      if (res && (res.state === 'attached' || res.state === 'already_attached' || res.state === 'advanced_step_1')) {
+        handleDriverResult(pkg, res);
+      } else {
+        statusTone = 'ok';
+        statusText = `✓ Created & downloaded fresh Tailored CV "${pkg.pdf_filename}" (${pkg.match_score}% ATS for ${pkg.job_title})! Click Easy Apply below to upload it.`;
+      }
+    } catch (err) {
+      statusTone = 'err';
+      statusText = err instanceof Error ? err.message : 'Could not create new tailored CV.';
+    } finally {
+      busy = false;
       renderWidget();
     }
   }
@@ -1840,30 +2033,72 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         ? `✓ Full JD (${jdChars.toLocaleString()} chars)${activePkg?.match_score ? ` · ${activePkg.match_score}% ATS` : ''} · ${previewFilename}`
         : 'Expanding "... more" & scanning full Job Description…';
 
+    // Preserve user's focus inside the inline Role/Company editor when the 600ms watcher ticks!
+    if (showRoleEditor && root.contains(document.activeElement)) {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        return;
+      }
+    }
+
+    const escAttr = (s) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
     root.innerHTML = `
       <div class="rc-ext-card">
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v0.7.3</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v0.8.0</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
         <div class="rc-ext-body">
-          <div class="rc-ext-role" title="${activeJob.job_title} · ${activeJob.company_name}">
-            ${activeJob.job_title} · ${activeJob.company_name}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div class="rc-ext-role" style="flex:1;" title="${escAttr(activeJob.job_title)} · ${escAttr(activeJob.company_name)}">
+              ${escAttr(activeJob.job_title)} · ${escAttr(activeJob.company_name)}
+            </div>
+            ${
+              !isSettingsPage
+                ? `<button id="rc-edit-role-btn" type="button" style="background:none;border:1px solid #d0d7de;border-radius:4px;padding:2px 6px;font-size:10.5px;font-weight:600;color:#495869;cursor:pointer;flex-shrink:0;" title="Edit Target Role Title or Company Name">${showRoleEditor ? 'Close' : '✎ Edit Role'}</button>`
+                : ''
+            }
           </div>
+
+          ${
+            !isSettingsPage && showRoleEditor
+              ? `
+            <div style="display:flex;flex-direction:column;gap:5px;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:7px 8px;">
+              <input id="rc-role-input" type="text" value="${escAttr(roleTitleOverride || activeJob.job_title)}" placeholder="Target Job Title (e.g. Account Manager)" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
+              <input id="rc-comp-input" type="text" value="${escAttr(companyNameOverride || activeJob.company_name)}" placeholder="Company Name (e.g. Stonor Search)" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
+            </div>
+          `
+              : ''
+          }
+
           <div style="font-size:11px;color:#0f7043;font-weight:600;margin:-2px 0 4px 0;word-break:break-all;">
-            ${isSettingsPage ? 'LinkedIn Saved Resumes Page' : jdBadgeText}
+            ${isSettingsPage ? 'LinkedIn Saved Resumes Page' : escAttr(jdBadgeText)}
           </div>
 
           ${
             !isSettingsPage
               ? `
-            <label style="display:flex;align-items:center;justify-content:space-between;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:6px 9px;margin-bottom:4px;font-size:11.5px;font-weight:600;cursor:pointer;">
+            <label style="display:flex;align-items:center;justify-content:space-between;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:6px 9px;margin-bottom:2px;font-size:11.5px;font-weight:600;cursor:pointer;">
               <span>Auto-Click Easy Apply → Next → Upload CV</span>
               <input id="rc-handsfree-toggle" type="checkbox" ${handsFreeEnabled ? 'checked' : ''} />
             </label>
+
+            <button id="rc-create-new-cv-btn" class="rc-ext-btn rc-ext-btn-success" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} title="Re-scan the full Job Description and create & download a fresh Tailored CV specifically for this role">
+              ${
+                busy || autoBuildInFlight
+                  ? 'Creating Fresh Tailored CV…'
+                  : '✨ Create New Tailored CV for This Role'
+              }
+            </button>
 
             <button id="rc-tailor-fill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''}>
               ${
@@ -1890,7 +2125,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             activePkg
               ? `
             <div class="rc-ext-row">
-              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Click Next -> Upload resume and select ${activePkg.pdf_filename}">
+              <button id="rc-fill-step-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Click Next -> Upload resume and select ${escAttr(activePkg.pdf_filename)}">
                 📎 Next &amp; Upload CV
               </button>
               <button id="rc-dl-pdf-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button">
@@ -1901,7 +2136,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
               : ''
           }
 
-          <div class="rc-ext-status ${statusTone}">${statusText}</div>
+          <div class="rc-ext-status ${statusTone}">${escAttr(statusText)}</div>
         </div>
       </div>
     `;
@@ -1910,6 +2145,27 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       minimized = true;
       renderWidget();
     };
+
+    const editRoleBtn = document.getElementById('rc-edit-role-btn');
+    if (editRoleBtn) {
+      editRoleBtn.onclick = () => {
+        showRoleEditor = !showRoleEditor;
+        renderWidget();
+      };
+    }
+
+    const roleInp = document.getElementById('rc-role-input');
+    if (roleInp) {
+      roleInp.oninput = () => {
+        roleTitleOverride = roleInp.value;
+      };
+    }
+    const compInp = document.getElementById('rc-comp-input');
+    if (compInp) {
+      compInp.oninput = () => {
+        companyNameOverride = compInp.value;
+      };
+    }
 
     const hfToggle = document.getElementById('rc-handsfree-toggle');
     if (hfToggle) {
@@ -1923,8 +2179,29 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       };
     }
 
+    const createNewCvBtn = document.getElementById('rc-create-new-cv-btn');
+    if (createNewCvBtn) {
+      createNewCvBtn.onclick = () => {
+        const rEl = document.getElementById('rc-role-input');
+        const cEl = document.getElementById('rc-comp-input');
+        if (rEl && rEl.value.trim()) roleTitleOverride = rEl.value.trim();
+        if (cEl && cEl.value.trim()) companyNameOverride = cEl.value.trim();
+        showRoleEditor = false;
+        void runCreateNewTailoredCvForJob();
+      };
+    }
+
     const tailorBtn = document.getElementById('rc-tailor-fill-btn');
-    if (tailorBtn) tailorBtn.onclick = runReadJdCreateAtsCvAndUpload;
+    if (tailorBtn) {
+      tailorBtn.onclick = () => {
+        const rEl = document.getElementById('rc-role-input');
+        const cEl = document.getElementById('rc-comp-input');
+        if (rEl && rEl.value.trim()) roleTitleOverride = rEl.value.trim();
+        if (cEl && cEl.value.trim()) companyNameOverride = cEl.value.trim();
+        showRoleEditor = false;
+        void runReadJdCreateAtsCvAndUpload();
+      };
+    }
 
     const nextJobBtn = document.getElementById('rc-next-job-btn');
     if (nextJobBtn) {
@@ -1962,6 +2239,11 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.action === 'ROLECRAFT_CREATE_NEW_TAILORED_CV') {
+        minimized = false;
+        runCreateNewTailoredCvForJob().then(() => sendResponse({ ok: true }));
+        return true;
+      }
       if (msg?.action === 'ROLECRAFT_TRIGGER_AUTOFILL') {
         minimized = false;
         runReadJdCreateAtsCvAndUpload().then(() => sendResponse({ ok: true }));
@@ -1985,6 +2267,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
   window.setInterval(() => {
     if (window.location.href !== prevHref) {
       prevHref = window.location.href;
+      roleTitleOverride = '';
+      companyNameOverride = '';
+      showRoleEditor = false;
       scrapedJobCache = null;
       cachedPackage = null;
       pdfAttachedSignature = '';

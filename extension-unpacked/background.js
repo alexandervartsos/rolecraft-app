@@ -1290,6 +1290,15 @@ function mainWorldScrapeLinkedInJob(opts) {
   function isInvalidScrapedJobTitle(raw) {
     const t = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!t || t.length < 3 || t.length > 120) return true;
+    // Reject dates or timestamps mistaken for role titles (e.g. "May 2024", "2023 - Present")
+    if (
+      /^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{4}\b/i.test(
+        t,
+      ) ||
+      /^(?:19|20)\d{2}\s*(?:[-–—]|\bto\b)/i.test(t)
+    ) {
+      return true;
+    }
     if (
       /\b(?:gbp|usd|eur|cad|aud)\b/i.test(t) ||
       /[£$€]\s*\d/.test(t) ||
@@ -1300,33 +1309,61 @@ function mainWorldScrapeLinkedInJob(opts) {
       return true;
     }
     if (
-      /^(apply to |about the (?:job|company)|meet the hiring team|how your profile|how you (?:match|fit|compare)|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|notifications\b|messaging\b|resume\b|contact info|easy apply$|full[- ]time$|part[- ]time$|contract$|temporary$|permanent$|internship$|hybrid$|remote$|on[- ]site$|actively reviewing|promoted by|responses managed|\d+\+?\s+applicants)/i.test(
+      /^(apply to |about the (?:job|company)|life at\b|meet the hiring team|how your profile|how you (?:match|fit|compare)|help us improve|give feedback|share feedback|report this job|is this job|are these results|did you find|rate this|tell us|use ai\b|assess (?:your|how)|ai[- ]powered|ask ai\b|am i a good fit|show match|explore how|job search faster|try premium|unlock premium|people you can|similar jobs|more jobs|jobs you might|other jobs|related jobs|people also viewed|top job picks|jobs\b|recommended for you|search results|benefits found|set alert|job alert|create alert|sign in|join now|skip to|notifications\b|messaging\b|resume\b|contact info|easy apply$|save$|saved$|share$|follow$|following$|full[- ]time$|part[- ]time$|contract$|temporary$|permanent$|internship$|hybrid$|remote$|on[- ]site$|actively reviewing|promoted by|responses managed|\d+\+?\s+applicants|\d+\s+(?:minute|hour|day|week|month)s?\s+ago)/i.test(
         t,
       )
     ) {
       return true;
     }
     if (
-      /\b(?:use ai to|assess how you fit|with ai|ai-powered job|job search faster|try premium|hiring team|profile and resume|match details)\b/i.test(
+      /\b(?:help us improve|improve linkedin|use ai to|assess how you fit|with ai|ai-powered job|job search faster|try premium|reactivate premium|hiring team|profile and resume|match details|are these results helpful|report this job|job alert)\b/i.test(
         t,
       )
     ) {
       return true;
     }
-    if (/^(?:ai|cv|resume|tailored|rolecraft)$/i.test(t)) {
+    if (/[?!]$/.test(t)) return true;
+    if (/^(?:ai|cv|resume|tailored|rolecraft|linkedin)$/i.test(t)) {
       return true;
     }
     return false;
   }
 
+  const isDirectJobViewPage = /^\/jobs\/view\//i.test(window.location.pathname || '');
+  const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
+  const titleParts = cleanDocTitle
+    .split(/\s+[|–—]\s+|\s+-\s+/)
+    .map((s) => s.trim())
+    .filter(
+      (s) =>
+        s &&
+        !/^linkedin$/i.test(s) &&
+        !/^jobs$/i.test(s) &&
+        !/top job picks/i.test(s) &&
+        !isInvalidScrapedJobTitle(s),
+    );
+
   let jobTitle = '';
 
-  if (jobId) {
+  // 1. On direct /jobs/view/<id>/ pages, LinkedIn's <title> ("Account Manager | Stonor Search | LinkedIn") is 100% canonical!
+  if (isDirectJobViewPage && titleParts[0] && !isInvalidScrapedJobTitle(titleParts[0])) {
+    jobTitle = titleParts[0];
+  }
+
+  // 2. Exact active jobId link
+  if (!jobTitle && jobId) {
     const idLinks = queryAllInRoots(
       `a[href*="/jobs/view/"][href*="${jobId}"], [data-job-id="${jobId}"] a, [data-occludable-job-id="${jobId}"] a`,
       document,
     );
     for (const lnk of idLinks) {
+      if (
+        lnk.closest?.(
+          'aside, footer, [class*="feedback"], [class*="survey"], [class*="upsell"], [class*="premium"]',
+        )
+      ) {
+        continue;
+      }
       const strong = lnk.querySelector('strong') || lnk;
       const txt = (strong.innerText || strong.textContent || '')
         .split('\n')[0]
@@ -1339,20 +1376,28 @@ function mainWorldScrapeLinkedInJob(opts) {
     }
   }
 
+  // 3. Explicit LinkedIn job-header selectors & h1 FIRST (before generic a[href*="/jobs/view/"] or h2)
   if (!jobTitle) {
     const titleSelectors = [
       '.job-details-jobs-unified-top-card__job-title',
       '.jobs-unified-top-card__job-title',
       '.top-card-layout__title',
-      'a[href*="/jobs/view/"]',
       'h1',
+      '.job-details-jobs-unified-top-card__container--two-pane a[href*="/jobs/view/"]',
+      'a[href*="/jobs/view/"]',
       'h2',
     ];
     for (const sel of titleSelectors) {
       const candidates = queryAllInRoots(sel, searchScope);
       for (const el of candidates) {
-        if (isInsideLeftSearchList(el)) continue;
-        if (el.closest?.('aside, [class*="premium"], [class*="coach"], [class*="upsell"]')) continue;
+        if (isInsideLeftSearchList(el) || isInsideAboutTheCompany(el)) continue;
+        if (
+          el.closest?.(
+            'aside, footer, [role="banner"], [role="alert"], [class*="premium"], [class*="coach"], [class*="upsell"], [class*="feedback"], [class*="survey"], [class*="similar"], [class*="footer"]',
+          )
+        ) {
+          continue;
+        }
         const txt = (el.innerText || el.textContent || '')
           .split('\n')[0]
           .replace(/\s+/g, ' ')
@@ -1367,6 +1412,9 @@ function mainWorldScrapeLinkedInJob(opts) {
   }
 
   let companyName = modalCompany || '';
+  if (!companyName && isDirectJobViewPage && titleParts[1]) {
+    companyName = titleParts[1];
+  }
   if (!companyName) {
     const compSelectors = [
       '.job-details-jobs-unified-top-card__company-name',
@@ -1379,8 +1427,9 @@ function mainWorldScrapeLinkedInJob(opts) {
       const candidates = queryAllInRoots(sel, searchScope);
       for (const el of candidates) {
         if (isInsideLeftSearchList(el)) continue;
+        if (el.getAttribute('href')?.includes('/life')) continue;
         const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (txt && txt.length >= 2 && txt.length <= 80 && !/^(follow|view page|learn more|company logo)$/i.test(txt)) {
+        if (txt && txt.length >= 2 && txt.length <= 80 && !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more)$/i.test(txt)) {
           companyName = txt;
           break;
         }
@@ -1425,19 +1474,6 @@ function mainWorldScrapeLinkedInJob(opts) {
   jobDescription = jobDescription
     .replace(/(?:\s*(?:\.{2,3}|…)\s*(?:more|less)|\s*\b(?:show|see)\s+(?:more|less))$/i, '')
     .trim();
-
-  const cleanDocTitle = (document.title || '').replace(/^\(\d+\)\s*/, '').trim();
-  const titleParts = cleanDocTitle
-    .split(/\s+[|–—-]\s+/)
-    .map((s) => s.trim())
-    .filter(
-      (s) =>
-        s &&
-        !/^linkedin$/i.test(s) &&
-        !/^jobs$/i.test(s) &&
-        !/top job picks/i.test(s) &&
-        !isInvalidScrapedJobTitle(s),
-    );
 
   const easyApplyCandidates = queryAllInRoots(
     'button.jobs-apply-button, .jobs-apply-button--top-card button, [data-live-test-job-apply-button], button[aria-label*="Easy Apply" i], button, [role="button"]:not(a)',

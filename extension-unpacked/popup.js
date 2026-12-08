@@ -28,6 +28,14 @@ chk.onchange = () => {
   chrome.storage.local.set({ rolecraftHandsFreeEasyApply: chk.checked });
 };
 
+document.getElementById('create-new-cv-btn').onclick = async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) {
+    chrome.tabs.sendMessage(tab.id, { action: 'ROLECRAFT_CREATE_NEW_TAILORED_CV' });
+    window.close();
+  }
+};
+
 document.getElementById('autofill-btn').onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id) {

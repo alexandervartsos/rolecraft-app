@@ -72,6 +72,11 @@
       background: #771331;
       color: #fff;
     }
+    .emerald {
+      background: #eafaf2;
+      border-color: #b6e7cf;
+      color: #0f7043;
+    }
     .secondary {
       background: #fff;
       border-color: #c4cdd6;
@@ -80,13 +85,14 @@
   </style>
 </head>
 <body>
-  <div class="title">RoleCraft Auto-Pilot v0.7.3</div>
-  <div class="sub">Clicks <strong>... more</strong> to scan the full Job Description for an accurate ATS score &amp; tailored CV (<strong>Company_YourName_CV.pdf</strong>), then runs <strong>Easy Apply → Next → Upload resume</strong>.</div>
+  <div class="title">RoleCraft Auto-Pilot v0.8.0</div>
+  <div class="sub">Scans the full Job Description behind <strong>... more</strong>, crafts a clean executive CV (<strong>Company_YourName_CV.pdf</strong>), and runs <strong>Easy Apply → Next → Upload resume</strong>.</div>
   <div id="conn" class="pill ok">✓ Checking synced Master CV…</div>
   <label class="toggle-row" for="handsfree-chk">
     <span>🤖 Auto-Click Easy Apply &amp; Upload CV</span>
     <input id="handsfree-chk" type="checkbox" checked />
   </label>
+  <button id="create-new-cv-btn" class="emerald" type="button">✨ Create New Tailored CV for This Role</button>
   <button id="autofill-btn" class="primary" type="button">⚡ Click Easy Apply &amp; Upload ATS CV Now</button>
   <button id="open-studio-btn" class="secondary" type="button">Open RoleCraft Browser Studio</button>
   <script src="popup.js"></script>
