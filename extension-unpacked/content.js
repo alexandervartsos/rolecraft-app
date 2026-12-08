@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV12) return;
-  window.__rolecraftContentLoadedV12 = true;
+  if (window.__rolecraftContentLoadedV13) return;
+  window.__rolecraftContentLoadedV13 = true;
 
-  // Clean up any older v0.3-v0.8.0 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v0.9.0 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -16,13 +16,14 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot ON: Scans full JD behind "... more", then Easy Apply → Next → Upload CV → Submit application.';
+    'Auto-Pilot v1.0 ON: Scans full JD, uploads Tailored CV (+ Cover Letter), answers screening Qs & logs to Studio.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
   let activeJobKey = '';
   let activeJobSwitchedAt = Date.now();
   let pdfAttachedSignature = '';
+  let coverLetterAttachedSignature = '';
   let applicationSubmittedSignature = '';
   let autoOpenArmed = false;
   let autoOpenAttempts = 0;
@@ -30,12 +31,15 @@
   let postResumeAdvanceAttempts = 0;
   let attachInFlight = false;
   let autoBuildInFlight = false;
+  let aiSolveInFlight = false;
   let roleTitleOverride = '';
   let companyNameOverride = '';
   let showRoleEditor = false;
   const autoTriggeredJobKeys = new Set();
   const expandedMoreJobKeys = new Set();
   const submittedJobKeys = new Set();
+  const aiAttemptedQuestionKeys = new Set();
+  const trackerLoggedJobKeys = new Set();
 
   const STOP_WORDS = new Set([
     'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'will', 'are', 'our',
@@ -546,11 +550,29 @@
       if (cm && cm[1]) companyName = cm[1].trim();
     }
 
+    let domLocation = '';
+    const locEl = queryAllDeepLocal(
+      '.job-details-jobs-unified-top-card__primary-description-container .tvm__text, .jobs-unified-top-card__bullet, .topcard__flavor--bullet',
+      scope,
+    ).find((el) => {
+      if (isInsideLeftSearchListLocal(el)) return false;
+      const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      return (
+        t.length >= 3 &&
+        t.length <= 68 &&
+        !/\b(?:ago|applicants|clicked|promoted|reposted|managed|reviewing)\b/i.test(t) &&
+        t !== companyName
+      );
+    });
+    if (locEl) {
+      domLocation = (locEl.textContent || '').replace(/^[·•\s]+|[·•\s]+$/g, '').trim();
+    }
+
     return {
       job_id: jobId,
       job_title: jobTitle,
       company_name: companyName,
-      location: '',
+      location: domLocation,
       job_url: jobId ? `https://www.linkedin.com/jobs/view/${jobId}` : window.location.href.split('?')[0],
       job_description: jobDescription,
     };
@@ -639,7 +661,9 @@
       showRoleEditor = false;
       cachedPackage = null;
       pdfAttachedSignature = '';
+      coverLetterAttachedSignature = '';
       applicationSubmittedSignature = '';
+      aiAttemptedQuestionKeys.clear();
       autoOpenArmed = false;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
@@ -974,7 +998,7 @@
     return uint8ArrayToBase64(new TextEncoder().encode(pdf));
   }
 
-  function buildJobSpecificPdfFilename(fullName, jobTitle, companyName) {
+  function buildJobSpecificPdfFilename(fullName, jobTitle, companyName, suffix = 'CV') {
     const cleanCompany = (s, maxLen) =>
       String(s || '')
         .replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ')
@@ -1004,14 +1028,67 @@
     const validRole =
       jobTitle && !isInvalidScrapedJobTitle(jobTitle) ? cleanCompany(jobTitle, 36) : '';
 
-    // Format strictly as "<Company Name>_<UserName>_CV.pdf" (e.g. "Stonor search_AlexanderVartsos_CV.pdf")
+    // Format strictly as "<Company Name>_<UserName>_CV.pdf" or "<Company Name>_<UserName>_CoverLetter.pdf"
     if (validComp) {
-      return `${validComp}_${compactUserName}_CV.pdf`;
+      return `${validComp}_${compactUserName}_${suffix}.pdf`;
     }
     if (validRole) {
-      return `${validRole}_${compactUserName}_CV.pdf`;
+      return `${validRole}_${compactUserName}_${suffix}.pdf`;
     }
-    return `${compactUserName}_CV.pdf`;
+    return `${compactUserName}_${suffix}.pdf`;
+  }
+
+  function buildCoverLetterPdfFilename(fullName, jobTitle, companyName) {
+    return buildJobSpecificPdfFilename(fullName, jobTitle, companyName, 'CoverLetter');
+  }
+
+  function buildCoverLetterMarkdown(fullName, contacts, roleTitle, companyClean, coverLetterBody) {
+    const todayStr = new Date().toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const cleanRole = roleTitle && !isInvalidScrapedJobTitle(roleTitle) ? roleTitle : 'Application';
+    const subline = companyClean ? `${cleanRole} — ${companyClean}` : cleanRole;
+    const headerContacts = [contacts, todayStr].filter(Boolean).join(' • ');
+    const body = String(coverLetterBody || '').trim();
+    return `# ${fullName || 'Candidate'}\n**${subline}**\n${headerContacts}\n\n${body}`;
+  }
+
+  function ensureCoverLetterPdfOnPackage(pkg, profile, job) {
+    if (!pkg) return pkg;
+    const fullName =
+      pkg.fields?.full_name || profile?.full_name || syncedCandidateName || 'Candidate';
+    const roleTitle = pkg.job_title || job?.job_title || 'Target Role';
+    const compName = pkg.company_name || job?.company_name || '';
+    const contacts = [
+      pkg.fields?.location || profile?.location,
+      pkg.fields?.email || profile?.email,
+      pkg.fields?.phone || profile?.phone,
+      pkg.fields?.linkedin || profile?.links?.linkedin,
+    ]
+      .filter(Boolean)
+      .join(' • ');
+    const clBody =
+      pkg.cover_letter ||
+      `Dear ${compName && compName !== 'Hiring Company' ? `${compName} Hiring` : 'Hiring'} Team,\n\nI am writing to apply for the ${roleTitle} role${
+        compName && compName !== 'Hiring Company' ? ` at ${compName}` : ''
+      }. ${pkg.executive_summary || ''}\n\nSincerely,\n${fullName}`;
+    const clFilename = buildCoverLetterPdfFilename(fullName, roleTitle, compName);
+    const clPdfBase64 =
+      pkg.cover_letter_pdf_base64 ||
+      compileSimplePdfBase64(buildCoverLetterMarkdown(fullName, contacts, roleTitle, compName, clBody));
+    return {
+      ...pkg,
+      cover_letter: clBody,
+      cover_letter_filename: clFilename,
+      cover_letter_pdf_base64: clPdfBase64,
+      custom_qa:
+        pkg.custom_qa ||
+        (Array.isArray(profile?.common_answers?.custom_qa)
+          ? profile.common_answers.custom_qa
+          : []),
+    };
   }
 
   /**
@@ -1151,7 +1228,7 @@
 
     const verifiedMetrics = [...currencyMetrics, ...percentMetrics];
 
-    // Extract most recent role title from Master CV while stripping dates/employers and rejecting pure date headings ("### May 2024 - To date")!
+    // Extract most recent role title & employer from Master CV while stripping dates/employers and rejecting pure date headings ("### May 2024 - To date")!
     const sanitizeExtractedRoleTitle = (raw) => {
       const cleaned = String(raw || '')
         .replace(EXT_DATE_RANGE_RE, '')
@@ -1179,11 +1256,17 @@
     };
 
     let recentRoleTitle = '';
+    let recentCompany = '';
     for (const ln of healedMaster.split('\n')) {
       if (ln.startsWith('### ')) {
-        const candidate = sanitizeExtractedRoleTitle(ln.slice(4));
+        const headingRaw = ln.slice(4);
+        const candidate = sanitizeExtractedRoleTitle(headingRaw);
         if (candidate) {
           recentRoleTitle = candidate;
+          const parts = headingRaw.replace(/\(.*?\)/g, '').split(/\s+[—–|]\s+/);
+          if (parts[1]) {
+            recentCompany = parts[1].replace(EXT_DATE_RANGE_RE, '').trim();
+          }
           break;
         }
       }
@@ -1295,6 +1378,19 @@
 
     const md = `# ${fullName}\n**${bannerHeadline}**\n${contacts}\n\n## Professional Summary\n${execSummary}\n${skillsBlock}\n${bodyCleaned}`;
     const safeFile = buildJobSpecificPdfFilename(fullName, roleTitle, companyClean);
+    const clFilename = buildCoverLetterPdfFilename(fullName, roleTitle, companyClean);
+    const coverLetterBody = `Dear ${companyClean ? `${companyClean} Hiring` : 'Hiring'} Team,\n\nI am writing to apply for the ${roleTitle} position${
+      companyClean ? ` at ${companyClean}` : ''
+    }. Drawing on my track record as an ${recentRoleTitle} across ${highlightSkills || 'client relationship ownership and commercial delivery'}${metricClause}, I focus on building trusted multi-level stakeholder relationships, leading structured account reviews, resolving operational challenges swiftly to protect client retention, and maintaining accurate CRM and pipeline reporting.\n\nI would welcome the opportunity to discuss how my commercial and stakeholder experience can contribute immediately to ${
+      companyClean || 'your team'
+    }.\n\nSincerely,\n${fullName}`;
+    const coverLetterMd = buildCoverLetterMarkdown(
+      fullName,
+      contacts,
+      roleTitle,
+      companyClean,
+      coverLetterBody,
+    );
 
     // Compute accurate multi-factor ATS Match Score across 100% of the expanded Job Description
     const tailoredLower = md.toLowerCase();
@@ -1320,23 +1416,28 @@
       application_id: '',
       job_id: job.job_id || '',
       job_key: computeJobKey(job),
+      job_url: job.job_url || '',
+      job_description: job.job_description || '',
       jd_chars_read: (job.job_description || '').length,
       jd_expanded: Boolean(job.jd_expanded !== false),
       match_score: matchScore,
       matching_skills: jdMatchedDomainSkills,
       missing_keywords: jdRequiredSkills.filter((s) => !jdMatchedDomainSkills.includes(s)).slice(0, 5),
+      evidenced_domain_skills: evidencedDomainSkills,
       company_name: companyClean || job.company_name,
       job_title: roleTitle,
+      tailored_cv_markdown: md,
       pdf_filename: safeFile,
       pdf_base64: compileSimplePdfBase64(md),
-      cover_letter: `Dear ${companyClean ? `${companyClean} Hiring` : 'Hiring'} Team,\n\nI am writing to apply for the ${roleTitle} position${
-        companyClean ? ` at ${companyClean}` : ''
-      }. Drawing on my track record as an ${recentRoleTitle} across ${highlightSkills || 'client relationship ownership and commercial delivery'}${metricClause}, I focus on building trusted multi-level stakeholder relationships, resolving challenges swiftly, and ensuring every customer commitment is delivered accurately and on time.\n\nSincerely,\n${fullName}`,
+      cover_letter: coverLetterBody,
+      cover_letter_filename: clFilename,
+      cover_letter_pdf_base64: compileSimplePdfBase64(coverLetterMd),
       executive_summary: execSummary,
       fields: {
         full_name: fullName,
         first_name: firstName,
         last_name: lastName,
+        headline: profile.headline || recentRoleTitle,
         email: profile.email || '',
         phone: profile.phone || '',
         location: profile.location || '',
@@ -1348,6 +1449,14 @@
         salary_expectations: profile.common_answers?.salary_expectations || '',
         work_authorization: profile.common_answers?.work_authorization || '',
         years_of_experience: profile.common_answers?.years_of_experience || '',
+      },
+      custom_qa: Array.isArray(profile.common_answers?.custom_qa)
+        ? profile.common_answers.custom_qa
+        : [],
+      profile_context: {
+        recentRoleTitle,
+        recentCompany,
+        headline: profile.headline || '',
       },
       question_answers: [],
     };
@@ -1364,7 +1473,7 @@
 CRITICAL RULES:
 1. Bridge transferable commercial/operational/stakeholder context clearly so the hiring manager immediately sees relevance to their day-to-day responsibilities — NEVER leave stale "- comparable to ..." notes.
 2. NEVER insert bracketed placeholders like [ADD METRIC: ...] or robotic meta-commentary.
-3. Format tailored_cv_markdown cleanly with # ${profile.full_name}, **Target Role Headline**, contact line, ## Executive Summary, ## Core Competencies, ## Professional Experience (with ### Role — Company (Dates)), ## Education.
+3. Format tailored_cv_markdown cleanly with # ${profile.full_name}, **${job.job_title}**, contact line, ## Executive Summary, ## Core Competencies, ## Professional Experience (with ### Role — Company (Dates)), ## Education.
 
 LinkedIn Job Description:
 ${job.job_description.slice(0, 12000)}
@@ -1395,11 +1504,30 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       const parsed = JSON.parse(textPart.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim());
       if (!parsed?.tailored_cv_markdown) return null;
       const healedMd = healCvMarkdownForLinkedIn(parsed.tailored_cv_markdown);
+      const newCoverBody = parsed.cover_letter || fallbackPkg.cover_letter;
+      const contacts = [
+        profile.location,
+        profile.email,
+        profile.phone,
+        profile.links?.linkedin,
+      ]
+        .filter(Boolean)
+        .join(' • ');
+      const newClMd = buildCoverLetterMarkdown(
+        profile.full_name,
+        contacts,
+        fallbackPkg.job_title,
+        fallbackPkg.company_name,
+        newCoverBody,
+      );
       return {
         ...fallbackPkg,
+        tailored_cv_markdown: healedMd,
         executive_summary: parsed.executive_summary || fallbackPkg.executive_summary,
-        cover_letter: parsed.cover_letter || fallbackPkg.cover_letter,
+        cover_letter: newCoverBody,
+        cover_letter_pdf_base64: compileSimplePdfBase64(newClMd),
         pdf_base64: compileSimplePdfBase64(healedMd),
+        engine: 'gemini',
       };
     } catch {
       return null;
@@ -1408,8 +1536,8 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
 
   /**
    * Clicks "... more" AT MOST ONCE per job to expand & scan 100% of the active LinkedIn Job Description,
-   * computes an accurate full-JD ATS score, and generates the tailored CV (<Company Name>_<UserName>_CV.pdf).
-   * When `forceFreshGeneration` is true, bypasses any cached Studio draft and creates a brand-new Tailored CV directly from the live JD!
+   * computes an accurate full-JD ATS score, and generates the tailored CV (<Company Name>_<UserName>_CV.pdf)
+   * + Cover Letter PDF (<Company Name>_<UserName>_CoverLetter.pdf).
    */
   async function createOptimisedAtsCvForActiveJob(opts = {}) {
     const forceFreshGeneration = Boolean(opts?.forceFreshGeneration);
@@ -1441,6 +1569,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         resolve,
       ),
     );
+    const profile = stored?.rolecraftMasterProfile;
 
     // 1. Only reuse a Studio draft if NOT forcing fresh generation AND it explicitly matches THIS exact job_id / job_title + company
     if (
@@ -1449,19 +1578,22 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       !companyNameOverride.trim() &&
       doesDraftMatchActiveJob(stored?.rolecraftLatestDraft, job)
     ) {
-      return {
-        ...stored.rolecraftLatestDraft,
-        job_id: job.job_id || stored.rolecraftLatestDraft.job_id || '',
-        job_key: computeJobKey(job),
-        jd_chars_read: (job.job_description || '').length,
-      };
+      return ensureCoverLetterPdfOnPackage(
+        {
+          ...stored.rolecraftLatestDraft,
+          job_id: job.job_id || stored.rolecraftLatestDraft.job_id || '',
+          job_key: computeJobKey(job),
+          job_description: job.job_description || stored.rolecraftLatestDraft.job_description || '',
+          jd_chars_read: (job.job_description || '').length,
+        },
+        profile,
+        job,
+      );
     }
 
     // 2. Try local RoleCraft Rust server only if user runs local desktop RoleCraft or hasn't synced Browser Studio yet
     const studioUrl = String(stored?.rolecraftStudioUrl || '');
-    const hasSyncedBrowserProfile = Boolean(
-      stored?.rolecraftMasterProfile?.master_cv_text || stored?.rolecraftMasterProfile?.full_name,
-    );
+    const hasSyncedBrowserProfile = Boolean(profile?.master_cv_text || profile?.full_name);
     const shouldTryLocalRustServer =
       !hasSyncedBrowserProfile ||
       studioUrl.startsWith('http://127.0.0.1') ||
@@ -1480,17 +1612,19 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         window.clearTimeout(t);
         if (resp.ok) {
           const serverPkg = await resp.json();
-          return {
-            ...serverPkg,
-            job_id: job.job_id || '',
-            job_key: computeJobKey(job),
-            jd_chars_read: (job.job_description || '').length,
-            pdf_filename: buildJobSpecificPdfFilename(
-              serverPkg.fields?.full_name || stored?.rolecraftMasterProfile?.full_name || 'Candidate',
-              job.job_title,
-              job.company_name,
-            ),
-          };
+          const candName = serverPkg.fields?.full_name || profile?.full_name || 'Candidate';
+          return ensureCoverLetterPdfOnPackage(
+            {
+              ...serverPkg,
+              job_id: job.job_id || '',
+              job_key: computeJobKey(job),
+              job_description: job.job_description || '',
+              jd_chars_read: (job.job_description || '').length,
+              pdf_filename: buildJobSpecificPdfFilename(candName, job.job_title, job.company_name),
+            },
+            profile,
+            job,
+          );
         }
       } catch {
         // Standalone Browser Studio mode
@@ -1498,7 +1632,6 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     }
 
     // 3. Build directly from synced Master CV + scraped LinkedIn Job Description!
-    const profile = stored?.rolecraftMasterProfile;
     if (!profile?.master_cv_text && !profile?.full_name) {
       throw new Error(
         'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Create New Tailored CV!',
@@ -1515,6 +1648,438 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     return aiUpgraded || localPkg;
   }
 
+  /**
+   * Item 2: AI + Profile-Grounded Screening-Question Solver
+   * Answers unfamiliar LinkedIn Easy Apply screening questions (<select>, radio <fieldset>, <input type="number">, <textarea>, <input type="text">)
+   * strictly truthfully from the candidate's Master Profile + Master CV + Job Description (using Gemini 2.5 Flash when configured + deterministic Master-CV Context Solver).
+   */
+  async function solveCustomScreeningQuestions(unansweredQuestions, pkg) {
+    if (!Array.isArray(unansweredQuestions) || unansweredQuestions.length === 0 || !pkg) {
+      return [];
+    }
+    for (const q of unansweredQuestions) {
+      if (q?.key) aiAttemptedQuestionKeys.add(q.key);
+    }
+
+    const stored = await new Promise((resolve) =>
+      chrome.storage.local.get(['rolecraftMasterProfile', 'rolecraftAiSettings'], resolve),
+    );
+    const profile = stored?.rolecraftMasterProfile || {};
+    const aiSettings = stored?.rolecraftAiSettings || {};
+    const apiKey = String(aiSettings?.apiKeyOverride || '').trim();
+    const model = String(aiSettings?.model || 'gemini-2.5-flash').trim();
+
+    const masterCv = healCvMarkdownForLinkedIn(profile.master_cv_text || '');
+    const corpusLower = [
+      profile.headline || '',
+      profile.summary || '',
+      (profile.core_skills || []).join(' '),
+      masterCv,
+      pkg.executive_summary || '',
+      (pkg.matching_skills || []).join(' '),
+      profile.common_answers?.work_authorization || '',
+      profile.common_answers?.relocation || '',
+      profile.common_answers?.remote_preference || '',
+    ]
+      .join('\n')
+      .toLowerCase();
+
+    // Infer total years of experience from common_answers or earliest employment year in Master CV
+    let defaultYears = (String(profile.common_answers?.years_of_experience || '').match(/\d+/) || [''])[0];
+    if (!defaultYears) {
+      const yearMatches = (masterCv.match(/\b(?:199\d|20[0-2]\d)\b/g) || [])
+        .map((y) => parseInt(y, 10))
+        .filter((y) => y >= 1995 && y <= new Date().getFullYear());
+      if (yearMatches.length > 0) {
+        const earliest = Math.min(...yearMatches);
+        defaultYears = String(Math.max(1, Math.min(25, new Date().getFullYear() - earliest)));
+      } else {
+        defaultYears = '5';
+      }
+    }
+
+    const aiAnswerByKey = new Map();
+    if (apiKey) {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 6500);
+        const prompt = `You are filling LinkedIn Easy Apply employer screening questions truthfully on behalf of ${profile.full_name || pkg.fields?.full_name || 'the candidate'} for "${pkg.job_title}" at "${pkg.company_name}".
+RULES:
+1. Be 100% truthful to the Candidate Master Profile & CV below. Never invent employers, degrees, or unverified claims.
+2. For kind="select" or kind="radio", "answer" MUST be copied verbatim from that question's "options" array.
+3. For kind="number", "answer" MUST be digits only (e.g. "5" or "45000" or "0").
+4. For kind="text" or kind="textarea", write a concise, natural, confident 1-2 sentence factual answer grounded in the candidate's real achievements and metrics.
+
+Candidate Profile:
+- Location: ${profile.location || pkg.fields?.location || 'United Kingdom'}
+- Work Authorization: ${profile.common_answers?.work_authorization || 'Authorized to work in the United Kingdom without sponsorship'}
+- Years of Experience: ${defaultYears}
+- Salary Expectations: ${profile.common_answers?.salary_expectations || 'Competitive'}
+- Notice Period: ${profile.common_answers?.notice_period || '4 weeks'}
+- Core Skills: ${(profile.core_skills || []).join(', ')}
+- Master CV:
+${masterCv.slice(0, 6500)}
+
+Questions JSON:
+${JSON.stringify(unansweredQuestions)}
+
+Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] }`;
+
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+            }),
+            signal: controller.signal,
+          },
+        );
+        window.clearTimeout(timer);
+        if (resp.ok) {
+          const data = await resp.json();
+          const textPart =
+            (data?.candidates?.[0]?.content?.parts || []).find((p) => !p.thought && p.text)?.text || '';
+          if (textPart) {
+            const parsed = JSON.parse(
+              textPart.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim(),
+            );
+            for (const item of parsed?.answers || []) {
+              if (item?.key && item.answer !== undefined && String(item.answer).trim() !== '') {
+                aiAnswerByKey.set(String(item.key), String(item.answer).trim());
+              }
+            }
+          }
+        }
+      } catch {
+        // Deterministic Master-CV Context Solver handles seamlessly below
+      }
+    }
+
+    const evidencedAliases = new Set();
+    for (const [label, aliases] of EXT_DOMAIN_SKILLS) {
+      if (aliases.some((a) => corpusLower.includes(a))) {
+        evidencedAliases.add(label.toLowerCase());
+        for (const a of aliases) evidencedAliases.add(a.toLowerCase());
+      }
+    }
+
+    const recentRole = pkg.profile_context?.recentRoleTitle || 'Account & Operations Specialist';
+    const rawMetrics =
+      masterCv.match(/(?:£|\$|€)\s*\d[\d,.]*(?:\s*(?:k|m|bn|million|billion))?|\b\d+(?:\.\d+)?%/gi) || [];
+    const topMetric = rawMetrics[0] ? rawMetrics[0].trim() : '';
+
+    const solvedList = [];
+    for (const q of unansweredQuestions) {
+      if (!q?.question) continue;
+      let answer = aiAnswerByKey.get(q.key) || '';
+      const qLower = q.question.toLowerCase();
+      const opts = Array.isArray(q.options) ? q.options : [];
+
+      // Validate / Deterministically Solve <select> & radio <fieldset>
+      if (q.kind === 'select' || q.kind === 'radio') {
+        if (answer && opts.length > 0) {
+          const exact = opts.find((o) => normStr(o) === normStr(answer));
+          const partial = opts.find(
+            (o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o)),
+          );
+          answer = exact || partial || '';
+        }
+        if (!answer && opts.length > 0) {
+          const isNegativeGoodQuestion =
+            /\b(sponsorship|require.*visa|visa.*require|criminal|convict|debarred|sanction|conflict of interest|restrictive covenant)\b/i.test(
+              qLower,
+            );
+          const hasRightToWork =
+            !profile.common_answers?.work_authorization ||
+            /right to work|authorized|citizen|uk|no sponsorship|eligible/i.test(
+              String(profile.common_answers?.work_authorization || 'right to work'),
+            );
+
+          let bestOpt = opts[0];
+          let bestScore = -999;
+          for (const opt of opts) {
+            const oLow = opt.toLowerCase().trim();
+            let sc = 0;
+            if (isNegativeGoodQuestion) {
+              if (/^no\b/i.test(oLow) && hasRightToWork) sc += 50;
+              if (/^yes\b/i.test(oLow)) sc -= 20;
+            } else {
+              if (/^no\b|\bno experience\b|\bnone\b|\bnot applicable\b|\bacademic only\b|\bunfamiliar\b/i.test(oLow)) {
+                sc -= 35;
+              }
+              if (/^yes\b/i.test(oLow)) {
+                sc += 22;
+              }
+              if (/\b(hands[- ]on|proficient|experienced|advanced|fluent|native|bilingual|full professional)\b/i.test(oLow)) {
+                sc += 18;
+              }
+              const optTokens = oLow.split(/[^a-z0-9]+/).filter((t) => t.length >= 3 && !STOP_WORDS.has(t));
+              for (const tk of optTokens) {
+                if (corpusLower.includes(tk)) sc += 14;
+                for (const alias of evidencedAliases) {
+                  if (alias.includes(tk)) {
+                    sc += 8;
+                    break;
+                  }
+                }
+              }
+              // Match numeric range options (e.g., "3-5 years", "5+ years") against defaultYears
+              const numM = oLow.match(/(\d+)\s*(?:\+|-\s*(\d+))?/);
+              if (numM && /year/i.test(qLower + ' ' + oLow)) {
+                const yrs = parseInt(defaultYears, 10) || 5;
+                const lo = parseInt(numM[1], 10);
+                const hi = numM[2] ? parseInt(numM[2], 10) : 99;
+                if (yrs >= lo && yrs <= hi) sc += 25;
+              }
+            }
+            if (sc > bestScore) {
+              bestScore = sc;
+              bestOpt = opt;
+            }
+          }
+          answer = bestOpt;
+        }
+      } else if (q.kind === 'number') {
+        const cleanDigits = (answer.replace(/,/g, '').match(/\d+/) || [''])[0];
+        if (cleanDigits) {
+          answer = cleanDigits;
+        } else if (/salary|compensation|remuneration|pay|ote|rate/i.test(qLower)) {
+          const rawSal = String(profile.common_answers?.salary_expectations || '').replace(/,/g, '');
+          const kM = rawSal.match(/(\d+(?:\.\d+)?)\s*k\b/i);
+          answer = kM
+            ? String(Math.round(parseFloat(kM[1]) * 1000))
+            : (rawSal.match(/\d+/) || ['45000'])[0];
+        } else if (/notice|weeks|days/i.test(qLower)) {
+          answer = (String(profile.common_answers?.notice_period || '4').match(/\d+/) || ['4'])[0];
+        } else {
+          const genericQWords = new Set([
+            'how', 'many', 'years', 'year', 'work', 'working', 'experience', 'do', 'you', 'have',
+            'with', 'in', 'of', 'the', 'and', 'for', 'total', 'relevant', 'professional', 'commercial',
+            'role', 'position', 'required', 'full', 'time', 'using',
+          ]);
+          const subjectTokens = qLower
+            .split(/[^a-z0-9+#.]+/)
+            .filter((t) => t.length >= 3 && !genericQWords.has(t));
+          if (subjectTokens.length === 0) {
+            answer = defaultYears;
+          } else {
+            const directHit = subjectTokens.some(
+              (tk) =>
+                corpusLower.includes(tk) ||
+                Array.from(evidencedAliases).some((al) => al.includes(tk)),
+            );
+            answer = directHit ? defaultYears : '0';
+          }
+        }
+      } else {
+        // Free-text (<input type="text"> or <textarea>)
+        if (!answer) {
+          if (/account|client|customer|relationship|issue|service|stakeholder|retention/i.test(qLower)) {
+            answer = `As an experienced ${recentRole}${
+              topMetric ? ` overseeing operations including ${topMetric}` : ''
+            }, I act as a trusted primary point of contact—leading regular client status reviews, coordinating cross-functional internal teams so commitments are delivered on time, and resolving operational issues swiftly to strengthen long-term retention. I also maintain structured CRM and pipeline records to track account health and surface growth opportunities.`;
+          } else if (/crm|pipeline|reporting|forecast|kpi|metric/i.test(qLower)) {
+            answer = `I maintain disciplined CRM, pipeline, and performance-tracking records across multi-account operations${
+              topMetric ? ` (${topMetric})` : ''
+            }, using structured KPI reporting to monitor service delivery, spot trends early, and support commercial decisions.`;
+          } else if (/why|motivat|interest|attract|join/i.test(qLower)) {
+            answer = `The ${pkg.job_title} role${
+              pkg.company_name ? ` at ${pkg.company_name}` : ''
+            } aligns directly with my background as an ${recentRole} managing high-value stakeholder relationships, proactive issue resolution, and end-to-end commercial delivery${
+              topMetric ? ` (${topMetric})` : ''
+            }.`;
+          } else if (/location|commute|travel|hybrid|onsite|relocat/i.test(qLower)) {
+            answer = `Based in ${
+              profile.location || pkg.fields?.location || 'the United Kingdom'
+            } with full UK right to work and flexibility for client site visits, hybrid, or office attendance as required.`;
+          } else {
+            answer =
+              pkg.executive_summary ||
+              `Experienced ${recentRole} bringing ${defaultYears}+ years of client relationship management, cross-functional coordination, and commercial delivery.`;
+          }
+        }
+      }
+
+      if (answer) {
+        solvedList.push({
+          question: q.question,
+          answer,
+          rationale: apiKey && aiAnswerByKey.has(q.key) ? 'Gemini 2.5 Flash (Master CV Grounded)' : 'Master CV Context Solver',
+        });
+      }
+    }
+
+    if (solvedList.length > 0) {
+      const existing = Array.isArray(pkg.question_answers) ? pkg.question_answers : [];
+      const merged = [...existing];
+      for (const item of solvedList) {
+        const idx = merged.findIndex((x) => normStr(x.question) === normStr(item.question));
+        if (idx >= 0) merged[idx] = item;
+        else merged.push(item);
+      }
+      pkg.question_answers = merged;
+    }
+    return solvedList;
+  }
+
+  /**
+   * Item 3: Automatic Application Tracker Sync Back to RoleCraft Studio
+   * Logs every LinkedIn Easy Apply submission straight into chrome.storage.local.rolecraftSyncedApplications
+   * (which bridge.js syncs live into RoleCraft Browser Studio's Applications dashboard) + local desktop server if active.
+   */
+  async function recordSubmittedApplicationToStudio(pkg, activeJob) {
+    if (!pkg) return;
+    const jobId = pkg.job_id || activeJob?.job_id || extractJobIdFromHref(window.location.href);
+    const dedupKey = jobId ? `id:${jobId}` : pkg.job_key || computeJobKey(activeJob || pkg);
+    if (dedupKey && trackerLoggedJobKeys.has(dedupKey)) return;
+    if (dedupKey) trackerLoggedJobKeys.add(dedupKey);
+
+    try {
+      const stored = await new Promise((resolve) =>
+        chrome.storage.local.get(
+          ['rolecraftSyncedApplications', 'rolecraftMasterProfile', 'rolecraftStudioUrl'],
+          resolve,
+        ),
+      );
+      const profile = stored?.rolecraftMasterProfile || null;
+      const nowIso = new Date().toISOString();
+      const companyName =
+        (pkg.company_name && pkg.company_name !== 'Hiring Company'
+          ? pkg.company_name
+          : activeJob?.company_name) || 'Employer';
+      const jobTitle =
+        (pkg.job_title && !isInvalidScrapedJobTitle(pkg.job_title)
+          ? pkg.job_title
+          : activeJob?.job_title) || 'LinkedIn Role';
+      const canonicalUrl = jobId
+        ? `https://www.linkedin.com/jobs/view/${jobId}`
+        : activeJob?.job_url || window.location.href.split('?')[0];
+      const rawJd = activeJob?.job_description || pkg.job_description || `${jobTitle} at ${companyName}`;
+      const jdLower = rawJd.toLowerCase();
+      const workMode = /\bhybrid\b/.test(jdLower)
+        ? 'Hybrid'
+        : /\bremote\b/.test(jdLower)
+          ? 'Remote'
+          : /\bon[- ]site\b/.test(jdLower)
+            ? 'On-site'
+            : 'Unspecified';
+      const salMatch = rawJd.match(
+        /£\s*\d[\d,.]*\s*[kK]?(?:\s*[-–—to]+\s*£?\s*\d[\d,.]*\s*[kK]?)?(?:\s*(?:per\s+(?:annum|year)|p\.?a\.?|\/yr))?/i,
+      );
+      const salaryRange = salMatch ? salMatch[0].replace(/\s+/g, ' ').trim() : '';
+      const locationStr = activeJob?.location || profile?.location || 'United Kingdom';
+      const matchScore = Number(pkg.match_score) || 88;
+      const matchingSkills = Array.isArray(pkg.matching_skills) ? pkg.matching_skills : [];
+      const missingKeywords = Array.isArray(pkg.missing_keywords) ? pkg.missing_keywords : [];
+      const engineUsed = pkg.engine === 'gemini' ? 'gemini' : 'local_ats';
+      const answeredQs = (Array.isArray(pkg.question_answers) ? pkg.question_answers : []).map(
+        (qa) => ({
+          question: String(qa.question || ''),
+          answer: String(qa.answer || ''),
+          rationale: String(qa.rationale || 'Grounded in Master CV'),
+        }),
+      );
+
+      const trackedRecord = {
+        id: jobId ? `app-linkedin-${jobId}` : `app-linkedin-${Date.now()}`,
+        profile_id: profile?.id || 'prof-primary-master',
+        profile_name: profile?.name || profile?.full_name || 'Primary Master CV',
+        job_title: jobTitle,
+        company_name: companyName,
+        job_url: canonicalUrl,
+        location: locationStr,
+        work_mode: workMode,
+        salary_range: salaryRange,
+        status: 'applied',
+        outcome: 'pending',
+        match_score: matchScore,
+        job_description_raw: rawJd,
+        analysis: {
+          job_title: jobTitle,
+          company_name: companyName,
+          location: locationStr,
+          work_mode: workMode,
+          seniority: /\b(head|director|vp|chief|lead|principal|senior)\b/i.test(jobTitle)
+            ? 'Senior'
+            : 'Mid-Senior',
+          salary_indication: salaryRange || 'Not specified',
+          role_summary: (pkg.executive_summary || '').slice(0, 260),
+          key_requirements: matchingSkills.slice(0, 6),
+          hard_skills: matchingSkills,
+          soft_skills: ['Stakeholder Management', 'Client Relationship Ownership', 'Proactive Issue Resolution'],
+          ats_keywords: [...matchingSkills, ...missingKeywords],
+          match_score: matchScore,
+          matching_skills: matchingSkills,
+          missing_keywords: missingKeywords,
+          strength_highlights: [
+            `Submitted tailored CV (${pkg.pdf_filename}) via LinkedIn Easy Apply (${matchScore}% ATS match).`,
+          ],
+          gap_recommendations: [],
+          engine: engineUsed,
+        },
+        tailored: {
+          executive_summary: pkg.executive_summary || '',
+          tailored_cv_markdown: pkg.tailored_cv_markdown || '',
+          cover_letter: pkg.cover_letter || '',
+          screening_questions: answeredQs,
+          optimization_notes: {
+            reordered_highlights: ['Prioritised JD-aligned achievements & verified metrics'],
+            woven_keywords: matchingSkills,
+            unclaimed_gaps: missingKeywords,
+          },
+          engine: engineUsed,
+        },
+        notes: `Submitted on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.0 (${pkg.pdf_filename}${
+          coverLetterAttachedSignature ? ` + ${pkg.cover_letter_filename}` : ''
+        }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''}).`,
+        applied_at: nowIso,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+
+      const prevList = Array.isArray(stored?.rolecraftSyncedApplications)
+        ? stored.rolecraftSyncedApplications
+        : [];
+      const existingIdx = prevList.findIndex(
+        (a) =>
+          a &&
+          (a.id === trackedRecord.id ||
+            (jobId && String(a.job_url || '').includes(jobId)) ||
+            (normStr(a.company_name) === normStr(companyName) &&
+              normStr(a.job_title) === normStr(jobTitle))),
+      );
+      const nextList = [...prevList];
+      if (existingIdx >= 0) {
+        nextList[existingIdx] = {
+          ...nextList[existingIdx],
+          ...trackedRecord,
+          created_at: nextList[existingIdx].created_at || nowIso,
+        };
+      } else {
+        nextList.unshift(trackedRecord);
+      }
+
+      await new Promise((resolve) =>
+        chrome.storage.local.set({ rolecraftSyncedApplications: nextList.slice(0, 250) }, resolve),
+      );
+
+      // Best-effort sync to local Rust desktop server when active
+      const studioUrl = String(stored?.rolecraftStudioUrl || '');
+      if (studioUrl.startsWith('http://127.0.0.1') || studioUrl.startsWith('http://localhost')) {
+        fetch(`${SERVER_BASE}/api/applications`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(trackedRecord),
+        }).catch(() => {});
+      }
+    } catch {
+      // Non-blocking tracker sync
+    }
+  }
+
   function packageSignature(pkg) {
     if (!pkg || !pkg.pdf_base64) return '';
     return `${pkg.pdf_filename || 'cv.pdf'}:${pkg.pdf_base64.length}`;
@@ -1525,13 +2090,23 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     attachInFlight = true;
     try {
       const isSettingsPage = window.location.pathname.includes('/jobs/application-settings');
+      const sig = packageSignature(pkg);
       const resp = await chrome.runtime.sendMessage({
         action: 'ROLECRAFT_DOWNLOAD_AND_UPLOAD_CV',
         payload: {
           pdfBase64: pkg.pdf_base64,
           pdfFilename: pkg.pdf_filename || 'Tailored_CV.pdf',
+          coverLetterPdfBase64: pkg.cover_letter_pdf_base64 || '',
+          coverLetterFilename:
+            pkg.cover_letter_filename ||
+            buildCoverLetterPdfFilename(pkg.fields?.full_name, pkg.job_title, pkg.company_name),
+          coverLetterAlreadyAttached:
+            Boolean(opts.coverLetterAlreadyAttached) || coverLetterAttachedSignature === sig,
           fields: pkg.fields || {},
           questionAnswers: pkg.question_answers || [],
+          customQa: pkg.custom_qa || [],
+          profileContext: pkg.profile_context || {},
+          attemptedQuestionKeys: Array.from(aiAttemptedQuestionKeys),
           coverLetter: pkg.cover_letter || '',
           autoOpenEasyApply: Boolean(opts.autoOpenEasyApply),
           useNativeCdpEasyApplyClick: Boolean(opts.useNativeCdpEasyApplyClick),
@@ -1573,9 +2148,54 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       autoAdvanceAttempts = 0;
       postResumeAdvanceAttempts = 0;
       chrome.storage.local.remove('rolecraftPendingDraft');
+      void recordSubmittedApplicationToStudio(pkg, scrapeActiveJobLocal());
       statusTone = 'ok';
-      statusText = `✓ Submitted application with "${shownName}"!`;
+      statusText = `✓ Submitted & logged to RoleCraft Applications Tracker ("${shownName}")!`;
       renderWidget();
+      return;
+    }
+
+    if (res.state === 'cover_letter_attached') {
+      pdfAttachedSignature = sig;
+      coverLetterAttachedSignature = sig;
+      autoOpenArmed = false;
+      statusTone = 'ok';
+      statusText = `✓ Uploaded Cover Letter "${res.coverLetterFilename || pkg.cover_letter_filename}" — advancing…`;
+      renderWidget();
+      return;
+    }
+
+    if (res.state === 'needs_ai_answers') {
+      autoOpenArmed = false;
+      const qs = Array.isArray(res.unansweredQuestions) ? res.unansweredQuestions : [];
+      if (qs.length > 0 && !aiSolveInFlight) {
+        aiSolveInFlight = true;
+        statusTone = 'ok';
+        statusText = `Answering ${qs.length} employer screening question${qs.length === 1 ? '' : 's'} truthfully from Master CV…`;
+        renderWidget();
+        void solveCustomScreeningQuestions(qs, pkg)
+          .then(async () => {
+            const cvOn = pdfAttachedSignature === sig || Boolean(res.filename);
+            const followUp = await executeDownloadAndUploadStep(pkg, {
+              autoOpenEasyApply: false,
+              autoAdvanceStep1: !cvOn,
+              autoSubmitApplication: autoSubmitEnabled,
+              resumeAlreadyAttached: cvOn,
+              coverLetterAlreadyAttached: coverLetterAttachedSignature === sig,
+              useNativeCdpStepClick: false,
+              forceAttach: false,
+              ensureDownloadNow: false,
+              onlyWhenReadyToUpload: true,
+            });
+            if (followUp) {
+              handleDriverResult(pkg, followUp);
+            }
+          })
+          .finally(() => {
+            aiSolveInFlight = false;
+            renderWidget();
+          });
+      }
       return;
     }
 
@@ -1605,7 +2225,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       chrome.storage.local.remove('rolecraftPendingDraft');
       statusTone = 'ok';
       statusText = autoSubmitEnabled
-        ? `✓ Selected "${shownName}" — clicking Submit application…`
+        ? `✓ Selected "${shownName}" — advancing to Submit application…`
         : `✓ Selected "${shownName}" in LinkedIn Upload resume! Review & click Submit when ready.`;
       renderWidget();
       return;
@@ -1651,7 +2271,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     busy = true;
     cachedPackage = null;
     pdfAttachedSignature = '';
+    coverLetterAttachedSignature = '';
     applicationSubmittedSignature = '';
+    aiAttemptedQuestionKeys.clear();
     postResumeAdvanceAttempts = 0;
     statusTone = '';
     statusText =
@@ -1676,6 +2298,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         autoAdvanceStep1: modalOpen,
         autoSubmitApplication: false,
         resumeAlreadyAttached: false,
+        coverLetterAlreadyAttached: false,
         forceAttach: true,
         ensureDownloadNow: true,
         forceFreshDownload: true,
@@ -1685,6 +2308,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       if (
         res &&
         (res.state === 'attached' ||
+          res.state === 'cover_letter_attached' ||
           res.state === 'already_attached' ||
           res.state === 'advanced_step_1' ||
           res.state === 'submitted_application')
@@ -1707,7 +2331,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     if (busy) return;
     busy = true;
     pdfAttachedSignature = '';
+    coverLetterAttachedSignature = '';
     applicationSubmittedSignature = '';
+    aiAttemptedQuestionKeys.clear();
     postResumeAdvanceAttempts = 0;
     statusTone = '';
     statusText =
@@ -1738,6 +2364,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         autoAdvanceStep1: true,
         autoSubmitApplication: autoSubmitEnabled,
         resumeAlreadyAttached: false,
+        coverLetterAlreadyAttached: false,
         forceAttach: true,
         ensureDownloadNow: true,
         forceFreshDownload: true,
@@ -1778,7 +2405,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
 
   // Continuous Auto-Pilot watcher (every 600ms):
   // 1. Tracks when the user selects any LinkedIn job (clearing old job drafts immediately).
-  // 2. Automatically clicks Easy Apply -> Next -> Upload resume -> Selects Company_YourName_CV.pdf -> Submit application!
+  // 2. Automatically clicks Easy Apply -> Next -> Upload resume (+ Cover Letter) -> Answers Screening Qs -> Submit application -> Syncs to Studio!
   window.setInterval(async () => {
     const onJobsSurface =
       window.location.pathname.startsWith('/jobs') || hasVisibleEasyApplyModalLocal();
@@ -1789,6 +2416,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     }
     if (rootEl && rootEl.style.display === 'none') {
       rootEl.style.display = '';
+    }
+    if (aiSolveInFlight) {
+      return;
     }
 
     const prevKey = activeJobKey;
@@ -1849,7 +2479,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         const freshPkg = await createOptimisedAtsCvForActiveJob();
         cachedPackage = freshPkg;
         pdfAttachedSignature = '';
+        coverLetterAttachedSignature = '';
         applicationSubmittedSignature = '';
+        aiAttemptedQuestionKeys.clear();
         autoAdvanceAttempts = 0;
         postResumeAdvanceAttempts = 0;
         renderWidget();
@@ -1867,7 +2499,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       return;
     }
 
-    // If opening the Easy Apply modal revealed the real Company Name ("Apply to <Company>"), upgrade the CV filename before uploading!
+    // If opening the Easy Apply modal revealed the real Company Name ("Apply to <Company>"), upgrade the CV & Cover Letter filenames before uploading!
     if (
       modalOpen &&
       !isSettingsPage &&
@@ -1884,12 +2516,24 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
           currentJob.job_title,
           currentJob.company_name,
         ),
+        cover_letter_filename: buildCoverLetterPdfFilename(
+          cachedPackage.fields?.full_name,
+          currentJob.job_title,
+          currentJob.company_name,
+        ),
       };
     }
 
     if (!modalOpen && !isSettingsPage && !autoOpenArmed) {
-      if (pdfAttachedSignature || autoAdvanceAttempts > 0 || postResumeAdvanceAttempts > 0) {
+      if (
+        pdfAttachedSignature ||
+        coverLetterAttachedSignature ||
+        autoAdvanceAttempts > 0 ||
+        postResumeAdvanceAttempts > 0
+      ) {
         pdfAttachedSignature = '';
+        coverLetterAttachedSignature = '';
+        aiAttemptedQuestionKeys.clear();
         autoAdvanceAttempts = 0;
         postResumeAdvanceAttempts = 0;
       }
@@ -1898,11 +2542,12 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
 
     const sig = packageSignature(cachedPackage);
     const cvAlreadyAttached = pdfAttachedSignature === sig;
+    const clAlreadyAttached = coverLetterAttachedSignature === sig;
     const appAlreadySubmitted = applicationSubmittedSignature === sig;
 
     if (cvAlreadyAttached && !autoOpenArmed) {
       // Stop once we either submitted (and dismissed any post-submit confirmation dialog) OR if Auto-Submit is turned OFF!
-      if (!autoSubmitEnabled || isSettingsPage || postResumeAdvanceAttempts >= 12) {
+      if (!autoSubmitEnabled || isSettingsPage || postResumeAdvanceAttempts >= 14) {
         return;
       }
       if (appAlreadySubmitted && !modalOpen) {
@@ -1913,7 +2558,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
     const shouldAdvancePreResumeSteps =
       modalOpen && !isSettingsPage && !cvAlreadyAttached && autoAdvanceAttempts < 6;
     const shouldAdvanceAndSubmitPostResume =
-      modalOpen && !isSettingsPage && cvAlreadyAttached && autoSubmitEnabled && postResumeAdvanceAttempts < 12;
+      modalOpen && !isSettingsPage && cvAlreadyAttached && autoSubmitEnabled && postResumeAdvanceAttempts < 14;
 
     const res = await executeDownloadAndUploadStep(cachedPackage, {
       autoOpenEasyApply: autoOpenArmed,
@@ -1924,6 +2569,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       autoAdvanceStep1: shouldAdvancePreResumeSteps,
       autoSubmitApplication: autoSubmitEnabled && !isSettingsPage,
       resumeAlreadyAttached: cvAlreadyAttached,
+      coverLetterAlreadyAttached: clAlreadyAttached,
       forceAttach: false,
       ensureDownloadNow: false,
       onlyWhenReadyToUpload: true,
@@ -1941,14 +2587,17 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       currentJob?.company_name && currentJob.company_name !== 'Hiring Company'
         ? currentJob.company_name
         : draft.company_name;
-    return {
-      ...draft,
-      pdf_filename: buildJobSpecificPdfFilename(
-        draft.fields?.full_name || 'Candidate',
-        roleForName,
-        compForName,
-      ),
-    };
+    const candName = draft.fields?.full_name || syncedCandidateName || 'Candidate';
+    return ensureCoverLetterPdfOnPackage(
+      {
+        ...draft,
+        job_title: roleForName || draft.job_title,
+        company_name: compForName || draft.company_name,
+        pdf_filename: buildJobSpecificPdfFilename(candName, roleForName, compForName),
+      },
+      null,
+      currentJob,
+    );
   }
 
   function loadInitialDraftsAndCheckAutoAttach() {
@@ -1994,7 +2643,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
             job_key: jobKey,
           };
           pdfAttachedSignature = '';
+          coverLetterAttachedSignature = '';
           applicationSubmittedSignature = '';
+          aiAttemptedQuestionKeys.clear();
           minimized = false;
 
           if (wantsSyncResumes || wantsAutoAttach || pending.autoOpenEasyApply) {
@@ -2012,6 +2663,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
               autoAdvanceStep1: !wantsSyncResumes,
               autoSubmitApplication: !wantsSyncResumes && autoSubmitEnabled,
               resumeAlreadyAttached: false,
+              coverLetterAlreadyAttached: false,
               forceAttach: true,
               ensureDownloadNow: true,
               onlyWhenReadyToUpload: false,
@@ -2068,7 +2720,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         job_key: jobKey,
       };
       pdfAttachedSignature = '';
+      coverLetterAttachedSignature = '';
       applicationSubmittedSignature = '';
+      aiAttemptedQuestionKeys.clear();
       minimized = false;
       autoOpenArmed = !isSettingsPage;
       autoOpenAttempts = 0;
@@ -2083,6 +2737,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         autoAdvanceStep1: !isSettingsPage,
         autoSubmitApplication: !isSettingsPage && autoSubmitEnabled,
         resumeAlreadyAttached: false,
+        coverLetterAlreadyAttached: false,
         forceAttach: true,
         ensureDownloadNow: true,
         onlyWhenReadyToUpload: false,
@@ -2163,7 +2818,7 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v0.9.0</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v1.0.0</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>

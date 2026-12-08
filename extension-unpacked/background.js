@@ -177,8 +177,14 @@ function waitForDownloadComplete(downloadId, timeoutMs) {
 function mainWorldInspectAndPrepare(opts) {
   const {
     checkFilenames,
+    checkCoverLetterFilenames,
+    hasCoverLetterPdf,
+    coverLetterAlreadyAttached,
     fields,
     questionAnswers,
+    customQa,
+    profileContext,
+    attemptedQuestionKeys,
     coverLetter,
     autoOpenEasyApply,
     autoAdvanceStep1,
@@ -368,6 +374,82 @@ function mainWorldInspectAndPrepare(opts) {
     return '';
   }
 
+  const normQuestionKey = (s) =>
+    String(s || '')
+      .replace(/\brequired\b|\*/gi, ' ')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  function getControlLabelText(ctrl) {
+    if (!ctrl) return '';
+    const rootNode = ctrl.getRootNode && ctrl.getRootNode();
+    let lblText = '';
+    if (ctrl.id && rootNode && typeof rootNode.querySelector === 'function') {
+      try {
+        lblText = rootNode.querySelector(`label[for="${CSS.escape(ctrl.id)}"]`)?.textContent || '';
+      } catch {
+        // Ignore
+      }
+    }
+    const ariaLabelledBy = ctrl.getAttribute?.('aria-labelledby') || '';
+    if (!lblText && ariaLabelledBy && rootNode && typeof rootNode.querySelector === 'function') {
+      for (const partId of ariaLabelledBy.split(/\s+/).filter(Boolean)) {
+        try {
+          const refEl = rootNode.querySelector(`#${CSS.escape(partId)}`);
+          if (refEl?.textContent) lblText += ' ' + refEl.textContent;
+        } catch {
+          // Ignore
+        }
+      }
+    }
+    const wrapperLabel =
+      ctrl.closest?.('label')?.textContent ||
+      ctrl
+        .closest?.('.fb-dash-form-element, .artdeco-text-input, .jobs-easy-apply-form-element, div')
+        ?.querySelector?.('label, .fb-dash-form-element__label')?.textContent ||
+      '';
+    return (
+      lblText ||
+      wrapperLabel ||
+      ctrl.getAttribute?.('aria-label') ||
+      ctrl.getAttribute?.('placeholder') ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function findMatchingQaAnswer(rawLabel) {
+    const labelKey = normQuestionKey(rawLabel);
+    if (!labelKey || labelKey.length < 3) return null;
+    const allQa = [
+      ...(Array.isArray(questionAnswers) ? questionAnswers : []),
+      ...(Array.isArray(customQa) ? customQa : []),
+    ];
+    for (const qa of allQa) {
+      if (!qa || qa.answer === undefined || qa.answer === null || String(qa.answer).trim() === '') {
+        continue;
+      }
+      const qKey = normQuestionKey(qa.question);
+      if (!qKey) continue;
+      if (
+        qKey === labelKey ||
+        (qKey.length >= 6 && (labelKey.includes(qKey) || qKey.includes(labelKey)))
+      ) {
+        return String(qa.answer).trim();
+      }
+      const qTokens = qKey.split(' ').filter((t) => t.length >= 4);
+      if (qTokens.length >= 3) {
+        const hits = qTokens.filter((t) => labelKey.includes(t)).length;
+        if (hits / qTokens.length >= 0.75) {
+          return String(qa.answer).trim();
+        }
+      }
+    }
+    return null;
+  }
+
   function fillModalFields(modalRoot) {
     if (!fields) return 0;
     let filledCount = 0;
@@ -380,8 +462,8 @@ function mainWorldInspectAndPrepare(opts) {
             ? window.HTMLSelectElement.prototype
             : window.HTMLInputElement.prototype;
       const desc = Object.getOwnPropertyDescriptor(proto, 'value');
-      if (desc && desc.set) desc.set.call(el, val);
-      else el.value = val;
+      if (desc && desc.set) desc.set.call(el, String(val));
+      else el.value = String(val);
       el.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
       el.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
       el.dispatchEvent(new window.Event('blur', { bubbles: true, composed: true }));
@@ -394,19 +476,9 @@ function mainWorldInspectAndPrepare(opts) {
     );
     for (const ctrl of controls) {
       if (ctrl.disabled || ctrl.readOnly) continue;
-      const rootNode = ctrl.getRootNode && ctrl.getRootNode();
-      let lblText = '';
-      if (ctrl.id && rootNode && typeof rootNode.querySelector === 'function') {
-        try {
-          lblText = rootNode.querySelector(`label[for="${CSS.escape(ctrl.id)}"]`)?.textContent || '';
-        } catch {
-          // Ignore
-        }
-      }
+      const rawLabel = getControlLabelText(ctrl);
       const labelText = (
-        lblText +
-        ' ' +
-        (ctrl.closest?.('label')?.textContent || '') +
+        rawLabel +
         ' ' +
         (ctrl.getAttribute('aria-label') || '') +
         ' ' +
@@ -415,19 +487,24 @@ function mainWorldInspectAndPrepare(opts) {
         .replace(/\s+/g, ' ')
         .toLowerCase();
 
-      if (ctrl.tagName === 'TEXTAREA' && (labelText.includes('cover letter') || labelText.includes('summary'))) {
-        if (coverLetter && (!ctrl.value || !ctrl.value.trim()) && setNative(ctrl, coverLetter)) {
-          filledCount++;
-        }
+      const isNumberInput =
+        ctrl.type === 'number' ||
+        ctrl.getAttribute('inputmode') === 'numeric' ||
+        ctrl.getAttribute('inputmode') === 'decimal';
+
+      const qaAns = findMatchingQaAnswer(rawLabel || labelText);
+      if (qaAns && (!ctrl.value || !ctrl.value.trim())) {
+        const valToSet = isNumberInput
+          ? (qaAns.replace(/,/g, '').match(/\d+(?:\.\d+)?/) || ['0'])[0]
+          : qaAns;
+        if (setNative(ctrl, valToSet)) filledCount++;
         continue;
       }
 
-      const matchedQa = (questionAnswers || []).find((qa) => {
-        const qLower = String(qa.question || '').toLowerCase().slice(0, 36);
-        return qLower.length > 5 && labelText.includes(qLower);
-      });
-      if (matchedQa && (!ctrl.value || !ctrl.value.trim())) {
-        if (setNative(ctrl, matchedQa.answer)) filledCount++;
+      if (ctrl.tagName === 'TEXTAREA' && (labelText.includes('cover letter') || labelText.includes('additional information'))) {
+        if (coverLetter && (!ctrl.value || !ctrl.value.trim()) && setNative(ctrl, coverLetter)) {
+          filledCount++;
+        }
         continue;
       }
 
@@ -449,26 +526,50 @@ function mainWorldInspectAndPrepare(opts) {
       )
         filledCount++;
       else if (
-        (labelText.includes('salary') || labelText.includes('compensation') || labelText.includes('remuneration') || labelText.includes('pay')) &&
-        fields.salary_expectations
-      ) {
-        const isNumberInput = ctrl.type === 'number' || ctrl.getAttribute('inputmode') === 'numeric' || ctrl.getAttribute('inputmode') === 'decimal';
-        const salVal = isNumberInput
-          ? (String(fields.salary_expectations).replace(/,/g, '').match(/\d+/) || [''])[0]
-          : fields.salary_expectations;
-        if (salVal && setNative(ctrl, salVal)) filledCount++;
-      } else if (
-        (labelText.includes('notice') || labelText.includes('start date')) &&
-        setNative(ctrl, fields.notice_period)
+        (labelText.includes('current title') || labelText.includes('job title') || labelText.includes('most recent title')) &&
+        setNative(ctrl, profileContext?.recentRoleTitle || fields.headline)
       )
         filledCount++;
-      else if (labelText.includes('years') || labelText.includes('how many years') || labelText.includes('experience with') || labelText.includes('experience in')) {
-        const digits = String(fields.years_of_experience || '3').match(/\d+/);
-        if (setNative(ctrl, digits ? digits[0] : fields.years_of_experience || '3')) filledCount++;
+      else if (
+        (labelText.includes('current company') || labelText.includes('current employer')) &&
+        setNative(ctrl, profileContext?.recentCompany)
+      )
+        filledCount++;
+      else if (
+        labelText.includes('salary') ||
+        labelText.includes('compensation') ||
+        labelText.includes('remuneration') ||
+        labelText.includes('pay') ||
+        labelText.includes('ote')
+      ) {
+        const rawSal = String(fields.salary_expectations || '').trim();
+        let salDigits = '';
+        const kMatch = rawSal.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*k\b/i);
+        if (kMatch) {
+          salDigits = String(Math.round(parseFloat(kMatch[1]) * 1000));
+        } else {
+          salDigits = (rawSal.replace(/,/g, '').match(/\d+/) || [''])[0];
+        }
+        const salVal = isNumberInput ? salDigits || '45000' : rawSal || 'Competitive';
+        if (salVal && setNative(ctrl, salVal)) filledCount++;
+      } else if (labelText.includes('notice') || labelText.includes('start date')) {
+        const rawNotice = String(fields.notice_period || '4 weeks').trim();
+        const noticeVal = isNumberInput
+          ? (rawNotice.match(/\d+/) || ['4'])[0]
+          : rawNotice;
+        if (setNative(ctrl, noticeVal)) filledCount++;
+      } else if (
+        labelText.includes('years') ||
+        labelText.includes('how many years') ||
+        labelText.includes('experience with') ||
+        labelText.includes('experience in')
+      ) {
+        const digits = String(fields.years_of_experience || '5').match(/\d+/);
+        if (setNative(ctrl, digits ? digits[0] : '5')) filledCount++;
       }
     }
 
-    // Answer common <select> dropdowns (Email/Phone Country Code, Right to Work / Sponsorship) if currently on "Select an option"
+    // Answer <select> dropdowns (saved/AI QA match first, then profile-grounded heuristics)
     const selects = queryAllDeep('select', modalRoot);
     for (const sel of selects) {
       if (sel.disabled) continue;
@@ -476,71 +577,255 @@ function mainWorldInspectAndPrepare(opts) {
       const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim().toLowerCase();
       if (curVal && !/^select\b|^choose\b|^--/i.test(curOptText)) continue;
 
-      const rootNode = sel.getRootNode && sel.getRootNode();
-      let lbl = '';
-      if (sel.id && rootNode && typeof rootNode.querySelector === 'function') {
-        try {
-          lbl = rootNode.querySelector(`label[for="${CSS.escape(sel.id)}"]`)?.textContent || '';
-        } catch {
-          // Ignore
-        }
-      }
-      const qText = `${lbl} ${sel.getAttribute('aria-label') || ''}`.replace(/\s+/g, ' ').toLowerCase();
-      const optsList = Array.from(sel.options || []).filter((o) => o.value && !/^select\b|^choose\b|^--/i.test((o.textContent || '').trim()));
+      const rawLabel = getControlLabelText(sel);
+      const qText = `${rawLabel} ${sel.getAttribute('aria-label') || ''}`.replace(/\s+/g, ' ').toLowerCase();
+      const optsList = Array.from(sel.options || []).filter(
+        (o) => o.value && !/^select\b|^choose\b|^--/i.test((o.textContent || '').trim()),
+      );
       if (optsList.length === 0) continue;
 
       let chosen = null;
-      if (qText.includes('email')) {
-        chosen = optsList.find((o) => fields.email && (o.textContent || '').includes(fields.email)) || optsList[0];
-      } else if (qText.includes('country code') && String(fields.phone || '').startsWith('+44')) {
-        chosen = optsList.find((o) => /united kingdom|\+44/i.test(o.textContent || '')) || optsList[0];
-      } else if (/sponsorship|visa/i.test(qText) && /right to work|authorized|citizen|no sponsorship/i.test(String(fields.work_authorization || ''))) {
-        chosen = optsList.find((o) => /^no\b/i.test((o.textContent || '').trim()));
-      } else if (/authorized|legally|right to work|eligible|commute|comfortable|english|proficient/i.test(qText)) {
-        chosen = optsList.find((o) => /^yes\b/i.test((o.textContent || '').trim()));
+      const qaAns = findMatchingQaAnswer(rawLabel || qText);
+      if (qaAns) {
+        const ansKey = normQuestionKey(qaAns);
+        chosen =
+          optsList.find((o) => normQuestionKey(o.textContent) === ansKey || normQuestionKey(o.value) === ansKey) ||
+          optsList.find((o) => {
+            const ok = normQuestionKey(o.textContent);
+            return ok && ansKey && (ok.includes(ansKey) || ansKey.includes(ok));
+          }) ||
+          null;
       }
+
+      if (!chosen) {
+        if (qText.includes('email')) {
+          chosen = optsList.find((o) => fields.email && (o.textContent || '').includes(fields.email)) || optsList[0];
+        } else if (qText.includes('country code') && String(fields.phone || '').startsWith('+44')) {
+          chosen = optsList.find((o) => /united kingdom|\+44/i.test(o.textContent || '')) || optsList[0];
+        } else if (
+          /sponsorship|visa/i.test(qText) &&
+          /right to work|authorized|citizen|uk|no sponsorship/i.test(String(fields.work_authorization || ''))
+        ) {
+          chosen = optsList.find((o) => /^no\b/i.test((o.textContent || '').trim()));
+        } else if (/english|language|proficiency/i.test(qText)) {
+          chosen =
+            optsList.find((o) => /native|bilingual|fluent|full professional|professional|advanced|c2|c1/i.test(o.textContent || '')) ||
+            optsList.find((o) => /^yes\b/i.test((o.textContent || '').trim()));
+        } else if (/degree|education|qualification|bachelor|university/i.test(qText)) {
+          chosen =
+            optsList.find((o) => /bachelor|degree|master|undergraduate|^yes\b/i.test(o.textContent || '')) || null;
+        } else if (/authorized|legally|right to work|eligible|commute|comfortable|proficient|hybrid|on-site|onsite|driver|background check/i.test(qText)) {
+          chosen = optsList.find((o) => /^yes\b/i.test((o.textContent || '').trim()));
+        }
+      }
+
       if (chosen && setNative(sel, chosen.value)) {
         filledCount++;
       }
     }
 
-    // Answer unanswered Yes/No screening radio fieldsets when grounded in Master Profile work authorization / location
+    // Answer unanswered screening radio fieldsets (saved/AI QA match first, then profile-grounded heuristics)
     const fieldsets = queryAllDeep('fieldset', modalRoot);
     for (const fs of fieldsets) {
       const radios = queryAllDeep('input[type="radio"]', fs);
       if (radios.length === 0 || radios.some((r) => r.checked)) continue;
       // Never touch resume selection cards here!
-      const fsText = getVisibleDeepText(fs).toLowerCase();
-      if (fsText.includes('.pdf') || fsText.includes('.docx')) continue;
+      const fsText = getVisibleDeepText(fs);
+      const fsLower = fsText.toLowerCase();
+      if (fsLower.includes('.pdf') || fsLower.includes('.docx')) continue;
 
-      let wantYes = null;
-      if (/sponsorship|require.*visa/i.test(fsText)) {
-        if (/right to work|authorized|uk|no sponsorship/i.test(String(fields.work_authorization || ''))) {
-          wantYes = false;
+      const legendText = (fs.querySelector('legend')?.textContent || fsText).replace(/\s+/g, ' ').trim();
+      const getRadioLabel = (r) => {
+        let lbl = '';
+        if (r.id) {
+          try {
+            lbl = fs.querySelector(`label[for="${CSS.escape(r.id)}"]`)?.textContent || '';
+          } catch {
+            // Ignore
+          }
         }
-      } else if (/authorized|legally|right to work|eligible to work|commute|relocate|comfortable|driver|english|background check/i.test(fsText)) {
-        wantYes = true;
+        return ((lbl || r.closest?.('label')?.textContent || r.parentElement?.textContent || '') + ' ' + (r.value || ''))
+          .replace(/\s+/g, ' ')
+          .trim();
+      };
+
+      let targetRadio = null;
+      const qaAns = findMatchingQaAnswer(legendText);
+      if (qaAns) {
+        const ansKey = normQuestionKey(qaAns);
+        targetRadio =
+          radios.find((r) => {
+            const rk = normQuestionKey(getRadioLabel(r));
+            const vk = normQuestionKey(r.value);
+            return rk === ansKey || vk === ansKey;
+          }) ||
+          radios.find((r) => {
+            const rk = normQuestionKey(getRadioLabel(r));
+            return rk && ansKey && (rk.includes(ansKey) || ansKey.includes(rk));
+          }) ||
+          null;
       }
-      if (wantYes !== null) {
-        const targetRadio = radios.find((r) => {
-          const rl = (
-            (r.value || '') +
-            ' ' +
-            (fs.querySelector(`label[for="${CSS.escape(r.id || '')}"]`)?.textContent || r.parentElement?.textContent || '')
+
+      if (!targetRadio) {
+        let wantYes = null;
+        if (/sponsorship|require.*visa/i.test(fsLower)) {
+          if (/right to work|authorized|uk|citizen|no sponsorship/i.test(String(fields.work_authorization || ''))) {
+            wantYes = false;
+          }
+        } else if (
+          /authorized|legally|right to work|eligible|commute|relocate|comfortable|driver|english|background check|hybrid|on-site|onsite/i.test(
+            fsLower,
           )
-            .trim()
-            .toLowerCase();
-          return wantYes ? /\byes\b/.test(rl) : /\bno\b/.test(rl);
-        });
-        if (targetRadio) {
-          targetRadio.click();
-          filledCount++;
+        ) {
+          wantYes = true;
         }
+        if (wantYes !== null) {
+          targetRadio = radios.find((r) => {
+            const rl = getRadioLabel(r).toLowerCase();
+            return wantYes ? /\byes\b/.test(rl) : /\bno\b/.test(rl);
+          });
+        }
+      }
+
+      if (targetRadio) {
+        targetRadio.click();
+        if (!targetRadio.checked && targetRadio.id) {
+          try {
+            fs.querySelector(`label[for="${CSS.escape(targetRadio.id)}"]`)?.click();
+          } catch {
+            // Ignore
+          }
+        }
+        filledCount++;
       }
     }
 
-    // Uncheck optional "Follow <Company> to stay up to date with their page" marketing checkbox if desired? Keep LinkedIn default untouched unless user prefers, so we don't alter follow preference.
+    // Check required consent / terms / privacy / accuracy confirmation checkboxes (never touch optional "Follow <Company>" checkboxes)
+    const checkboxes = queryAllDeep('input[type="checkbox"]', modalRoot);
+    for (const chk of checkboxes) {
+      if (chk.disabled || chk.checked) continue;
+      const isReq = chk.required || chk.getAttribute('aria-required') === 'true';
+      const lbl = getControlLabelText(chk).toLowerCase();
+      if (/follow\b.*stay up to date/i.test(lbl)) continue;
+      if (isReq && /confirm|agree|acknowledge|consent|privacy|terms|accurate|truthful|certify|understand/i.test(lbl)) {
+        chk.click();
+        filledCount++;
+      }
+    }
+
     return filledCount;
+  }
+
+  function extractUnansweredScreeningQuestions(modalRoot) {
+    const attemptedSet = new Set(
+      (Array.isArray(attemptedQuestionKeys) ? attemptedQuestionKeys : []).map((k) => normQuestionKey(k)),
+    );
+    const out = [];
+    const seenKeys = new Set();
+
+    // 1. Unselected <select> dropdowns
+    for (const sel of queryAllDeep('select', modalRoot)) {
+      if (sel.disabled || !isVisible(sel)) continue;
+      const curVal = String(sel.value || '').trim();
+      const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim().toLowerCase();
+      if (curVal && !/^select\b|^choose\b|^--/i.test(curOptText)) continue;
+      const question = getControlLabelText(sel);
+      const key = normQuestionKey(question);
+      if (!key || key.length < 3 || seenKeys.has(key) || attemptedSet.has(key)) continue;
+      const options = Array.from(sel.options || [])
+        .filter((o) => o.value && !/^select\b|^choose\b|^--/i.test((o.textContent || '').trim()))
+        .map((o) => (o.textContent || o.value || '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      if (options.length === 0) continue;
+      seenKeys.add(key);
+      out.push({ key, kind: 'select', question, options });
+    }
+
+    // 2. Unchecked non-resume <fieldset> radio groups
+    for (const fs of queryAllDeep('fieldset', modalRoot)) {
+      if (!isVisible(fs)) continue;
+      const radios = queryAllDeep('input[type="radio"]', fs).filter((r) => !r.disabled);
+      if (radios.length === 0 || radios.some((r) => r.checked)) continue;
+      const fsText = getVisibleDeepText(fs);
+      if (/\.pdf\b|\.docx\b/i.test(fsText)) continue;
+      const legend = (fs.querySelector('legend')?.textContent || fsText).replace(/\s+/g, ' ').trim();
+      const key = normQuestionKey(legend);
+      if (!key || key.length < 3 || seenKeys.has(key) || attemptedSet.has(key)) continue;
+      const options = radios
+        .map((r) => {
+          let lbl = '';
+          if (r.id) {
+            try {
+              lbl = fs.querySelector(`label[for="${CSS.escape(r.id)}"]`)?.textContent || '';
+            } catch {
+              // Ignore
+            }
+          }
+          return (lbl || r.closest?.('label')?.textContent || r.value || '').replace(/\s+/g, ' ').trim();
+        })
+        .filter(Boolean);
+      if (options.length === 0) continue;
+      seenKeys.add(key);
+      out.push({ key, kind: 'radio', question: legend, options });
+    }
+
+    // 3. Empty required <input> and <textarea> screening fields
+    const textControls = queryAllDeep(
+      'input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]), textarea',
+      modalRoot,
+    );
+    for (const ctrl of textControls) {
+      if (ctrl.disabled || ctrl.readOnly || !isVisible(ctrl)) continue;
+      if (ctrl.value && String(ctrl.value).trim().length > 0) continue;
+      const question = getControlLabelText(ctrl);
+      const isReq =
+        ctrl.required ||
+        ctrl.getAttribute('aria-required') === 'true' ||
+        /\*|\brequired\b/i.test(question) ||
+        Boolean(ctrl.closest?.('[data-test-form-element-required="true"], .fb-dash-form-element'));
+      if (!isReq) continue;
+      const key = normQuestionKey(question);
+      if (!key || key.length < 3 || seenKeys.has(key) || attemptedSet.has(key)) continue;
+      const isNum =
+        ctrl.type === 'number' ||
+        ctrl.getAttribute('inputmode') === 'numeric' ||
+        ctrl.getAttribute('inputmode') === 'decimal';
+      const kind = ctrl.tagName === 'TEXTAREA' ? 'textarea' : isNum ? 'number' : 'text';
+      seenKeys.add(key);
+      out.push({ key, kind, question, options: [] });
+    }
+
+    return out;
+  }
+
+  function isCoverLetterMeta(inp) {
+    if (!inp) return false;
+    const rootNode = inp.getRootNode && inp.getRootNode();
+    let lbl = '';
+    if (inp.id && rootNode && typeof rootNode.querySelector === 'function') {
+      try {
+        lbl = rootNode.querySelector(`label[for="${CSS.escape(inp.id)}"]`)?.textContent || '';
+      } catch {
+        // Ignore
+      }
+    }
+    const ownMeta = (
+      (inp.id || '') +
+      ' ' +
+      (inp.name || '') +
+      ' ' +
+      (inp.getAttribute('aria-label') || '') +
+      ' ' +
+      lbl
+    ).toLowerCase();
+    if (/resume|\bcv\b/.test(ownMeta) && !/cover[\s_-]*letter/.test(ownMeta)) {
+      return false;
+    }
+    if (/cover[\s_-]*letter/.test(ownMeta)) {
+      return true;
+    }
+    const parentText = getVisibleDeepText(inp.parentElement || inp).toLowerCase();
+    return /cover[\s_-]*letter/.test(parentText) && !/\bupload\s+resume\b/.test(parentText);
   }
 
   function findVisibleUploadResumeButton(scopeRoot) {
@@ -550,15 +835,17 @@ function mainWorldInspectAndPrepare(opts) {
     );
     for (const el of els) {
       if (!isVisible(el)) continue;
-      const t = (getCleanButtonLabel(el) + ' ' + (el.getAttribute('aria-label') || ''))
+      const forAttr = (el.getAttribute('for') || '').toLowerCase();
+      const t = (getCleanButtonLabel(el) + ' ' + (el.getAttribute('aria-label') || '') + ' ' + forAttr)
         .replace(/\s+/g, ' ')
         .trim()
         .toLowerCase();
+      if (/cover[\s_-]*letter/.test(t)) continue;
       if (
         /\bupload\s+resume\b/.test(t) ||
         /\bupload\s+cv\b/.test(t) ||
         /\breplace\s+resume\b/.test(t) ||
-        t === 'upload'
+        getCleanButtonLabel(el).trim().toLowerCase() === 'upload'
       ) {
         return el;
       }
@@ -574,18 +861,51 @@ function mainWorldInspectAndPrepare(opts) {
       if (accept && accept.includes('image') && !accept.includes('pdf') && !accept.includes('doc')) {
         return false;
       }
-      const meta = (
-        (inp.id || '') +
-        ' ' +
-        (inp.name || '') +
-        ' ' +
-        getVisibleDeepText(inp.parentElement || inp)
-      ).toLowerCase();
-      if (meta.includes('cover letter') && !(inp.id || '').toLowerCase().includes('resume')) {
+      if (isCoverLetterMeta(inp)) {
         return false;
       }
       return true;
     });
+  }
+
+  function findVisibleUploadCoverLetterButton(scopeRoot) {
+    const els = queryAllDeep(
+      'button, label, [role="button"], label[for*="cover-letter" i], label[for*="cover_letter" i], [aria-label*="cover letter" i]',
+      scopeRoot,
+    );
+    for (const el of els) {
+      if (!isVisible(el)) continue;
+      const forAttr = (el.getAttribute('for') || '').toLowerCase();
+      const t = (getCleanButtonLabel(el) + ' ' + (el.getAttribute('aria-label') || '') + ' ' + forAttr)
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      if (
+        /\b(?:upload|replace)\s+cover[\s_-]*letter\b/.test(t) ||
+        /cover[\s_-]*letter/.test(forAttr)
+      ) {
+        return el;
+      }
+    }
+    return null;
+  }
+
+  function findCoverLetterFileInputs(scopeRoot) {
+    return queryAllDeep('input[type="file"]', scopeRoot).filter((inp) => {
+      if (inp.disabled) return false;
+      if (inp.closest && inp.closest('.msg-form, .msg-overlay-conversation-bubble')) return false;
+      const accept = (inp.getAttribute('accept') || '').toLowerCase();
+      if (accept && accept.includes('image') && !accept.includes('pdf') && !accept.includes('doc')) {
+        return false;
+      }
+      return isCoverLetterMeta(inp);
+    });
+  }
+
+  function isOnCoverLetterUploadStep(scopeRoot) {
+    if (isSettingsPage) return false;
+    if (findVisibleUploadCoverLetterButton(scopeRoot)) return true;
+    return findCoverLetterFileInputs(scopeRoot).length > 0;
   }
 
   function isOnResumeUploadStep(scopeRoot, visibleModalText) {
@@ -813,9 +1133,45 @@ function mainWorldInspectAndPrepare(opts) {
 
   const isResumeReadyToAdvance = Boolean(matchedAttachedFilename || resumeAlreadyAttached);
 
-  // If our Tailored CV is NOT attached yet and we are on the Resume upload step -> upload it FIRST before ever clicking Next/Review/Submit!
+  // 1. If our Tailored CV is NOT attached yet and we are on the Resume upload step -> upload CV FIRST!
   if (!isResumeReadyToAdvance && isOnResumeUploadStep(modal, modalText)) {
     return { state: 'ready_for_file_upload', company, filledCount };
+  }
+
+  // 2. If the step ALSO (or exclusively) asks for a Cover Letter upload, attach <Company>_<UserName>_CoverLetter.pdf automatically!
+  if (hasCoverLetterPdf && !isSettingsPage && isOnCoverLetterUploadStep(modal)) {
+    const clInputs = findCoverLetterFileInputs(modal);
+    const clInputHasFile = clInputs.some((inp) => inp.files && inp.files.length > 0);
+    const clTextMatched =
+      Array.isArray(checkCoverLetterFilenames) &&
+      checkCoverLetterFilenames.some((cfn) => {
+        if (!cfn) return false;
+        const cStem = String(cfn).replace(/\.pdf$/i, '');
+        return modalText.includes(cfn) || (cStem.length > 6 && modalText.includes(cStem));
+      });
+    const isCoverLetterAttached = Boolean(
+      coverLetterAlreadyAttached || clInputHasFile || clTextMatched,
+    );
+    if (!isCoverLetterAttached) {
+      return {
+        state: 'ready_for_cover_letter_upload',
+        company,
+        filledCount,
+        filename: matchedAttachedFilename,
+      };
+    }
+  }
+
+  // 3. Before clicking Next / Review / Submit, check if any unfamiliar employer screening questions remain unanswered so AI / Master-CV Solver can answer them truthfully!
+  const unansweredQuestions = extractUnansweredScreeningQuestions(modal);
+  if (unansweredQuestions.length > 0) {
+    return {
+      state: 'needs_ai_answers',
+      unansweredQuestions,
+      company,
+      filledCount,
+      filename: matchedAttachedFilename,
+    };
   }
 
   const validationErr = getVisibleValidationError(modal);
@@ -829,7 +1185,7 @@ function mainWorldInspectAndPrepare(opts) {
     };
   }
 
-  // AFTER Tailored CV is confirmed attached & selected, automatically advance Next -> Review -> Submit application!
+  // 4. AFTER Tailored CV (& Cover Letter + screening questions) are confirmed ready, automatically advance Next -> Review -> Submit application!
   if (isResumeReadyToAdvance && autoSubmitApplication) {
     const submitBtn = findSubmitApplicationButton(modal);
     if (submitBtn) {
@@ -890,17 +1246,24 @@ function mainWorldInspectAndPrepare(opts) {
 }
 
 /**
- * Native Chromium CDP Resume Uploader:
+ * Native Chromium CDP Document Uploader (supports both 'resume' and 'cover_letter'):
  * 1. Enables Page.setInterceptFileChooserDialog({ enabled: true }) FIRST (so no OS dialog pops up).
- * 2. Clicks LinkedIn's visible "Upload resume" button inside the open Easy Apply modal (both DOM userGesture click + hardware CDP mouse click if needed).
- * 3. Selects the tailored CV PDF into the intercepted file chooser via DOM.setFileInputFiles({ files: [localFilePath], backendNodeId }),
+ * 2. Clicks LinkedIn's visible "Upload resume" or "Upload cover letter" button inside the open Easy Apply modal.
+ * 3. Selects the tailored PDF into the intercepted file chooser via DOM.setFileInputFiles({ files: [localFilePath], backendNodeId }),
  *    with direct RemoteObjectId / pierced Shadow-DOM nodeId fallback if LinkedIn didn't open a file chooser.
- * 4. Verifies and selects the uploaded Tailored CV radio card in LinkedIn's Resume list!
+ * 4. Verifies attachment (and selects the uploaded Tailored CV radio card when docKind === 'resume')!
  */
-async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename, isSettingsPage) {
+async function uploadLocalPdfViaNativeCdp(
+  tabId,
+  localFilePath,
+  expectedFilename,
+  isSettingsPage,
+  docKind = 'resume',
+) {
   const target = { tabId };
   let attached = false;
   let onEventListener = null;
+  const isCoverLetterDoc = docKind === 'cover_letter';
 
   const helperPrelude = `
     function collectRoots(startRoot) {
@@ -964,37 +1327,63 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
       return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || '1') > 0;
     }
     const isSettings = ${Boolean(isSettingsPage)};
+    const wantCoverLetter = ${Boolean(isCoverLetterDoc)};
     let scope = document;
     if (!isSettings) {
       const modals = queryAllDeep('.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]');
-      const found = modals.find((m) => isVis(m) && !m.closest?.('.msg-overlay-conversation-bubble') && /apply|upload|resume|cv|contact|next|review|submit/i.test((m.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(m)));
+      const found = modals.find((m) => isVis(m) && !m.closest?.('.msg-overlay-conversation-bubble') && /apply|upload|resume|cover|cv|contact|next|review|submit/i.test((m.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(m)));
       if (found) scope = found;
     }
-    function findUploadResumeButton() {
+    function isCoverInput(inp) {
+      const rNode = inp.getRootNode && inp.getRootNode();
+      let lbl = '';
+      if (inp.id && rNode && typeof rNode.querySelector === 'function') {
+        try { lbl = rNode.querySelector('label[for="' + CSS.escape(inp.id) + '"]')?.textContent || ''; } catch {}
+      }
+      const own = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.getAttribute('aria-label') || '') + ' ' + lbl).toLowerCase();
+      if (/resume|\\bcv\\b/.test(own) && !/cover[\\s_-]*letter/.test(own)) return false;
+      if (/cover[\\s_-]*letter/.test(own)) return true;
+      const pTxt = getVisibleDeepText(inp.parentElement || inp).toLowerCase();
+      return /cover[\\s_-]*letter/.test(pTxt) && !/\\bupload\\s+resume\\b/.test(pTxt);
+    }
+    function findTargetUploadButton() {
+      if (wantCoverLetter) {
+        const candidates = queryAllDeep('button, label, [role="button"], label[for*="cover-letter" i], label[for*="cover_letter" i], [aria-label*="cover letter" i]', scope);
+        return candidates.find((el) => {
+          if (!isVis(el)) return false;
+          const forA = (el.getAttribute('for') || '').toLowerCase();
+          const t = ((el.innerText || getVisibleDeepText(el)) + ' ' + (el.getAttribute('aria-label') || '') + ' ' + forA).replace(/\\s+/g, ' ').trim().toLowerCase();
+          return /\\b(?:upload|replace)\\s+cover[\\s_-]*letter\\b/.test(t) || /cover[\\s_-]*letter/.test(forA);
+        }) || null;
+      }
       const candidates = queryAllDeep('button, label, [role="button"], label[for*="upload-resume" i], [aria-label*="upload resume" i], [aria-label*="upload cv" i]', scope);
       return candidates.find((el) => {
         if (!isVis(el)) return false;
-        const t = ((el.innerText || getVisibleDeepText(el)) + ' ' + (el.getAttribute('aria-label') || '')).replace(/\\s+/g, ' ').trim().toLowerCase();
-        return /\\bupload\\s+resume\\b/.test(t) || /\\bupload\\s+cv\\b/.test(t) || /\\breplace\\s+resume\\b/.test(t) || (!isSettings && t === 'upload');
+        const forA = (el.getAttribute('for') || '').toLowerCase();
+        const rawLbl = (el.innerText || getVisibleDeepText(el)).replace(/\\s+/g, ' ').trim().toLowerCase();
+        const t = (rawLbl + ' ' + (el.getAttribute('aria-label') || '') + ' ' + forA).replace(/\\s+/g, ' ').trim().toLowerCase();
+        if (/cover[\\s_-]*letter/.test(t)) return false;
+        return /\\bupload\\s+resume\\b/.test(t) || /\\bupload\\s+cv\\b/.test(t) || /\\breplace\\s+resume\\b/.test(t) || (!isSettings && rawLbl === 'upload');
       }) || null;
     }
-    function findResumeInput() {
+    function findTargetInput() {
       const fileInputs = queryAllDeep('input[type="file"]', scope).filter((inp) => {
         if (inp.disabled) return false;
         if (inp.closest && inp.closest('.msg-form, .msg-overlay-conversation-bubble')) return false;
         const accept = (inp.getAttribute('accept') || '').toLowerCase();
         if (accept && accept.includes('image') && !accept.includes('pdf') && !accept.includes('doc')) return false;
-        const meta = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + getVisibleDeepText(inp.parentElement || inp)).toLowerCase();
-        if (meta.includes('cover letter') && !(inp.id || '').toLowerCase().includes('resume')) return false;
-        return true;
+        return wantCoverLetter ? isCoverInput(inp) : !isCoverInput(inp);
       });
+      if (wantCoverLetter) {
+        return fileInputs.find((i) => /cover[\\s_-]*letter/i.test(i.id || '')) || fileInputs[0] || null;
+      }
       return fileInputs.find((i) => (i.id || '').toLowerCase().includes('resume')) || fileInputs[0] || null;
     }
   `;
 
-  const clickUploadResumeExpr = `(() => {
+  const clickUploadBtnExpr = `(() => {
     ${helperPrelude}
-    const btn = findUploadResumeButton();
+    const btn = findTargetUploadButton();
     if (btn) {
       try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {}
       const r = btn.getBoundingClientRect();
@@ -1003,7 +1392,7 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
       btn.click();
       return { clicked: 'upload_button', x: cx, y: cy };
     }
-    const inp = findResumeInput();
+    const inp = findTargetInput();
     if (inp) {
       inp.click();
       return { clicked: 'file_input', id: inp.id || '' };
@@ -1011,29 +1400,31 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
     return { clicked: null };
   })()`;
 
-  const findDirectInputExpr = `(() => { ${helperPrelude} return findResumeInput(); })()`;
+  const findDirectInputExpr = `(() => { ${helperPrelude} return findTargetInput(); })()`;
 
-  const selectUploadedRadioExpr = `(() => {
+  const verifyUploadedDocExpr = `(() => {
     ${helperPrelude}
     const targetName = ${JSON.stringify(String(expectedFilename || ''))};
     const targetStem = targetName.replace(/\\.pdf$/i, '');
     const modalTxt = getVisibleDeepText(scope);
-    const radios = queryAllDeep('input[type="radio"]', scope);
     let selectedMatch = false;
-    for (const r of radios) {
-      const card = r.closest('div, label, li') || r.parentElement;
-      const cardTxt = getVisibleDeepText(card || r);
-      if ((targetName && cardTxt.includes(targetName)) || (targetStem && cardTxt.includes(targetStem))) {
-        if (!r.checked) {
-          r.click();
-          const lbl = card?.querySelector?.('label');
-          if (lbl && !r.checked) lbl.click();
+    if (!wantCoverLetter) {
+      const radios = queryAllDeep('input[type="radio"]', scope);
+      for (const r of radios) {
+        const card = r.closest('div, label, li') || r.parentElement;
+        const cardTxt = getVisibleDeepText(card || r);
+        if ((targetName && cardTxt.includes(targetName)) || (targetStem && cardTxt.includes(targetStem))) {
+          if (!r.checked) {
+            r.click();
+            const lbl = card?.querySelector?.('label');
+            if (lbl && !r.checked) lbl.click();
+          }
+          selectedMatch = true;
+          break;
         }
-        selectedMatch = true;
-        break;
       }
     }
-    const inp = findResumeInput();
+    const inp = findTargetInput();
     const inputHasFile = Boolean(inp && inp.files && inp.files.length > 0);
     const textHasFile = Boolean((targetName && modalTxt.includes(targetName)) || (targetStem && modalTxt.includes(targetStem)));
     return { confirmed: selectedMatch || inputHasFile || textHasFile, selectedMatch, inputHasFile, textHasFile };
@@ -1065,9 +1456,9 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
       chrome.debugger.onEvent.addListener(onEventListener);
     });
 
-    // 1. Click LinkedIn's visible "Upload resume" button inside the modal!
+    // 1. Click LinkedIn's visible "Upload resume" or "Upload cover letter" button inside the modal!
     const clickEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-      expression: clickUploadResumeExpr,
+      expression: clickUploadBtnExpr,
       returnByValue: true,
       userGesture: true,
     });
@@ -1078,7 +1469,6 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
       new Promise((r) => setTimeout(() => r('TRY_HARDWARE_CLICK'), 280)),
     ]);
 
-    // If synthetic .click() on "Upload resume" didn't trigger React's file chooser in #interop-outlet, fire a real hardware CDP mouse click at (x, y)!
     if (backendNodeId === 'TRY_HARDWARE_CLICK') {
       if (!chooserResolved && clickInfo?.x && clickInfo?.y) {
         await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
@@ -1104,7 +1494,7 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
 
     let injectedVia = '';
 
-    // 2A. Select tailored CV into the intercepted "Upload resume" file chooser!
+    // 2A. Select tailored PDF into the intercepted file chooser!
     if (backendNodeId && typeof backendNodeId === 'number') {
       await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
         files: [localFilePath],
@@ -1112,7 +1502,7 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
       });
       injectedVia = 'upload_button_file_chooser';
     } else {
-      // 2B. Direct RemoteObjectId injection onto the modal's <input type="file">
+      // 2B. Direct RemoteObjectId injection onto the modal's target <input type="file">
       const directEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
         expression: findDirectInputExpr,
         returnByValue: false,
@@ -1137,20 +1527,28 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
           if (node.localName === 'input' && Array.isArray(node.attributes)) {
             let isFile = false;
             let idVal = '';
+            let nameVal = '';
             let acceptVal = '';
             for (let i = 0; i < node.attributes.length; i += 2) {
               const k = String(node.attributes[i] || '').toLowerCase();
               const v = String(node.attributes[i + 1] || '').toLowerCase();
               if (k === 'type' && v === 'file') isFile = true;
               if (k === 'id') idVal = v;
+              if (k === 'name') nameVal = v;
               if (k === 'accept') acceptVal = v;
             }
+            const combinedMeta = `${idVal} ${nameVal}`;
+            const hasCoverId = /cover[\s_-]*letter/.test(combinedMeta);
+            const matchesKind = isCoverLetterDoc ? hasCoverId : !hasCoverId;
             if (
               isFile &&
-              !idVal.includes('cover-letter') &&
+              matchesKind &&
               (!acceptVal || acceptVal.includes('pdf') || acceptVal.includes('doc'))
             ) {
-              return { backendNodeId: node.backendNodeId, isResumeId: idVal.includes('resume') };
+              return {
+                backendNodeId: node.backendNodeId,
+                isPreferredId: isCoverLetterDoc ? hasCoverId : idVal.includes('resume'),
+              };
             }
           }
           const children = [
@@ -1161,7 +1559,7 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
           let fallbackMatch = null;
           for (const ch of children) {
             const found = findFileInputBackendId(ch);
-            if (found?.isResumeId) return found;
+            if (found?.isPreferredId) return found;
             if (found && !fallbackMatch) fallbackMatch = found;
           }
           return fallbackMatch;
@@ -1178,14 +1576,14 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
     }
 
     if (!injectedVia) {
-      return { uploaded: false, reason: 'no_resume_upload_target' };
+      return { uploaded: false, reason: `no_${docKind}_upload_target` };
     }
 
-    // 3. Wait for LinkedIn to attach the PDF into its Resume list & ensure the new Tailored CV radio card is selected!
+    // 3. Wait for LinkedIn to attach the PDF & ensure Resume radio card is selected when docKind === 'resume'
     for (let attempt = 0; attempt < 4; attempt++) {
-      await new Promise((r) => setTimeout(r, 280));
+      await new Promise((r) => setTimeout(r, 260));
       const checkEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-        expression: selectUploadedRadioExpr,
+        expression: verifyUploadedDocExpr,
         returnByValue: true,
       });
       if (checkEval?.result?.value?.confirmed) {
@@ -1211,8 +1609,9 @@ async function uploadLocalPdfViaNativeCdp(tabId, localFilePath, expectedFilename
 
 /** Fallback Main-World DataTransfer injection if chrome.debugger cannot attach (e.g. F12 DevTools open) */
 function mainWorldDataTransferFallback(opts) {
-  const { pdfBase64, pdfFilename, isSettingsPage } = opts || {};
+  const { pdfBase64, pdfFilename, isSettingsPage, docKind = 'resume' } = opts || {};
   if (!pdfBase64) return { uploaded: false };
+  const wantCover = docKind === 'cover_letter';
 
   function collectRoots(startRoot) {
     const roots = [];
@@ -1248,30 +1647,34 @@ function mainWorldDataTransferFallback(opts) {
   const filtered = allInputs.filter((inp) => {
     if (inp.disabled) return false;
     if (!isSettingsPage && inp.closest?.('.msg-form, .msg-overlay-conversation-bubble')) return false;
-    const meta = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.parentElement?.textContent || '')).toLowerCase();
-    if (meta.includes('cover letter') && !(inp.id || '').toLowerCase().includes('resume')) return false;
-    return true;
+    const own = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.getAttribute('aria-label') || '')).toLowerCase();
+    const pTxt = (inp.parentElement?.textContent || '').toLowerCase();
+    const isCover =
+      /cover[\s_-]*letter/.test(own) ||
+      (!/resume|\bcv\b/.test(own) && /cover[\s_-]*letter/.test(pTxt));
+    return wantCover ? isCover : !isCover;
   });
 
-  const resumeInput =
-    filtered.find((i) => (i.id || '').toLowerCase().includes('resume')) || filtered[0];
-  if (!resumeInput) return { uploaded: false };
+  const targetInput = wantCover
+    ? filtered.find((i) => /cover[\s_-]*letter/i.test(i.id || '')) || filtered[0]
+    : filtered.find((i) => (i.id || '').toLowerCase().includes('resume')) || filtered[0];
+  if (!targetInput) return { uploaded: false };
 
   const bin = window.atob(pdfBase64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const file = new window.File([bytes], pdfFilename || 'RoleCraft_Tailored_CV.pdf', {
+  const file = new window.File([bytes], pdfFilename || 'RoleCraft_Tailored_Document.pdf', {
     type: 'application/pdf',
     lastModified: Date.now(),
   });
   const dt = new window.DataTransfer();
   dt.items.add(file);
   const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'files');
-  if (desc && desc.set) desc.set.call(resumeInput, dt.files);
-  else resumeInput.files = dt.files;
+  if (desc && desc.set) desc.set.call(targetInput, dt.files);
+  else targetInput.files = dt.files;
 
-  resumeInput.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
-  resumeInput.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
+  targetInput.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
+  targetInput.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
   return { uploaded: true };
 }
 
@@ -1753,6 +2156,8 @@ const STATE_PRIORITY = {
   application_sent_confirmed: 115,
   advanced_post_resume: 110,
   ready_for_file_upload: 100,
+  ready_for_cover_letter_upload: 99,
+  needs_ai_answers: 98.5,
   needs_user_input: 98,
   already_attached: 95,
   advanced_step_1: 80,
@@ -1828,8 +2233,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           args: [
             {
               checkFilenames: [p.pdfFilename, dlInfo?.displayName].filter(Boolean),
+              checkCoverLetterFilenames: [p.coverLetterFilename].filter(Boolean),
+              hasCoverLetterPdf: Boolean(p.coverLetterPdfBase64),
+              coverLetterAlreadyAttached: Boolean(p.coverLetterAlreadyAttached),
               fields: p.fields || {},
               questionAnswers: p.questionAnswers || [],
+              customQa: p.customQa || [],
+              profileContext: p.profileContext || {},
+              attemptedQuestionKeys: p.attemptedQuestionKeys || [],
               coverLetter: p.coverLetter || '',
               autoOpenEasyApply: Boolean(p.autoOpenEasyApply),
               autoAdvanceStep1: Boolean(p.autoAdvanceStep1),
@@ -1868,6 +2279,69 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await dispatchNativeCdpClickAt(tabId, best.x, best.y);
         }
 
+        // Handle optional/required Cover Letter PDF Upload when requested by the Easy Apply modal!
+        if (best.state === 'ready_for_cover_letter_upload' && p.coverLetterPdfBase64) {
+          const clFilename = p.coverLetterFilename || 'CoverLetter.pdf';
+          const clDlInfo = await ensureCustomCvDownloadedToDisk(
+            p.coverLetterPdfBase64,
+            clFilename,
+            Boolean(p.forceFreshDownload),
+          );
+          const expectedClName = clDlInfo?.displayName || clFilename;
+
+          if (clDlInfo?.localPath) {
+            const clCdpRes = await uploadLocalPdfViaNativeCdp(
+              tabId,
+              clDlInfo.localPath,
+              expectedClName,
+              false,
+              'cover_letter',
+            );
+            if (clCdpRes.uploaded) {
+              sendResponse({
+                ok: true,
+                result: {
+                  state: 'cover_letter_attached',
+                  method: 'native_cdp',
+                  via: clCdpRes.via,
+                  coverLetterFilename: expectedClName,
+                  filename: dlInfo?.displayName || p.pdfFilename,
+                  company: best.company || '',
+                  filledCount: best.filledCount || 0,
+                },
+              });
+              return;
+            }
+          }
+
+          const clDtResults = await chrome.scripting.executeScript({
+            target: { tabId, allFrames: true },
+            world: 'MAIN',
+            func: mainWorldDataTransferFallback,
+            args: [
+              {
+                pdfBase64: p.coverLetterPdfBase64,
+                pdfFilename: expectedClName,
+                isSettingsPage: false,
+                docKind: 'cover_letter',
+              },
+            ],
+          });
+          const clDtUploaded = (clDtResults || []).some((e) => e?.result?.uploaded);
+          sendResponse({
+            ok: true,
+            result: {
+              state: clDtUploaded ? 'cover_letter_attached' : 'already_attached',
+              method: 'datatransfer_fallback',
+              coverLetterFilename: expectedClName,
+              filename: dlInfo?.displayName || p.pdfFilename,
+              company: best.company || '',
+              filledCount: best.filledCount || 0,
+            },
+          });
+          return;
+        }
+
         if (best.state !== 'ready_for_file_upload') {
           sendResponse({
             ok: true,
@@ -1896,6 +2370,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             dlInfo.localPath,
             expectedName,
             Boolean(p.isSettingsPage),
+            'resume',
           );
           if (cdpRes.uploaded) {
             sendResponse({
@@ -1923,6 +2398,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               pdfBase64: p.pdfBase64,
               pdfFilename: dlInfo?.displayName || p.pdfFilename,
               isSettingsPage: Boolean(p.isSettingsPage),
+              docKind: 'resume',
             },
           ],
         });

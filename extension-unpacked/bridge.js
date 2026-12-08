@@ -1,12 +1,25 @@
 (() => {
-  const EXT_VERSION = '0.9.0';
+  const EXT_VERSION = '1.0.0';
+  const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
+
+  function normText(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function extractJobId(url) {
+    const m = String(url || '').match(/\/jobs\/view\/(?:[^/?#]*?-)?(\d{7,15})|[?&]currentJobId=(\d{7,15})/);
+    return m ? m[1] || m[2] || '' : '';
+  }
 
   function syncVaultFromLocalStorage() {
     try {
       const updates = {
         rolecraftStudioUrl: window.location.origin + window.location.pathname,
       };
-      const rawVault = window.localStorage.getItem('rolecraft.browser_engine.vault.v2');
+      const rawVault = window.localStorage.getItem(VAULT_KEY);
       if (rawVault) {
         const parsed = JSON.parse(rawVault);
         const profiles = Array.isArray(parsed?.profiles) ? parsed.profiles : [];
@@ -34,12 +47,105 @@
     }
   }
 
+  function syncApplicationsFromExtensionStorage() {
+    try {
+      chrome.storage.local.get(
+        ['rolecraftSyncedApplications', 'rolecraftMasterProfile'],
+        (res) => {
+          if (chrome.runtime.lastError) return;
+          const syncedList = Array.isArray(res?.rolecraftSyncedApplications)
+            ? res.rolecraftSyncedApplications
+            : [];
+          if (syncedList.length === 0) return;
+
+          let vault = null;
+          try {
+            const raw = window.localStorage.getItem(VAULT_KEY);
+            if (raw) vault = JSON.parse(raw);
+          } catch {
+            vault = null;
+          }
+
+          const profiles = Array.isArray(vault?.profiles)
+            ? vault.profiles
+            : res?.rolecraftMasterProfile
+              ? [res.rolecraftMasterProfile]
+              : [];
+          const existingApps = Array.isArray(vault?.applications) ? [...vault.applications] : [];
+          let didChange = false;
+
+          // Process oldest-to-newest so newest ends up at index 0
+          for (let i = syncedList.length - 1; i >= 0; i--) {
+            const incoming = syncedList[i];
+            if (!incoming || !incoming.job_title) continue;
+            const inJobId = extractJobId(incoming.job_url);
+            const matchIdx = existingApps.findIndex((a) => {
+              if (!a) return false;
+              if (a.id && incoming.id && a.id === incoming.id) return true;
+              const aJobId = extractJobId(a.job_url);
+              if (inJobId && aJobId && inJobId === aJobId) return true;
+              return (
+                normText(a.company_name) === normText(incoming.company_name) &&
+                normText(a.job_title) === normText(incoming.job_title)
+              );
+            });
+
+            if (matchIdx === -1) {
+              existingApps.unshift(incoming);
+              didChange = true;
+            } else {
+              const cur = existingApps[matchIdx];
+              const keepAdvancedStatus =
+                cur.status === 'interviewing' || cur.status === 'offer_rejected';
+              const targetStatus = keepAdvancedStatus ? cur.status : 'applied';
+              const needsUpgrade =
+                cur.status !== targetStatus ||
+                !cur.applied_at ||
+                (!cur.tailored?.tailored_cv_markdown && incoming.tailored?.tailored_cv_markdown);
+              if (needsUpgrade) {
+                existingApps[matchIdx] = {
+                  ...cur,
+                  status: targetStatus,
+                  applied_at: cur.applied_at || incoming.applied_at || new Date().toISOString(),
+                  match_score: incoming.match_score || cur.match_score,
+                  analysis: cur.analysis || incoming.analysis,
+                  tailored: cur.tailored?.tailored_cv_markdown ? cur.tailored : incoming.tailored,
+                  notes: incoming.notes || cur.notes,
+                  updated_at: incoming.updated_at || new Date().toISOString(),
+                };
+                didChange = true;
+              }
+            }
+          }
+
+          if (didChange) {
+            window.localStorage.setItem(
+              VAULT_KEY,
+              JSON.stringify({
+                profiles,
+                applications: existingApps,
+              }),
+            );
+            window.dispatchEvent(
+              new CustomEvent('ROLECRAFT_APPLICATIONS_SYNCED', {
+                detail: { count: existingApps.length },
+              }),
+            );
+          }
+        },
+      );
+    } catch {
+      // Ignore restricted storage environments
+    }
+  }
+
   function markBridgeReady() {
     if (document.documentElement) {
       document.documentElement.dataset.rolecraftExtensionInstalled = 'true';
       document.documentElement.dataset.rolecraftExtensionVersion = EXT_VERSION;
     }
     syncVaultFromLocalStorage();
+    syncApplicationsFromExtensionStorage();
     window.dispatchEvent(
       new CustomEvent('ROLECRAFT_EXTENSION_READY', { detail: { version: EXT_VERSION } }),
     );
@@ -50,10 +156,21 @@
     document.addEventListener('DOMContentLoaded', markBridgeReady, { once: true });
   }
 
-  if (!window.__rolecraftBridgeListenerAttachedV5) {
-    window.__rolecraftBridgeListenerAttachedV5 = true;
+  if (!window.__rolecraftBridgeListenerAttachedV6) {
+    window.__rolecraftBridgeListenerAttachedV6 = true;
 
-    window.addEventListener('focus', syncVaultFromLocalStorage);
+    window.addEventListener('focus', () => {
+      syncVaultFromLocalStorage();
+      syncApplicationsFromExtensionStorage();
+    });
+
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && changes.rolecraftSyncedApplications) {
+          syncApplicationsFromExtensionStorage();
+        }
+      });
+    }
 
     window.addEventListener('message', (event) => {
       if (event.source !== window || !event.data || typeof event.data !== 'object') return;
@@ -92,7 +209,6 @@
       }
 
       if (msg.type === 'ROLECRAFT_SYNC_DOWNLOADED_PDF' && msg.payload) {
-        // Only stage downloaded PDFs that carry an explicit LinkedIn job_id or real company_name
         if (!msg.payload.job_id && !msg.payload.company_name) {
           return;
         }
