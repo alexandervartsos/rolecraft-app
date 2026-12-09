@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "RoleCraft — Hands-Free LinkedIn Easy Apply & ATS CV Uploader",
-  "version": "1.2.0",
-  "description": "Runs real-time LinkedIn searches, reads exact titles, top-card pills & full JDs, uploads Tailored CV + Cover Letter PDFs, solves screening Qs, and auto-submits Easy Apply.",
+  "name": "RoleCraft — Account-Safe LinkedIn Easy Apply & ATS CV Uploader",
+  "version": "1.2.1",
+  "description": "Account-Safe (/jobs/* only — zero profile access or background scraping): tailors & uploads CV + Cover Letter PDFs, solves screening Qs, and completes Easy Apply.",
   "permissions": ["activeTab", "storage", "scripting", "downloads", "debugger"],
   "host_permissions": [
-    "https://*.linkedin.com/*",
+    "https://www.linkedin.com/jobs/*",
     "https://alexandervartsos.github.io/*",
     "https://generativelanguage.googleapis.com/*",
     "http://127.0.0.1/*",
@@ -15,7 +15,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft Hands-Free Easy Apply & Live Search (v1.2.0)",
+    "default_title": "RoleCraft Account-Safe Easy Apply (v1.2.1)",
     "default_popup": "popup.html"
   },
   "content_scripts": [
@@ -30,8 +30,7 @@
     },
     {
       "matches": [
-        "https://www.linkedin.com/jobs/*",
-        "https://*.linkedin.com/jobs/*"
+        "https://www.linkedin.com/jobs/*"
       ],
       "css": ["content.css"],
       "js": ["content.js"],

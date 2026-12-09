@@ -7,13 +7,13 @@ chrome.storage.local.get(
   [
     'rolecraftMasterProfile',
     'rolecraftStudioUrl',
-    'rolecraftHandsFreeEasyApply',
+    'rolecraftHandsFreeEasyApplyV121',
     'rolecraftAutoSubmitEasyApply',
   ],
   (res) => {
     const connEl = document.getElementById('conn');
     const prof = res?.rolecraftMasterProfile;
-    const handsFree = res?.rolecraftHandsFreeEasyApply !== false;
+    const handsFree = res?.rolecraftHandsFreeEasyApplyV121 === true;
     const autoSubmit = res?.rolecraftAutoSubmitEasyApply !== false;
     chk.checked = handsFree;
     if (autoSubmitChk) autoSubmitChk.checked = autoSubmit;
@@ -33,7 +33,7 @@ chrome.storage.local.get(
 );
 
 chk.onchange = () => {
-  chrome.storage.local.set({ rolecraftHandsFreeEasyApply: chk.checked });
+  chrome.storage.local.set({ rolecraftHandsFreeEasyApplyV121: chk.checked });
 };
 
 if (autoSubmitChk) {

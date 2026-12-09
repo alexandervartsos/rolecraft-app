@@ -1,27 +1,30 @@
 (() => {
-  if (window.__rolecraftContentLoadedV15) return;
-  window.__rolecraftContentLoadedV15 = true;
+  if (window.__rolecraftContentLoadedV16) return;
+  window.__rolecraftContentLoadedV16 = true;
 
-  // Clean up any older v0.3-v1.1.0 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v1.2.0 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
   }
 
   const SERVER_BASE = 'http://127.0.0.1:8080';
+  const MAX_AUTO_APPLIES_PER_10_MIN = 8;
   let minimized = false;
   let busy = false;
-  let handsFreeEnabled = true;
+  // Account-Safe Browse Mode: off while casually browsing search results; automatically runs when user clicks Easy Apply, clicks ⚡ in widget, or opens via Studio (?rc_auto_attach=1)
+  let handsFreeEnabled = false;
   let autoSubmitEnabled = true;
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot v1.2 ON: Live LinkedIn search & post sync, Tailored CV + Cover Letter upload, Q&A solver & Studio tracker.';
+    'Account-Safe v1.2.1: zero background scraping. Click Easy Apply (or ⚡ below) to tailor & upload your CV + Cover Letter and submit.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
   let activeJobKey = '';
   let activeJobSwitchedAt = Date.now();
+  let lastIdlePollAt = 0;
   let pdfAttachedSignature = '';
   let coverLetterAttachedSignature = '';
   let applicationSubmittedSignature = '';
@@ -41,6 +44,7 @@
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedJobKeys = new Set();
   const liveSyncedPostSigs = new Set();
+  const recentAutoSubmitTimestamps = [];
 
   const STOP_WORDS = new Set([
     'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'will', 'are', 'our',
@@ -2066,6 +2070,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     const dedupKey = jobId ? `id:${jobId}` : pkg.job_key || computeJobKey(activeJob || pkg);
     if (dedupKey && trackerLoggedJobKeys.has(dedupKey)) return;
     if (dedupKey) trackerLoggedJobKeys.add(dedupKey);
+    recentAutoSubmitTimestamps.push(Date.now());
 
     try {
       const stored = await new Promise((resolve) =>
@@ -2536,10 +2541,14 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     URL.revokeObjectURL(url);
   }
 
-  // Continuous Auto-Pilot watcher (every 600ms):
-  // 1. Tracks when the user selects any LinkedIn job (clearing old job drafts immediately).
-  // 2. Automatically clicks Easy Apply -> Next -> Upload resume (+ Cover Letter) -> Answers Screening Qs -> Submit application -> Syncs to Studio!
+  // Account-Safe Watcher:
+  // 1. Completely pauses when the tab is hidden in the background (document.hidden).
+  // 2. Throttles idle DOM reads to >= 1250ms while browsing; steps faster (750ms) only when an Easy Apply modal is actively open.
+  // 3. Enforces MAX_AUTO_APPLIES_PER_10_MIN velocity guard so rapid auto-apply bursts never risk LinkedIn account flags.
   window.setInterval(async () => {
+    if (document.hidden) {
+      return;
+    }
     const onJobsSurface =
       window.location.pathname.startsWith('/jobs') || hasVisibleEasyApplyModalLocal();
     const rootEl = document.getElementById('rolecraft-ext-root');
@@ -2554,6 +2563,13 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       return;
     }
 
+    const modalOpen = hasVisibleEasyApplyModalLocal();
+    const nowMs = Date.now();
+    if (!modalOpen && !autoOpenArmed && !busy && !autoBuildInFlight && nowMs - lastIdlePollAt < 1250) {
+      return;
+    }
+    lastIdlePollAt = nowMs;
+
     const prevKey = activeJobKey;
     const currentJob = syncActiveJobState();
     const currentKey = computeJobKey(currentJob);
@@ -2561,7 +2577,6 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       renderWidget();
     }
 
-    const modalOpen = hasVisibleEasyApplyModalLocal();
     const isSettingsPage = window.location.pathname.includes('/jobs/application-settings');
     if (modalOpen && autoOpenArmed) {
       autoOpenArmed = false;
@@ -2571,10 +2586,10 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       ? Boolean(cachedPackage?.pdf_base64)
       : Boolean(cachedPackage?.pdf_base64 && cachedPackage.job_key === currentKey);
 
-    // Hands-Free Auto-Click Easy Apply trigger (fires at most ONCE per selected job so closing/submitting a modal never loops!)
+    // Hands-Free Auto-Click Easy Apply trigger (only if user explicitly enabled it, AND within Account-Safe 10-min velocity cap!)
     const jdReadyForHandsFree =
       (currentJob.job_description || '').length >= 120 ||
-      Date.now() - activeJobSwitchedAt >= 1200;
+      Date.now() - activeJobSwitchedAt >= 1350;
 
     if (
       handsFreeEnabled &&
@@ -2589,6 +2604,18 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       jdReadyForHandsFree &&
       hasRealEasyApplyButtonLocal()
     ) {
+      const tenMinAgo = Date.now() - 10 * 60 * 1000;
+      while (recentAutoSubmitTimestamps.length > 0 && recentAutoSubmitTimestamps[0] < tenMinAgo) {
+        recentAutoSubmitTimestamps.shift();
+      }
+      if (recentAutoSubmitTimestamps.length >= MAX_AUTO_APPLIES_PER_10_MIN) {
+        handsFreeEnabled = false;
+        chrome.storage.local.set({ rolecraftHandsFreeEasyApplyV121: false });
+        statusTone = 'warn';
+        statusText = `🛡 Account-Safe Cooldown: ${MAX_AUTO_APPLIES_PER_10_MIN} applications submitted in 10 mins. Auto-Open paused — take a short break or click Easy Apply manually.`;
+        renderWidget();
+        return;
+      }
       autoTriggeredJobKeys.add(currentKey);
       void runReadJdCreateAtsCvAndUpload();
       return;
@@ -2746,7 +2773,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       [
         'rolecraftPendingDraft',
         'rolecraftLatestDraft',
-        'rolecraftHandsFreeEasyApply',
+        'rolecraftHandsFreeEasyApplyV121',
         'rolecraftAutoSubmitEasyApply',
         'rolecraftMasterProfile',
       ],
@@ -2754,9 +2781,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         if (res?.rolecraftMasterProfile?.full_name) {
           syncedCandidateName = String(res.rolecraftMasterProfile.full_name).trim();
         }
-        if (typeof res?.rolecraftHandsFreeEasyApply === 'boolean') {
-          handsFreeEnabled = res.rolecraftHandsFreeEasyApply;
-        }
+        handsFreeEnabled = res?.rolecraftHandsFreeEasyApplyV121 === true;
         if (typeof res?.rolecraftAutoSubmitEasyApply === 'boolean') {
           autoSubmitEnabled = res.rolecraftAutoSubmitEasyApply;
         }
@@ -2785,6 +2810,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             autoOpenArmed = !wantsSyncResumes;
             autoOpenAttempts = 0;
             autoAdvanceAttempts = 0;
+            autoAdvanceAttempts = 0;
             postResumeAdvanceAttempts = 0;
             statusTone = 'ok';
             statusText = wantsSyncResumes
@@ -2802,6 +2828,16 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
               onlyWhenReadyToUpload: false,
             }).then((r) => handleDriverResult(cachedPackage, r));
             return;
+          }
+        } else if (wantsAutoAttach && !wantsSyncResumes) {
+          const jobKey = computeJobKey(currentJob);
+          if (jobKey && !autoTriggeredJobKeys.has(jobKey)) {
+            autoTriggeredJobKeys.add(jobKey);
+            window.setTimeout(() => {
+              if (!busy && !autoBuildInFlight) {
+                void runReadJdCreateAtsCvAndUpload();
+              }
+            }, 450);
           }
         } else if (doesDraftMatchActiveJob(studioLatestDraft, currentJob)) {
           const normalized = normalizeIncomingDraftFilename(studioLatestDraft, currentJob);
@@ -2825,8 +2861,8 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         syncedCandidateName = String(changes.rolecraftMasterProfile.newValue.full_name).trim();
         renderWidget();
       }
-      if (changes.rolecraftHandsFreeEasyApply !== undefined) {
-        handsFreeEnabled = changes.rolecraftHandsFreeEasyApply.newValue !== false;
+      if (changes.rolecraftHandsFreeEasyApplyV121 !== undefined) {
+        handsFreeEnabled = changes.rolecraftHandsFreeEasyApplyV121.newValue === true;
         renderWidget();
       }
       if (changes.rolecraftAutoSubmitEasyApply !== undefined) {
@@ -2959,7 +2995,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v1.2.0</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v1.2.1 · Account-Safe</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -3000,7 +3036,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             !isSettingsPage
               ? `
             <label style="display:flex;align-items:center;justify-content:space-between;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:5px 9px;font-size:11.5px;font-weight:600;cursor:pointer;">
-              <span>Auto-Click Easy Apply → Next → Upload CV</span>
+              <span>Auto-Click Easy Apply on Every Job Viewed</span>
               <input id="rc-handsfree-toggle" type="checkbox" ${handsFreeEnabled ? 'checked' : ''} />
             </label>
 
@@ -3033,8 +3069,8 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           ${
             !isSettingsPage && hasListCards
               ? `
-            <button id="rc-next-job-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" ${busy ? 'disabled' : ''} title="Select the next unapplied Easy Apply job in LinkedIn's left list and automatically tailor, upload & submit your CV">
-              ⏭ Next Easy Apply Role → Auto-Apply
+            <button id="rc-next-job-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" ${busy ? 'disabled' : ''} title="Select the next unapplied Easy Apply job in LinkedIn's left list and apply to that single role">
+              ⏭ Next Easy Apply Role → Apply Once
             </button>
           `
               : ''
@@ -3090,7 +3126,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     if (hfToggle) {
       hfToggle.onchange = () => {
         handsFreeEnabled = Boolean(hfToggle.checked);
-        chrome.storage.local.set({ rolecraftHandsFreeEasyApply: handsFreeEnabled });
+        chrome.storage.local.set({ rolecraftHandsFreeEasyApplyV121: handsFreeEnabled });
         if (handsFreeEnabled) {
           autoTriggeredJobKeys.delete(currentJobKey);
         }
@@ -3140,11 +3176,14 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       nextJobBtn.onclick = () => {
         const moved = selectNextEasyApplyJobInList();
         if (moved) {
-          handsFreeEnabled = true;
-          chrome.storage.local.set({ rolecraftHandsFreeEasyApply: true });
           statusTone = 'ok';
-          statusText = `Selected next Easy Apply role — Easy Apply → Upload CV${autoSubmitEnabled ? ' → Submit application' : ''}…`;
+          statusText = `Selected next Easy Apply role — preparing CV${autoSubmitEnabled ? ' & submitting' : ''}…`;
           renderWidget();
+          window.setTimeout(() => {
+            if (!busy && !autoBuildInFlight) {
+              void runReadJdCreateAtsCvAndUpload();
+            }
+          }, 950);
         }
       };
     }
@@ -3190,18 +3229,9 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     });
   }
 
-  function scheduleStaggeredScrapes() {
-    if (!window.location.pathname.startsWith('/jobs')) return;
-    for (const delay of [0, 350, 950, 1800]) {
-      window.setTimeout(() => {
-        if (!window.location.pathname.startsWith('/jobs')) return;
-        void refreshMainWorldJobScrape(false).then(renderWidget);
-      }, delay);
-    }
-  }
-
   let prevHref = window.location.href;
   window.setInterval(() => {
+    if (document.hidden) return;
     if (window.location.href !== prevHref) {
       prevHref = window.location.href;
       roleTitleOverride = '';
@@ -3216,16 +3246,14 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       autoAdvanceAttempts = 0;
       postResumeAdvanceAttempts = 0;
       if (window.location.pathname.startsWith('/jobs')) {
-        scheduleStaggeredScrapes();
         loadInitialDraftsAndCheckAutoAttach();
       } else {
         renderWidget();
       }
     }
-  }, 600);
+  }, 1100);
 
   if (window.location.pathname.startsWith('/jobs')) {
-    scheduleStaggeredScrapes();
     loadInitialDraftsAndCheckAutoAttach();
   }
 })();
