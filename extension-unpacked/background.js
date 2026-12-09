@@ -53,123 +53,6 @@ function sanitizePdfFilename(rawName) {
   return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
 }
 
-function stripUniquifySuffix(name) {
-  return String(name || '')
-    .replace(/\\/g, '/')
-    .split('/')
-    .pop()
-    .replace(/\s*\(\d+\)(?=\.pdf$)/i, '')
-    .toLowerCase();
-}
-
-/**
- * Ensures the custom JD-tailored CV PDF is saved in the user's Downloads folder
- * and returns its exact absolute OS path (e.g. C:\Users\...\Downloads\Name_Company_Tailored_CV.pdf).
- */
-async function ensureCustomCvDownloadedToDisk(pdfBase64, pdfFilename, forceFreshDownload) {
-  const safeName = sanitizePdfFilename(pdfFilename);
-  const targetStem = stripUniquifySuffix(safeName);
-
-  // 1. Check if RoleCraft Studio or a recent step ALREADY downloaded this exact PDF in the last 90s
-  if (!forceFreshDownload) {
-    try {
-      const recent = await chrome.downloads.search({
-        limit: 12,
-        orderBy: ['-startTime'],
-      });
-      const now = Date.now();
-      for (const item of recent || []) {
-        const startedMs = item.startTime ? Date.parse(item.startTime) : 0;
-        if (now - startedMs > 90 * 1000) continue;
-        const itemBase = stripUniquifySuffix(item.filename || '');
-        if (!itemBase.endsWith('.pdf')) continue;
-        if (itemBase === targetStem) {
-          if (item.state === 'complete' && item.exists !== false && item.filename) {
-            return { localPath: item.filename, displayName: item.filename.replace(/\\/g, '/').split('/').pop() };
-          }
-          if (item.state === 'in_progress') {
-            const waited = await waitForDownloadComplete(item.id, 3000);
-            if (waited) {
-              return { localPath: waited, displayName: waited.replace(/\\/g, '/').split('/').pop() };
-            }
-          }
-        }
-      }
-    } catch {
-      // Fall through to fresh download
-    }
-  }
-
-  if (!pdfBase64) {
-    return null;
-  }
-
-  // Clean up any older download of this exact filename in the current profile so we avoid "(1).pdf" suffixes
-  if (forceFreshDownload) {
-    try {
-      const prior = await chrome.downloads.search({ limit: 15, orderBy: ['-startTime'] });
-      for (const item of prior || []) {
-        if (stripUniquifySuffix(item.filename || '') === targetStem && item.state === 'complete') {
-          try {
-            await chrome.downloads.removeFile(item.id);
-          } catch {
-            // File already deleted or outside current profile
-          }
-          try {
-            await chrome.downloads.erase({ id: item.id });
-          } catch {
-            // Ignore
-          }
-        }
-      }
-    } catch {
-      // Ignore
-    }
-  }
-
-  // 2. Download the custom JD-tailored CV PDF straight into Downloads (uniquify never prompts or stalls across profiles)
-  const dataUrl = `data:application/pdf;base64,${pdfBase64}`;
-  const downloadId = await chrome.downloads.download({
-    url: dataUrl,
-    filename: safeName,
-    conflictAction: 'uniquify',
-    saveAs: false,
-  });
-
-  const completedPath = await waitForDownloadComplete(downloadId, 4500);
-  if (!completedPath) {
-    return null;
-  }
-  return {
-    localPath: completedPath,
-    displayName: completedPath.replace(/\\/g, '/').split('/').pop() || safeName,
-  };
-}
-
-function waitForDownloadComplete(downloadId, timeoutMs) {
-  return new Promise((resolve) => {
-    const start = Date.now();
-    const timer = setInterval(async () => {
-      try {
-        const items = await chrome.downloads.search({ id: downloadId });
-        const item = items?.[0];
-        if (item?.state === 'complete' && item.filename) {
-          clearInterval(timer);
-          resolve(item.filename);
-          return;
-        }
-        if (item?.state === 'interrupted' || Date.now() - start > timeoutMs) {
-          clearInterval(timer);
-          resolve(item?.filename || null);
-        }
-      } catch {
-        clearInterval(timer);
-        resolve(null);
-      }
-    }, 120);
-  });
-}
-
 /**
  * Inspects LinkedIn DOM across all frames & open ShadowRoots (#interop-outlet),
  * fills text fields, opens Easy Apply / advances Step 1 if needed, and checks if the Resume step is visible.
@@ -1246,372 +1129,15 @@ function mainWorldInspectAndPrepare(opts) {
 }
 
 /**
- * Native Chromium CDP Document Uploader (supports both 'resume' and 'cover_letter'):
- * 1. Enables Page.setInterceptFileChooserDialog({ enabled: true }) FIRST (so no OS dialog pops up).
- * 2. Clicks LinkedIn's visible "Upload resume" or "Upload cover letter" button inside the open Easy Apply modal.
- * 3. Selects the tailored PDF into the intercepted file chooser via DOM.setFileInputFiles({ files: [localFilePath], backendNodeId }),
- *    with direct RemoteObjectId / pierced Shadow-DOM nodeId fallback if LinkedIn didn't open a file chooser.
- * 4. Verifies attachment (and selects the uploaded Tailored CV radio card when docKind === 'resume')!
+ * Silent In-Memory PDF Document Uploader (supports both 'resume' and 'cover_letter'):
+ * Constructs a genuine browser File + DataTransfer directly in RAM and attaches it to LinkedIn's
+ * <input type="file"> inside #interop-outlet Shadow DOM / modal — ZERO disk downloads, ZERO
+ * chrome.downloads events, and ZERO Adobe Acrobat popups!
  */
-async function uploadLocalPdfViaNativeCdp(
-  tabId,
-  localFilePath,
-  expectedFilename,
-  isSettingsPage,
-  docKind = 'resume',
-) {
-  const target = { tabId };
-  let attached = false;
-  let onEventListener = null;
-  const isCoverLetterDoc = docKind === 'cover_letter';
-
-  const helperPrelude = `
-    function collectRoots(startRoot) {
-      const roots = [];
-      const seen = new Set();
-      function visit(r) {
-        if (!r || seen.has(r)) return;
-        seen.add(r);
-        roots.push(r);
-        try {
-          const w = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT);
-          let n = w.nextNode();
-          while (n) {
-            if (n.shadowRoot) visit(n.shadowRoot);
-            if (n.tagName === 'IFRAME') {
-              try { if (n.contentDocument) visit(n.contentDocument); } catch {}
-            }
-            n = w.nextNode();
-          }
-        } catch {}
-      }
-      visit(startRoot || document);
-      return roots;
-    }
-    function queryAllDeep(sel, startRoot) {
-      const out = [];
-      for (const r of collectRoots(startRoot)) {
-        try { for (const el of r.querySelectorAll(sel)) out.push(el); } catch {}
-      }
-      return out;
-    }
-    function getVisibleDeepText(rootEl) {
-      const IGNORED = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
-      const chunks = [];
-      for (const r of collectRoots(rootEl)) {
-        try {
-          const tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
-          let tn = tw.nextNode();
-          while (tn) {
-            const v = tn.nodeValue;
-            if (v && v.trim()) {
-              let skip = false;
-              let p = tn.parentElement;
-              while (p && p !== rootEl) {
-                if (IGNORED.has(p.tagName)) { skip = true; break; }
-                p = p.parentElement;
-              }
-              if (!skip) chunks.push(v.trim());
-            }
-            tn = tw.nextNode();
-          }
-        } catch {}
-      }
-      return chunks.join(' ').replace(/\\s+/g, ' ').trim();
-    }
-    function isVis(el) {
-      if (!el) return false;
-      const rc = el.getBoundingClientRect();
-      if (rc.width === 0 && rc.height === 0) return false;
-      const st = window.getComputedStyle(el);
-      return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || '1') > 0;
-    }
-    const isSettings = ${Boolean(isSettingsPage)};
-    const wantCoverLetter = ${Boolean(isCoverLetterDoc)};
-    let scope = document;
-    if (!isSettings) {
-      const modals = queryAllDeep('.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]');
-      const found = modals.find((m) => isVis(m) && !m.closest?.('.msg-overlay-conversation-bubble') && /apply|upload|resume|cover|cv|contact|next|review|submit/i.test((m.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(m)));
-      if (found) scope = found;
-    }
-    function isCoverInput(inp) {
-      const rNode = inp.getRootNode && inp.getRootNode();
-      let lbl = '';
-      if (inp.id && rNode && typeof rNode.querySelector === 'function') {
-        try { lbl = rNode.querySelector('label[for="' + CSS.escape(inp.id) + '"]')?.textContent || ''; } catch {}
-      }
-      const own = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.getAttribute('aria-label') || '') + ' ' + lbl).toLowerCase();
-      if (/resume|\\bcv\\b/.test(own) && !/cover[\\s_-]*letter/.test(own)) return false;
-      if (/cover[\\s_-]*letter/.test(own)) return true;
-      const pTxt = getVisibleDeepText(inp.parentElement || inp).toLowerCase();
-      return /cover[\\s_-]*letter/.test(pTxt) && !/\\bupload\\s+resume\\b/.test(pTxt);
-    }
-    function findTargetUploadButton() {
-      if (wantCoverLetter) {
-        const candidates = queryAllDeep('button, label, [role="button"], label[for*="cover-letter" i], label[for*="cover_letter" i], [aria-label*="cover letter" i]', scope);
-        return candidates.find((el) => {
-          if (!isVis(el)) return false;
-          const forA = (el.getAttribute('for') || '').toLowerCase();
-          const t = ((el.innerText || getVisibleDeepText(el)) + ' ' + (el.getAttribute('aria-label') || '') + ' ' + forA).replace(/\\s+/g, ' ').trim().toLowerCase();
-          return /\\b(?:upload|replace)\\s+cover[\\s_-]*letter\\b/.test(t) || /cover[\\s_-]*letter/.test(forA);
-        }) || null;
-      }
-      const candidates = queryAllDeep('button, label, [role="button"], label[for*="upload-resume" i], [aria-label*="upload resume" i], [aria-label*="upload cv" i]', scope);
-      return candidates.find((el) => {
-        if (!isVis(el)) return false;
-        const forA = (el.getAttribute('for') || '').toLowerCase();
-        const rawLbl = (el.innerText || getVisibleDeepText(el)).replace(/\\s+/g, ' ').trim().toLowerCase();
-        const t = (rawLbl + ' ' + (el.getAttribute('aria-label') || '') + ' ' + forA).replace(/\\s+/g, ' ').trim().toLowerCase();
-        if (/cover[\\s_-]*letter/.test(t)) return false;
-        return /\\bupload\\s+resume\\b/.test(t) || /\\bupload\\s+cv\\b/.test(t) || /\\breplace\\s+resume\\b/.test(t) || (!isSettings && rawLbl === 'upload');
-      }) || null;
-    }
-    function findTargetInput() {
-      const fileInputs = queryAllDeep('input[type="file"]', scope).filter((inp) => {
-        if (inp.disabled) return false;
-        if (inp.closest && inp.closest('.msg-form, .msg-overlay-conversation-bubble')) return false;
-        const accept = (inp.getAttribute('accept') || '').toLowerCase();
-        if (accept && accept.includes('image') && !accept.includes('pdf') && !accept.includes('doc')) return false;
-        return wantCoverLetter ? isCoverInput(inp) : !isCoverInput(inp);
-      });
-      if (wantCoverLetter) {
-        return fileInputs.find((i) => /cover[\\s_-]*letter/i.test(i.id || '')) || fileInputs[0] || null;
-      }
-      return fileInputs.find((i) => (i.id || '').toLowerCase().includes('resume')) || fileInputs[0] || null;
-    }
-  `;
-
-  const clickUploadBtnExpr = `(() => {
-    ${helperPrelude}
-    const btn = findTargetUploadButton();
-    if (btn) {
-      try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch {}
-      const r = btn.getBoundingClientRect();
-      const cx = Math.round(r.left + r.width / 2);
-      const cy = Math.round(r.top + r.height / 2);
-      btn.click();
-      return { clicked: 'upload_button', x: cx, y: cy };
-    }
-    const inp = findTargetInput();
-    if (inp) {
-      inp.click();
-      return { clicked: 'file_input', id: inp.id || '' };
-    }
-    return { clicked: null };
-  })()`;
-
-  const findDirectInputExpr = `(() => { ${helperPrelude} return findTargetInput(); })()`;
-
-  const verifyUploadedDocExpr = `(() => {
-    ${helperPrelude}
-    const targetName = ${JSON.stringify(String(expectedFilename || ''))};
-    const targetStem = targetName.replace(/\\.pdf$/i, '');
-    const modalTxt = getVisibleDeepText(scope);
-    let selectedMatch = false;
-    if (!wantCoverLetter) {
-      const radios = queryAllDeep('input[type="radio"]', scope);
-      for (const r of radios) {
-        const card = r.closest('div, label, li') || r.parentElement;
-        const cardTxt = getVisibleDeepText(card || r);
-        if ((targetName && cardTxt.includes(targetName)) || (targetStem && cardTxt.includes(targetStem))) {
-          if (!r.checked) {
-            r.click();
-            const lbl = card?.querySelector?.('label');
-            if (lbl && !r.checked) lbl.click();
-          }
-          selectedMatch = true;
-          break;
-        }
-      }
-    }
-    const inp = findTargetInput();
-    const inputHasFile = Boolean(inp && inp.files && inp.files.length > 0);
-    const textHasFile = Boolean((targetName && modalTxt.includes(targetName)) || (targetStem && modalTxt.includes(targetStem)));
-    return { confirmed: selectedMatch || inputHasFile || textHasFile, selectedMatch, inputHasFile, textHasFile };
-  })()`;
-
-  try {
-    await chrome.debugger.attach(target, '1.3');
-    attached = true;
-
-    await chrome.debugger.sendCommand(target, 'DOM.enable');
-    await chrome.debugger.sendCommand(target, 'Page.enable');
-    await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', {
-      enabled: true,
-    });
-
-    let chooserResolved = false;
-    const chooserPromise = new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        resolve(null);
-      }, 1400);
-
-      onEventListener = (source, method, params) => {
-        if (source.tabId === tabId && method === 'Page.fileChooserOpened' && params?.backendNodeId) {
-          chooserResolved = true;
-          clearTimeout(timer);
-          resolve(params.backendNodeId);
-        }
-      };
-      chrome.debugger.onEvent.addListener(onEventListener);
-    });
-
-    // 1. Click LinkedIn's visible "Upload resume" or "Upload cover letter" button inside the modal!
-    const clickEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-      expression: clickUploadBtnExpr,
-      returnByValue: true,
-      userGesture: true,
-    });
-    const clickInfo = clickEval?.result?.value;
-
-    let backendNodeId = await Promise.race([
-      chooserPromise,
-      new Promise((r) => setTimeout(() => r('TRY_HARDWARE_CLICK'), 280)),
-    ]);
-
-    if (backendNodeId === 'TRY_HARDWARE_CLICK') {
-      if (!chooserResolved && clickInfo?.x && clickInfo?.y) {
-        await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-          type: 'mousePressed',
-          x: clickInfo.x,
-          y: clickInfo.y,
-          button: 'left',
-          clickCount: 1,
-        });
-        await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {
-          type: 'mouseReleased',
-          x: clickInfo.x,
-          y: clickInfo.y,
-          button: 'left',
-          clickCount: 1,
-        });
-      }
-      backendNodeId = await Promise.race([
-        chooserPromise,
-        new Promise((r) => setTimeout(() => r(null), 550)),
-      ]);
-    }
-
-    let injectedVia = '';
-
-    // 2A. Select tailored PDF into the intercepted file chooser!
-    if (backendNodeId && typeof backendNodeId === 'number') {
-      await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
-        files: [localFilePath],
-        backendNodeId,
-      });
-      injectedVia = 'upload_button_file_chooser';
-    } else {
-      // 2B. Direct RemoteObjectId injection onto the modal's target <input type="file">
-      const directEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-        expression: findDirectInputExpr,
-        returnByValue: false,
-      });
-      const directObjectId =
-        directEval?.result?.subtype === 'node' ? directEval.result.objectId : null;
-
-      if (directObjectId) {
-        await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
-          files: [localFilePath],
-          objectId: directObjectId,
-        });
-        injectedVia = 'direct_object_id';
-      } else {
-        // 2C. Closed-ShadowRoot Piercing Fallback via DOM.getDocument({ depth: -1, pierce: true })
-        const fullDoc = await chrome.debugger.sendCommand(target, 'DOM.getDocument', {
-          depth: -1,
-          pierce: true,
-        });
-        const findFileInputBackendId = (node) => {
-          if (!node) return null;
-          if (node.localName === 'input' && Array.isArray(node.attributes)) {
-            let isFile = false;
-            let idVal = '';
-            let nameVal = '';
-            let acceptVal = '';
-            for (let i = 0; i < node.attributes.length; i += 2) {
-              const k = String(node.attributes[i] || '').toLowerCase();
-              const v = String(node.attributes[i + 1] || '').toLowerCase();
-              if (k === 'type' && v === 'file') isFile = true;
-              if (k === 'id') idVal = v;
-              if (k === 'name') nameVal = v;
-              if (k === 'accept') acceptVal = v;
-            }
-            const combinedMeta = `${idVal} ${nameVal}`;
-            const hasCoverId = /cover[\s_-]*letter/.test(combinedMeta);
-            const matchesKind = isCoverLetterDoc ? hasCoverId : !hasCoverId;
-            if (
-              isFile &&
-              matchesKind &&
-              (!acceptVal || acceptVal.includes('pdf') || acceptVal.includes('doc'))
-            ) {
-              return {
-                backendNodeId: node.backendNodeId,
-                isPreferredId: isCoverLetterDoc ? hasCoverId : idVal.includes('resume'),
-              };
-            }
-          }
-          const children = [
-            ...(node.children || []),
-            ...(node.shadowRoots || []),
-            ...(node.contentDocument ? [node.contentDocument] : []),
-          ];
-          let fallbackMatch = null;
-          for (const ch of children) {
-            const found = findFileInputBackendId(ch);
-            if (found?.isPreferredId) return found;
-            if (found && !fallbackMatch) fallbackMatch = found;
-          }
-          return fallbackMatch;
-        };
-        const pierced = findFileInputBackendId(fullDoc?.root);
-        if (pierced?.backendNodeId) {
-          await chrome.debugger.sendCommand(target, 'DOM.setFileInputFiles', {
-            files: [localFilePath],
-            backendNodeId: pierced.backendNodeId,
-          });
-          injectedVia = 'pierced_shadow_dom';
-        }
-      }
-    }
-
-    if (!injectedVia) {
-      return { uploaded: false, reason: `no_${docKind}_upload_target` };
-    }
-
-    // 3. Wait for LinkedIn to attach the PDF & ensure Resume radio card is selected when docKind === 'resume'
-    for (let attempt = 0; attempt < 4; attempt++) {
-      await new Promise((r) => setTimeout(r, 260));
-      const checkEval = await chrome.debugger.sendCommand(target, 'Runtime.evaluate', {
-        expression: verifyUploadedDocExpr,
-        returnByValue: true,
-      });
-      if (checkEval?.result?.value?.confirmed) {
-        break;
-      }
-    }
-
-    return { uploaded: true, via: injectedVia };
-  } catch (err) {
-    return { uploaded: false, reason: String(err) };
-  } finally {
-    if (onEventListener) {
-      chrome.debugger.onEvent.removeListener(onEventListener);
-    }
-    if (attached) {
-      await chrome.debugger
-        .sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: false })
-        .catch(() => {});
-      await chrome.debugger.detach(target).catch(() => {});
-    }
-  }
-}
-
-/** Fallback Main-World DataTransfer injection if chrome.debugger cannot attach (e.g. F12 DevTools open) */
-function mainWorldDataTransferFallback(opts) {
+function mainWorldUploadPdfInMemory(opts) {
   const { pdfBase64, pdfFilename, isSettingsPage, docKind = 'resume' } = opts || {};
-  if (!pdfBase64) return { uploaded: false };
-  const wantCover = docKind === 'cover_letter';
+  if (!pdfBase64) return { uploaded: false, reason: 'missing_pdf_base64' };
+  const wantCoverLetter = docKind === 'cover_letter';
 
   function collectRoots(startRoot) {
     const roots = [];
@@ -1625,6 +1151,13 @@ function mainWorldDataTransferFallback(opts) {
         let n = w.nextNode();
         while (n) {
           if (n.shadowRoot) visit(n.shadowRoot);
+          if (n.tagName === 'IFRAME') {
+            try {
+              if (n.contentDocument) visit(n.contentDocument);
+            } catch {
+              // Cross-origin frame
+            }
+          }
           n = w.nextNode();
         }
       } catch {
@@ -1635,47 +1168,412 @@ function mainWorldDataTransferFallback(opts) {
     return roots;
   }
 
-  const allInputs = [];
-  for (const r of collectRoots(document)) {
-    try {
-      for (const el of r.querySelectorAll('input[type="file"]')) allInputs.push(el);
-    } catch {
-      // Ignore
+  function queryAllDeep(sel, startRoot) {
+    const out = [];
+    for (const r of collectRoots(startRoot)) {
+      try {
+        for (const el of r.querySelectorAll(sel)) out.push(el);
+      } catch {
+        // Ignore
+      }
     }
+    return out;
   }
 
-  const filtered = allInputs.filter((inp) => {
+  function getVisibleDeepText(rootEl) {
+    const IGNORED = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
+    const chunks = [];
+    for (const r of collectRoots(rootEl)) {
+      try {
+        const tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+        let tn = tw.nextNode();
+        while (tn) {
+          const v = tn.nodeValue;
+          if (v && v.trim()) {
+            let skip = false;
+            let p = tn.parentElement;
+            while (p && p !== rootEl) {
+              if (IGNORED.has(p.tagName)) {
+                skip = true;
+                break;
+              }
+              p = p.parentElement;
+            }
+            if (!skip) chunks.push(v.trim());
+          }
+          tn = tw.nextNode();
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    return chunks.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function isVis(el) {
+    if (!el) return false;
+    const rc = el.getBoundingClientRect();
+    if (rc.width === 0 && rc.height === 0) return false;
+    const st = window.getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || '1') > 0;
+  }
+
+  let scope = document;
+  if (!isSettingsPage) {
+    const modals = queryAllDeep(
+      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]',
+    );
+    const found = modals.find(
+      (m) =>
+        isVis(m) &&
+        !m.closest?.('.msg-overlay-conversation-bubble') &&
+        /apply|upload|resume|cover|cv|contact|next|review|submit/i.test(
+          (m.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(m),
+        ),
+    );
+    if (!found) {
+      return { uploaded: false, reason: 'no_easy_apply_modal_in_frame' };
+    }
+    scope = found;
+  }
+
+  function isCoverInput(inp) {
+    const rNode = inp.getRootNode && inp.getRootNode();
+    let lbl = '';
+    if (inp.id && rNode && typeof rNode.querySelector === 'function') {
+      try {
+        lbl = rNode.querySelector('label[for="' + CSS.escape(inp.id) + '"]')?.textContent || '';
+      } catch {
+        // Ignore
+      }
+    }
+    const own = (
+      (inp.id || '') +
+      ' ' +
+      (inp.name || '') +
+      ' ' +
+      (inp.getAttribute('aria-label') || '') +
+      ' ' +
+      lbl
+    ).toLowerCase();
+    if (/resume|\bcv\b/.test(own) && !/cover[\s_-]*letter/.test(own)) return false;
+    if (/cover[\s_-]*letter/.test(own)) return true;
+    const pTxt = getVisibleDeepText(inp.parentElement || inp).toLowerCase();
+    return /cover[\s_-]*letter/.test(pTxt) && !/\bupload\s+resume\b/.test(pTxt);
+  }
+
+  const fileInputs = queryAllDeep('input[type="file"]', scope).filter((inp) => {
     if (inp.disabled) return false;
     if (!isSettingsPage && inp.closest?.('.msg-form, .msg-overlay-conversation-bubble')) return false;
-    const own = ((inp.id || '') + ' ' + (inp.name || '') + ' ' + (inp.getAttribute('aria-label') || '')).toLowerCase();
-    const pTxt = (inp.parentElement?.textContent || '').toLowerCase();
-    const isCover =
-      /cover[\s_-]*letter/.test(own) ||
-      (!/resume|\bcv\b/.test(own) && /cover[\s_-]*letter/.test(pTxt));
-    return wantCover ? isCover : !isCover;
+    const accept = (inp.getAttribute('accept') || '').toLowerCase();
+    if (accept && accept.includes('image') && !accept.includes('pdf') && !accept.includes('doc')) {
+      return false;
+    }
+    return wantCoverLetter ? isCoverInput(inp) : !isCoverInput(inp);
   });
 
-  const targetInput = wantCover
-    ? filtered.find((i) => /cover[\s_-]*letter/i.test(i.id || '')) || filtered[0]
-    : filtered.find((i) => (i.id || '').toLowerCase().includes('resume')) || filtered[0];
-  if (!targetInput) return { uploaded: false };
+  const targetInput = wantCoverLetter
+    ? fileInputs.find((i) => /cover[\s_-]*letter/i.test(i.id || '')) || fileInputs[0] || null
+    : fileInputs.find((i) => (i.id || '').toLowerCase().includes('resume')) || fileInputs[0] || null;
+
+  if (!targetInput) {
+    return { uploaded: false, reason: 'no_file_input' };
+  }
 
   const bin = window.atob(pdfBase64);
   const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const file = new window.File([bytes], pdfFilename || 'RoleCraft_Tailored_Document.pdf', {
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  const file = new window.File([bytes], pdfFilename || 'RoleCraft_Tailored_CV.pdf', {
     type: 'application/pdf',
     lastModified: Date.now(),
   });
   const dt = new window.DataTransfer();
   dt.items.add(file);
+
+  if (targetInput._valueTracker && typeof targetInput._valueTracker.setValue === 'function') {
+    try {
+      targetInput._valueTracker.setValue('');
+    } catch {
+      // Ignore React tracker reset
+    }
+  }
+
   const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'files');
-  if (desc && desc.set) desc.set.call(targetInput, dt.files);
-  else targetInput.files = dt.files;
+  if (desc && desc.set) {
+    desc.set.call(targetInput, dt.files);
+  } else {
+    targetInput.files = dt.files;
+  }
 
   targetInput.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
   targetInput.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
-  return { uploaded: true };
+
+  return { uploaded: true, via: 'in_memory_datatransfer' };
+}
+
+function mainWorldVerifyAndSelectUploadedDoc(opts) {
+  const { expectedFilename, isSettingsPage, docKind = 'resume' } = opts || {};
+  const wantCoverLetter = docKind === 'cover_letter';
+  const targetName = String(expectedFilename || '');
+  const targetStem = targetName.replace(/\.pdf$/i, '');
+
+  function collectRoots(startRoot) {
+    const roots = [];
+    const seen = new Set();
+    function visit(r) {
+      if (!r || seen.has(r)) return;
+      seen.add(r);
+      roots.push(r);
+      try {
+        const w = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT);
+        let n = w.nextNode();
+        while (n) {
+          if (n.shadowRoot) visit(n.shadowRoot);
+          if (n.tagName === 'IFRAME') {
+            try {
+              if (n.contentDocument) visit(n.contentDocument);
+            } catch {
+              // Ignore
+            }
+          }
+          n = w.nextNode();
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    visit(startRoot || document);
+    return roots;
+  }
+
+  function queryAllDeep(sel, startRoot) {
+    const out = [];
+    for (const r of collectRoots(startRoot)) {
+      try {
+        for (const el of r.querySelectorAll(sel)) out.push(el);
+      } catch {
+        // Ignore
+      }
+    }
+    return out;
+  }
+
+  function getVisibleDeepText(rootEl) {
+    const IGNORED = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'SVG']);
+    const chunks = [];
+    for (const r of collectRoots(rootEl)) {
+      try {
+        const tw = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
+        let tn = tw.nextNode();
+        while (tn) {
+          const v = tn.nodeValue;
+          if (v && v.trim()) {
+            let skip = false;
+            let p = tn.parentElement;
+            while (p && p !== rootEl) {
+              if (IGNORED.has(p.tagName)) {
+                skip = true;
+                break;
+              }
+              p = p.parentElement;
+            }
+            if (!skip) chunks.push(v.trim());
+          }
+          tn = tw.nextNode();
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    return chunks.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function isVis(el) {
+    if (!el) return false;
+    const rc = el.getBoundingClientRect();
+    if (rc.width === 0 && rc.height === 0) return false;
+    const st = window.getComputedStyle(el);
+    return st.visibility !== 'hidden' && st.display !== 'none' && Number(st.opacity || '1') > 0;
+  }
+
+  let scope = document;
+  if (!isSettingsPage) {
+    const modals = queryAllDeep(
+      '.jobs-easy-apply-modal, [data-test-modal-id="easy-apply-modal"], #interop-outlet [role="dialog"], #interop-outlet dialog[open], .artdeco-modal[role="dialog"], dialog[open], [role="dialog"], [aria-modal="true"]',
+    );
+    const found = modals.find(
+      (m) =>
+        isVis(m) &&
+        !m.closest?.('.msg-overlay-conversation-bubble') &&
+        /apply|upload|resume|cover|cv|contact|next|review|submit/i.test(
+          (m.getAttribute('aria-label') || '') + ' ' + getVisibleDeepText(m),
+        ),
+    );
+    if (!found) return { confirmed: false };
+    scope = found;
+  }
+
+  let selectedMatch = false;
+  if (!wantCoverLetter) {
+    const radios = queryAllDeep('input[type="radio"]', scope);
+    for (const r of radios) {
+      const card = r.closest('div, label, li') || r.parentElement;
+      const cardTxt = getVisibleDeepText(card || r);
+      if (
+        (targetName && cardTxt.includes(targetName)) ||
+        (targetStem && cardTxt.includes(targetStem))
+      ) {
+        if (!r.checked) {
+          r.click();
+          const lbl = card?.querySelector?.('label');
+          if (lbl && !r.checked) lbl.click();
+        }
+        selectedMatch = true;
+        break;
+      }
+    }
+  }
+
+  const modalTxt = getVisibleDeepText(scope);
+  const textHasFile = Boolean(
+    (targetName && modalTxt.includes(targetName)) || (targetStem && modalTxt.includes(targetStem)),
+  );
+  return { confirmed: selectedMatch || textHasFile, selectedMatch, textHasFile };
+}
+
+function mainWorldClickUploadButtonToMountInput(opts) {
+  const { isSettingsPage, docKind = 'resume' } = opts || {};
+  const wantCoverLetter = docKind === 'cover_letter';
+  const roots = [document];
+  const outlet = document.getElementById('interop-outlet');
+  if (outlet?.shadowRoot) roots.push(outlet.shadowRoot);
+
+  const candidates = [];
+  for (const r of roots) {
+    try {
+      for (const el of r.querySelectorAll('button, label, [role="button"]')) {
+        candidates.push(el);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  for (const el of candidates) {
+    const rc = el.getBoundingClientRect();
+    if (rc.width === 0 && rc.height === 0) continue;
+    const forA = (el.getAttribute('for') || '').toLowerCase();
+    const rawLbl = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const t = `${rawLbl} ${el.getAttribute('aria-label') || ''} ${forA}`.toLowerCase();
+    if (wantCoverLetter) {
+      if (/\b(?:upload|replace)\s+cover[\s_-]*letter\b/.test(t) || /cover[\s_-]*letter/.test(forA)) {
+        el.click();
+        return { clicked: true };
+      }
+    } else if (!/cover[\s_-]*letter/.test(t)) {
+      if (
+        /\bupload\s+resume\b|\bupload\s+cv\b|\breplace\s+resume\b/.test(t) ||
+        (!isSettingsPage && rawLbl === 'upload')
+      ) {
+        el.click();
+        return { clicked: true };
+      }
+    }
+  }
+  return { clicked: false };
+}
+
+async function uploadPdfInMemoryToLinkedIn(
+  tabId,
+  pdfBase64,
+  rawFilename,
+  isSettingsPage,
+  docKind = 'resume',
+) {
+  if (!pdfBase64) return { uploaded: false, filename: sanitizePdfFilename(rawFilename) };
+  const safeName = sanitizePdfFilename(rawFilename);
+
+  const tryInMemoryInject = async () => {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      world: 'MAIN',
+      func: mainWorldUploadPdfInMemory,
+      args: [
+        {
+          pdfBase64,
+          pdfFilename: safeName,
+          isSettingsPage: Boolean(isSettingsPage),
+          docKind,
+        },
+      ],
+    });
+    const hit = (res || []).find((e) => e?.result?.uploaded);
+    if (hit) return { uploaded: true, via: hit.result.via || 'in_memory_datatransfer' };
+    const missingInput = (res || []).some((e) => e?.result?.reason === 'no_file_input');
+    return { uploaded: false, missingInput };
+  };
+
+  let attempt = await tryInMemoryInject();
+
+  // Rare fallback: if LinkedIn hasn't mounted <input type="file"> until "Upload resume" is clicked,
+  // suppress the OS file dialog via Page.setInterceptFileChooserDialog, click the button to mount the input, and inject in RAM!
+  if (!attempt.uploaded && attempt.missingInput) {
+    const target = { tabId };
+    let attached = false;
+    try {
+      await chrome.debugger.attach(target, '1.3');
+      attached = true;
+      await chrome.debugger.sendCommand(target, 'Page.enable');
+      await chrome.debugger.sendCommand(target, 'Page.setInterceptFileChooserDialog', {
+        enabled: true,
+      });
+      await chrome.scripting.executeScript({
+        target: { tabId, allFrames: true },
+        world: 'MAIN',
+        func: mainWorldClickUploadButtonToMountInput,
+        args: [{ isSettingsPage: Boolean(isSettingsPage), docKind }],
+      });
+      await new Promise((r) => setTimeout(r, 180));
+    } catch {
+      // Ignore if debugger cannot attach
+    } finally {
+      if (attached) {
+        await chrome.debugger
+          .sendCommand(target, 'Page.setInterceptFileChooserDialog', { enabled: false })
+          .catch(() => {});
+        await chrome.debugger.detach(target).catch(() => {});
+      }
+    }
+    attempt = await tryInMemoryInject();
+  }
+
+  if (!attempt.uploaded) {
+    return { uploaded: false, filename: safeName };
+  }
+
+  // Verify attachment & automatically select the newly uploaded Resume radio card!
+  for (let i = 0; i < 4; i++) {
+    await new Promise((r) => setTimeout(r, 220));
+    const checkRes = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      world: 'MAIN',
+      func: mainWorldVerifyAndSelectUploadedDoc,
+      args: [
+        {
+          expectedFilename: safeName,
+          isSettingsPage: Boolean(isSettingsPage),
+          docKind,
+        },
+      ],
+    });
+    if ((checkRes || []).some((e) => e?.result?.confirmed)) {
+      break;
+    }
+  }
+
+  return { uploaded: true, via: attempt.via, filename: safeName };
 }
 
 function mainWorldScrapeLinkedInJob(opts) {
@@ -2264,25 +2162,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       uploadOperationLock = true;
       try {
         const p = msg.payload || {};
-        // 1. Download custom CV to Downloads (or locate the just-downloaded custom CV file)
-        let dlInfo = null;
-        if (p.ensureDownloadNow || p.onlyWhenReadyToUpload === false) {
-          dlInfo = await ensureCustomCvDownloadedToDisk(
-            p.pdfBase64,
-            p.pdfFilename,
-            Boolean(p.forceFreshDownload),
-          );
-        }
+        const cleanResumeName = sanitizePdfFilename(p.pdfFilename || 'Tailored_CV.pdf');
+        const cleanCoverName = p.coverLetterFilename
+          ? sanitizePdfFilename(p.coverLetterFilename)
+          : '';
 
-        // 2. Inspect LinkedIn DOM & ShadowRoots across all frames
+        // 1. Inspect LinkedIn DOM & ShadowRoots across all frames (NO disk downloads!)
         const inspectResults = await chrome.scripting.executeScript({
           target: { tabId, allFrames: true },
           world: 'MAIN',
           func: mainWorldInspectAndPrepare,
           args: [
             {
-              checkFilenames: [p.pdfFilename, dlInfo?.displayName].filter(Boolean),
-              checkCoverLetterFilenames: [p.coverLetterFilename].filter(Boolean),
+              checkFilenames: [p.pdfFilename, cleanResumeName].filter(Boolean),
+              checkCoverLetterFilenames: [p.coverLetterFilename, cleanCoverName].filter(Boolean),
               hasCoverLetterPdf: Boolean(p.coverLetterPdfBase64),
               coverLetterAlreadyAttached: Boolean(p.coverLetterAlreadyAttached),
               fields: p.fields || {},
@@ -2328,62 +2221,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await dispatchNativeCdpClickAt(tabId, best.x, best.y);
         }
 
-        // Handle optional/required Cover Letter PDF Upload when requested by the Easy Apply modal!
+        // 2. Silent In-Memory Cover Letter PDF Upload (zero disk download, zero Adobe popup!)
         if (best.state === 'ready_for_cover_letter_upload' && p.coverLetterPdfBase64) {
-          const clFilename = p.coverLetterFilename || 'CoverLetter.pdf';
-          const clDlInfo = await ensureCustomCvDownloadedToDisk(
+          const clRes = await uploadPdfInMemoryToLinkedIn(
+            tabId,
             p.coverLetterPdfBase64,
-            clFilename,
-            Boolean(p.forceFreshDownload),
+            cleanCoverName || 'CoverLetter.pdf',
+            false,
+            'cover_letter',
           );
-          const expectedClName = clDlInfo?.displayName || clFilename;
-
-          if (clDlInfo?.localPath) {
-            const clCdpRes = await uploadLocalPdfViaNativeCdp(
-              tabId,
-              clDlInfo.localPath,
-              expectedClName,
-              false,
-              'cover_letter',
-            );
-            if (clCdpRes.uploaded) {
-              sendResponse({
-                ok: true,
-                result: {
-                  state: 'cover_letter_attached',
-                  method: 'native_cdp',
-                  via: clCdpRes.via,
-                  coverLetterFilename: expectedClName,
-                  filename: dlInfo?.displayName || p.pdfFilename,
-                  company: best.company || '',
-                  filledCount: best.filledCount || 0,
-                },
-              });
-              return;
-            }
-          }
-
-          const clDtResults = await chrome.scripting.executeScript({
-            target: { tabId, allFrames: true },
-            world: 'MAIN',
-            func: mainWorldDataTransferFallback,
-            args: [
-              {
-                pdfBase64: p.coverLetterPdfBase64,
-                pdfFilename: expectedClName,
-                isSettingsPage: false,
-                docKind: 'cover_letter',
-              },
-            ],
-          });
-          const clDtUploaded = (clDtResults || []).some((e) => e?.result?.uploaded);
           sendResponse({
             ok: true,
             result: {
-              state: clDtUploaded ? 'cover_letter_attached' : 'already_attached',
-              method: 'datatransfer_fallback',
-              coverLetterFilename: expectedClName,
-              filename: dlInfo?.displayName || p.pdfFilename,
+              state: clRes.uploaded ? 'cover_letter_attached' : 'already_attached',
+              method: 'in_memory_datatransfer',
+              via: clRes.via || 'in_memory_datatransfer',
+              coverLetterFilename: clRes.filename,
+              filename: cleanResumeName,
               company: best.company || '',
               filledCount: best.filledCount || 0,
             },
@@ -2396,69 +2250,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             ok: true,
             result: {
               ...best,
-              downloadedFilename: dlInfo?.displayName || p.pdfFilename,
+              downloadedFilename: cleanResumeName,
             },
           });
           return;
         }
 
-        // 3. Ensure custom CV PDF is on disk right before native CDP upload
-        if (!dlInfo) {
-          dlInfo = await ensureCustomCvDownloadedToDisk(
-            p.pdfBase64,
-            p.pdfFilename,
-            Boolean(p.forceFreshDownload),
-          );
-        }
+        // 3. Silent In-Memory Resume PDF Upload + Radio Card Selection (zero disk download, zero Adobe popup!)
+        const cvRes = await uploadPdfInMemoryToLinkedIn(
+          tabId,
+          p.pdfBase64,
+          cleanResumeName,
+          Boolean(p.isSettingsPage),
+          'resume',
+        );
 
-        // 4. Native Chromium CDP upload (Clicks "Upload resume" -> Intercepts chooser -> DOM.setFileInputFiles -> Selects radio card)
-        if (dlInfo?.localPath) {
-          const expectedName = dlInfo.displayName || p.pdfFilename;
-          const cdpRes = await uploadLocalPdfViaNativeCdp(
-            tabId,
-            dlInfo.localPath,
-            expectedName,
-            Boolean(p.isSettingsPage),
-            'resume',
-          );
-          if (cdpRes.uploaded) {
-            sendResponse({
-              ok: true,
-              result: {
-                state: 'attached',
-                method: 'native_cdp',
-                via: cdpRes.via,
-                filename: expectedName,
-                company: best.company || '',
-                filledCount: best.filledCount || 0,
-              },
-            });
-            return;
-          }
-        }
-
-        // 5. Fallback to Main-World DataTransfer if DevTools is open on the tab
-        const dtResults = await chrome.scripting.executeScript({
-          target: { tabId, allFrames: true },
-          world: 'MAIN',
-          func: mainWorldDataTransferFallback,
-          args: [
-            {
-              pdfBase64: p.pdfBase64,
-              pdfFilename: dlInfo?.displayName || p.pdfFilename,
-              isSettingsPage: Boolean(p.isSettingsPage),
-              docKind: 'resume',
-            },
-          ],
-        });
-
-        const dtUploaded = (dtResults || []).some((e) => e?.result?.uploaded);
         sendResponse({
           ok: true,
           result: {
-            state: dtUploaded ? 'attached' : 'modal_waiting_for_resume_step',
-            method: 'datatransfer_fallback',
-            filename: dlInfo?.displayName || p.pdfFilename,
+            state: cvRes.uploaded ? 'attached' : 'modal_waiting_for_resume_step',
+            method: 'in_memory_datatransfer',
+            via: cvRes.via || 'in_memory_datatransfer',
+            filename: cvRes.filename,
             company: best.company || '',
             filledCount: best.filledCount || 0,
           },

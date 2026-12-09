@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '1.2.1';
+  const EXT_VERSION = '1.2.2';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
   const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
 

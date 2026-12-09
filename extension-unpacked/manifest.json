@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "RoleCraft — Account-Safe LinkedIn Easy Apply & ATS CV Uploader",
-  "version": "1.2.1",
-  "description": "Account-Safe (/jobs/* only — zero profile access or background scraping): tailors & uploads CV + Cover Letter PDFs, solves screening Qs, and completes Easy Apply.",
-  "permissions": ["activeTab", "storage", "scripting", "downloads", "debugger"],
+  "version": "1.2.2",
+  "description": "Account-Safe & Silent In-Memory Upload (/jobs/* only — zero profile access, zero disk downloads or Adobe popups): uploads Tailored CV + Cover Letter PDFs & completes Easy Apply.",
+  "permissions": ["activeTab", "storage", "scripting", "debugger"],
   "host_permissions": [
     "https://www.linkedin.com/jobs/*",
     "https://alexandervartsos.github.io/*",
@@ -15,7 +15,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft Account-Safe Easy Apply (v1.2.1)",
+    "default_title": "RoleCraft Account-Safe Easy Apply (v1.2.2)",
     "default_popup": "popup.html"
   },
   "content_scripts": [

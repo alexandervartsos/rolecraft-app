@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV16) return;
-  window.__rolecraftContentLoadedV16 = true;
+  if (window.__rolecraftContentLoadedV17) return;
+  window.__rolecraftContentLoadedV17 = true;
 
-  // Clean up any older v0.3-v1.2.0 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v1.2.1 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -18,7 +18,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Account-Safe v1.2.1: zero background scraping. Click Easy Apply (or ⚡ below) to tailor & upload your CV + Cover Letter and submit.';
+    'Silent Upload v1.2.2: attaches CV & Cover Letter directly in memory — zero disk downloads or Adobe popups.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -2454,7 +2454,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         handleDriverResult(pkg, res);
       } else {
         statusTone = 'ok';
-        statusText = `✓ Created & downloaded fresh Tailored CV "${pkg.pdf_filename}" (${pkg.match_score}% ATS for ${pkg.job_title})! Click Easy Apply below to upload & submit.`;
+        statusText = `✓ Created fresh Tailored CV "${pkg.pdf_filename}" (${pkg.match_score}% ATS for ${pkg.job_title}) in memory (no Adobe popup)! Click Easy Apply below to upload & submit.`;
       }
     } catch (err) {
       statusTone = 'err';
@@ -2483,7 +2483,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       if (currentJob) {
         autoTriggeredJobKeys.add(computeJobKey(currentJob));
       }
-      // Step 1: Click "... more", wait for full JD expansion, compute accurate ATS score & build Company_YourName_CV.pdf!
+      // Step 1: Click "... more", wait for full JD expansion, compute accurate ATS score & build Company_YourName_CV.pdf in memory!
       const pkg = await createOptimisedAtsCvForActiveJob();
       cachedPackage = pkg;
       autoOpenArmed = true;
@@ -2491,10 +2491,10 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       autoAdvanceAttempts = 0;
       postResumeAdvanceAttempts = 0;
       statusTone = 'ok';
-      statusText = `Step 2/2: Full JD scanned (${(pkg.jd_chars_read || 0).toLocaleString()} chars · ${pkg.match_score}% ATS) — Easy Apply → Next → Upload CV${autoSubmitEnabled ? ' → Submit application' : ''}…`;
+      statusText = `Step 2/2: Full JD scanned (${(pkg.jd_chars_read || 0).toLocaleString()} chars · ${pkg.match_score}% ATS) — Easy Apply → Next → Silent Upload CV${autoSubmitEnabled ? ' → Submit application' : ''}…`;
       renderWidget();
 
-      // Step 2: Now click Easy Apply -> Next -> Upload resume -> Select Company_YourName_CV.pdf (-> Submit application)!
+      // Step 2: Now click Easy Apply -> Next -> Silently attach Company_YourName_CV.pdf in memory (-> Submit application)!
       const res = await executeDownloadAndUploadStep(pkg, {
         autoOpenEasyApply: true,
         useNativeCdpEasyApplyClick: false,
@@ -2504,16 +2504,16 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         resumeAlreadyAttached: false,
         coverLetterAlreadyAttached: false,
         forceAttach: true,
-        ensureDownloadNow: true,
-        forceFreshDownload: true,
-        onlyWhenReadyToUpload: false,
+        ensureDownloadNow: false,
+        forceFreshDownload: false,
+        onlyWhenReadyToUpload: true,
       });
 
       if (!res || res.state === 'no_modal') {
         statusTone = 'ok';
         statusText = res?.hasEasyApplyButton
-          ? `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload resume${autoSubmitEnabled ? ' → Submit application' : ''} for "${pkg.pdf_filename}"…`
-          : `✓ Full JD scanned (${pkg.match_score}% ATS) & downloaded "${pkg.pdf_filename}"! (External apply role — attach from your Downloads folder.)`;
+          ? `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload "${pkg.pdf_filename}"${autoSubmitEnabled ? ' → Submit application' : ''}…`
+          : `✓ Full JD scanned (${pkg.match_score}% ATS) & prepared "${pkg.pdf_filename}"! (External apply role — click "Download .PDF" below if you need a local copy.)`;
         if (!res?.hasEasyApplyButton) {
           autoOpenArmed = false;
         }
@@ -2532,7 +2532,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
   function downloadCachedPdf() {
     if (!cachedPackage) return;
     const bytes = base64ToUint8Array(cachedPackage.pdf_base64);
-    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const blob = new Blob([bytes], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -2995,7 +2995,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v1.2.1 · Account-Safe</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v1.2.2 · Silent Upload</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
