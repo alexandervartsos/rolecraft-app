@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV14) return;
-  window.__rolecraftContentLoadedV14 = true;
+  if (window.__rolecraftContentLoadedV15) return;
+  window.__rolecraftContentLoadedV15 = true;
 
-  // Clean up any older v0.3-v1.0.0 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v1.1.0 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -16,7 +16,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Auto-Pilot v1.1 ON: Exact LinkedIn post sync, Tailored CV + Cover Letter upload, Q&A solver & Studio tracker.';
+    'Auto-Pilot v1.2 ON: Live LinkedIn search & post sync, Tailored CV + Cover Letter upload, Q&A solver & Studio tracker.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -2959,7 +2959,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v1.1.0</span>
+            <span>RoleCraft LinkedIn Auto-Pilot v1.2.0</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>

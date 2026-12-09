@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RoleCraft — Hands-Free LinkedIn Easy Apply & ATS CV Uploader",
-  "version": "1.1.0",
-  "description": "Reads exact LinkedIn titles, top-card pills & full JDs, uploads Tailored CV + Cover Letter PDFs, solves screening questions, submits Easy Apply, and syncs live to Studio.",
+  "version": "1.2.0",
+  "description": "Runs real-time LinkedIn searches, reads exact titles, top-card pills & full JDs, uploads Tailored CV + Cover Letter PDFs, solves screening Qs, and auto-submits Easy Apply.",
   "permissions": ["activeTab", "storage", "scripting", "downloads", "debugger"],
   "host_permissions": [
     "https://*.linkedin.com/*",
@@ -15,7 +15,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft Hands-Free Easy Apply & Auto-Submit (v1.1.0)",
+    "default_title": "RoleCraft Hands-Free Easy Apply & Live Search (v1.2.0)",
     "default_popup": "popup.html"
   },
   "content_scripts": [

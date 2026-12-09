@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '1.1.0';
+  const EXT_VERSION = '1.2.0';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
   const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
 
@@ -56,7 +56,10 @@
           ? res.rolecraftLiveLinkedInPosts
           : [];
         if (livePosts.length === 0) return;
-        window.localStorage.setItem(LIVE_POSTS_KEY, JSON.stringify(livePosts.slice(0, 150)));
+        window.localStorage.setItem(LIVE_POSTS_KEY, JSON.stringify(livePosts.slice(0, 200)));
+        window.dispatchEvent(
+          new CustomEvent('ROLECRAFT_LIVE_POSTS_SYNCED', { detail: { count: livePosts.length } }),
+        );
       });
     } catch {
       // Ignore
@@ -173,8 +176,8 @@
     document.addEventListener('DOMContentLoaded', markBridgeReady, { once: true });
   }
 
-  if (!window.__rolecraftBridgeListenerAttachedV7) {
-    window.__rolecraftBridgeListenerAttachedV7 = true;
+  if (!window.__rolecraftBridgeListenerAttachedV8) {
+    window.__rolecraftBridgeListenerAttachedV8 = true;
 
     window.addEventListener('focus', () => {
       syncVaultFromLocalStorage();
@@ -201,6 +204,44 @@
       if (msg.type === 'ROLECRAFT_PING') {
         markBridgeReady();
         window.postMessage({ type: 'ROLECRAFT_PONG', version: EXT_VERSION }, '*');
+        return;
+      }
+
+      if (msg.type === 'ROLECRAFT_LIVE_LINKEDIN_SEARCH' && msg.payload) {
+        try {
+          chrome.runtime.sendMessage(
+            {
+              action: 'ROLECRAFT_LIVE_LINKEDIN_SEARCH',
+              payload: msg.payload,
+            },
+            (resp) => {
+              syncLivePostsFromExtensionStorage();
+              window.postMessage(
+                {
+                  type: 'ROLECRAFT_LIVE_LINKEDIN_SEARCH_RESULT',
+                  requestId: msg.requestId || '',
+                  version: EXT_VERSION,
+                  ok: Boolean(resp?.ok),
+                  jobs: Array.isArray(resp?.jobs) ? resp.jobs : [],
+                  error: resp?.error || chrome.runtime.lastError?.message || null,
+                },
+                '*',
+              );
+            },
+          );
+        } catch (err) {
+          window.postMessage(
+            {
+              type: 'ROLECRAFT_LIVE_LINKEDIN_SEARCH_RESULT',
+              requestId: msg.requestId || '',
+              version: EXT_VERSION,
+              ok: false,
+              jobs: [],
+              error: String(err),
+            },
+            '*',
+          );
+        }
         return;
       }
 
