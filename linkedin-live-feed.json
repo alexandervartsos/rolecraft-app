@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-13T01:53:07Z",
-  "total_jobs": 1169,
-  "full_descriptions_count": 1164,
+  "generated_at": "2026-12-13T08:05:05Z",
+  "total_jobs": 1171,
+  "full_descriptions_count": 1168,
   "jobs": [
     {
       "job_id": "4499825741",
@@ -131,7 +131,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "",
-      "posted_at": "13 hours ago",
+      "posted_at": "19 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4492592721",
       "easy_apply": true,
@@ -208,7 +208,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "£55,000",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4488882506",
       "easy_apply": true,
@@ -387,7 +387,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "16 hours ago",
+      "posted_at": "23 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4365514899",
       "easy_apply": true,
@@ -539,7 +539,7 @@
       "work_mode": "",
       "salary_indication": "Up to £175,000",
       "employment_type": "Full-time",
-      "posted_at": "9 hours ago",
+      "posted_at": "15 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4498956771",
       "easy_apply": true,
@@ -936,7 +936,7 @@
       "work_mode": "Remote",
       "salary_indication": "£200",
       "employment_type": "Full-time",
-      "posted_at": "13 hours ago",
+      "posted_at": "20 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4491933949",
       "easy_apply": true,
@@ -1050,7 +1050,7 @@
       "work_mode": "On-site",
       "salary_indication": "£70,000 -£95,000",
       "employment_type": "Full-time",
-      "posted_at": "1 day ago",
+      "posted_at": "2 days ago",
       "posted_iso": "2026-12-11",
       "job_url": "https://www.linkedin.com/jobs/view/4501097866",
       "easy_apply": true,
@@ -1164,7 +1164,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "10 hours ago",
+      "posted_at": "16 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4492166709",
       "easy_apply": false,
@@ -1240,7 +1240,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "7 hours ago",
+      "posted_at": "13 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4493204779",
       "easy_apply": false,
@@ -1373,7 +1373,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "1 day ago",
+      "posted_at": "2 days ago",
       "posted_iso": "2026-12-11",
       "job_url": "https://www.linkedin.com/jobs/view/4499796974",
       "easy_apply": false,
@@ -1392,7 +1392,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "1 day ago",
+      "posted_at": "2 days ago",
       "posted_iso": "2026-12-11",
       "job_url": "https://www.linkedin.com/jobs/view/4501317274",
       "easy_apply": false,
@@ -1562,7 +1562,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-09",
       "job_url": "https://www.linkedin.com/jobs/view/4496842916",
       "easy_apply": false,
@@ -2092,7 +2092,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "20 hours ago",
+      "posted_at": "1 day ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4490467555",
       "easy_apply": true,
@@ -2244,7 +2244,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-09",
       "job_url": "https://www.linkedin.com/jobs/view/4500243188",
       "easy_apply": true,
@@ -2491,7 +2491,7 @@
       "work_mode": "Remote",
       "salary_indication": "£60,000",
       "employment_type": "Full-time",
-      "posted_at": "8 hours ago",
+      "posted_at": "14 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4447377965",
       "easy_apply": true,
@@ -2501,25 +2501,6 @@
       "seniority": "Not Applicable",
       "description": "Methods Analytics (MA) is recruiting for Senior Fabric Engineer to join our team within the Public Sector Business unit on a permanent basis.\nThis role will be mainly remote but require flexibility to travel to client sites, and our offices based in London, Sheffield, and Bristol.\nWhat You'll Be Doing as a Senior Fabric Engineer:\n- Work closely with cross-functional teams, translating complex technical concepts into clear, accessible language for non-technical audiences and aligning data solutions with business needs.\n- Collaborate with a dynamic delivery team on innovative projects, transforming raw data into powerful insights that shape strategic decisions and drive business transformation.\n- Utilise platforms and tools such as Microsoft Fabric, Azure Data Factory, Azure Synapse, Databricks, and PowerBI to build robust, scalable, and future-proof end-to-end data solutions.\n- Design and implement efficient ETL and ELT pipelines, ensuring seamless integration and transformation of data from various sources to deliver clean, reliable data.\n- Develop and maintain sophisticated data models, employing dimensional modelling techniques to support comprehensive data analysis and reporting.\n- Implement and uphold best practices in data governance, security, and compliance, using tools like Azure Purview, Unity Catalog, and Apache Atlas to maintain data integrity and trust.\n- Ensure data quality and integrity through meticulous attention to detail and rigorous QA processes, continually refining and optimising data queries for performance and cost-efficiency.\n- Develop intuitive and visually compelling Power BI dashboards that provide actionable insights to stakeholders across the organisation.\n- Monitor and tune solution performance, identifying opportunities for optimisation to enhance the reliability, speed, and functionality of data systems.\n- Stay ahead of industry trends and advancements, continuously enhancing your skills and incorporating the latest Data Engineering tools, languages, and methodologies into your work.\nYour Impact:\n- Enable business leaders to make informed decisions with confidence by providing them with timely, accurate, and actionable data insights.\n- Be at the forefront of data innovation, driving the adoption and understanding of modern tooling, architectures, and platforms.\n- Deliver seamless and intuitive data solutions that enhance the user experience, from real-time streaming data services to interactive dashboards.\n- Play a key role in cultivating a data-driven culture within the organisation, mentoring team members, and contributing to the continuous improvement of the Engineering Practice\nRequirements\nYou Will Demonstrate:\n- Proficiency in SQL and Python: You are highly proficient in SQL and Python, enabling you to handle complex data problems with ease.\n- Understanding of Data Lakehouse Architecture: You have a strong grasp of the principles and implementation of Data Lakehouse architecture.\n- Hands-On Experience with Sp",
       "detail_topcard_title": "Senior Fabric Engineer"
-    },
-    {
-      "job_id": "4501750337",
-      "job_title": "Principal Data Engineer (Data Practice Lead) (18E746F)",
-      "company_name": "Referment",
-      "location": "London, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "1 hour ago",
-      "posted_iso": "2026-12-13",
-      "job_url": "https://www.linkedin.com/jobs/view/4501750337",
-      "easy_apply": true,
-      "categories": [
-        "data engineer data scientist data analyst ai machine learning python sql bi"
-      ],
-      "seniority": "Director",
-      "description": "Referment is working with a technology consultancy that works from inside its clients' engineering organisations, helping teams whose products are already in market ship faster and make sensible use of AI along the way. Data is becoming a discipline in its own right for the firm, and it has created a London-based role to lead that build-out: part practising principal engineer, part practice head, part the person a prospective client wants across the table when data expertise is the deciding factor.\nThe mandate runs two ways. From day one you will build: pipelines, transformation logic, models and the platform around them, across very different client estates — replatforming ageing warehouses, standing up brand-new lakehouses, untangling transformation code that has drifted. You will also carry the commercial side: joining client and prospect conversations where technical depth is what wins the work, turning vague problems into scoped and costed proposals, and lending weight to judgement calls on live engagements.\nAs the practice matures, the leadership dimension grows. You will shape how data work is tested, documented, structured and reviewed across the firm, mentor and hire strong engineers, build an external profile through writing and events, and hand the sales team a proposition it can take to market. Workshops, discovery sessions and industry events mean regular client-site travel.\nThe Role\n- Design and build production data platforms yourself, not only direct others: pipelines, models, transformation layers and the infrastructure around them.\n- Adapt to whatever each client runs, from ageing warehouse estates to greenfield lakehouse platforms and transformation code in need of rescue.\n- Act as the data authority in client and prospect meetings, shaping proposals and defending scope.\n- Unblock the hardest technical problems across engagements and mentor data engineers company-wide.\n- Own how the practice scales over time: its people, its reputation and its bench strength.\nWhat We're Looking For\n- A track record as a strong data engineer or data lead, sharp enough to defend architecture, modelling and pipeline decisions in a demanding technical review today.\n- SQL you can argue at scale: query planning, engine behaviour, and how materialisation choices play out in cost and performance.\n- Production-grade Python — typed, well-tested systems — and the standing to set that bar for others.\n- Deliberate data modelling across dimensional, Data Vault, normalised and denormalised approaches, with trade-offs you can explain to engineers and business stakeholders alike.\n- Transformations designed as incremental, idempotent, dependency-aware DAGs rather than a pile of scripts.\n- Judgement on batch versus streaming versus micro-batching, and on what a build should catch — schema contracts, assertions, transformation logic — versus what runtime observability should own.\n- Data reliability treated with the discipline SREs bring to uptime: clear indicators",
-      "detail_topcard_title": "Principal Data Engineer (Data Practice Lead) (18E746F)"
     },
     {
       "job_id": "4491243006",
@@ -2635,6 +2616,25 @@
       "description": "Senior Data Engineer\n£60,000-£70,000\nBirmingham (Onsite)\nYou’ll be joining a team that works on a crucial enterprise data platform that powers this business. This is high-impact and for someone who wants to shape the data platform, not just maintain it.\nYou’ll be the type of data engineer who can design and build scalable, secure pipelines across Microsoft Fabric and Azure, and who can translate complex technical requirements into solutions that actually move the business forward. The absolute ideal person is comfortable in architecture session and diving into SQL or PySpark.\nYou’ll work cross-functionally, partnering with BI, Operations and senior stakeholders, with the freedom to help modernise how the business stores, moves and uses data. If you’re someone who wants to build something that matters rather than just keep the lights on, this is the role for you.\nAbout the role\nYou’ll design, build and maintain scalable data solutions that support the wider business. You’ll work closely with technical and non-technical stakeholders to deliver robust data pipelines and ensure our enterprise data platform is fit for the future.\nKey Skills Needed:\n- 3-5 years’ experience in data engineering, with advanced SQL and strong data modelling skills\n- Some experience with Microsoft Fabric, core experience with Azure Data Factory and the wider Azure data ecosystem essential\n- Understanding of data architecture principles\n- Experience supporting or mentoring\nNice to haves:\n- Experience with Python or PySpark for data processing and transformation\n- Familiarity with Power BI and semantic modelling\nIf you’re a technically sharp data engineer with a passion for building platforms that actually get used, apply today with a copy of your CV."
     },
     {
+      "job_id": "4501750337",
+      "job_title": "Principal Data Engineer (Data Practice Lead) (18E746F)",
+      "company_name": "Referment",
+      "location": "London, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "7 hours ago",
+      "posted_iso": "2026-12-13",
+      "job_url": "https://www.linkedin.com/jobs/view/4501750337",
+      "easy_apply": true,
+      "categories": [
+        "data engineer data scientist data analyst ai machine learning python sql bi"
+      ],
+      "seniority": "Director",
+      "description": "Referment is working with a technology consultancy that works from inside its clients' engineering organisations, helping teams whose products are already in market ship faster and make sensible use of AI along the way. Data is becoming a discipline in its own right for the firm, and it has created a London-based role to lead that build-out: part practising principal engineer, part practice head, part the person a prospective client wants across the table when data expertise is the deciding factor.\nThe mandate runs two ways. From day one you will build: pipelines, transformation logic, models and the platform around them, across very different client estates — replatforming ageing warehouses, standing up brand-new lakehouses, untangling transformation code that has drifted. You will also carry the commercial side: joining client and prospect conversations where technical depth is what wins the work, turning vague problems into scoped and costed proposals, and lending weight to judgement calls on live engagements.\nAs the practice matures, the leadership dimension grows. You will shape how data work is tested, documented, structured and reviewed across the firm, mentor and hire strong engineers, build an external profile through writing and events, and hand the sales team a proposition it can take to market. Workshops, discovery sessions and industry events mean regular client-site travel.\nThe Role\n- Design and build production data platforms yourself, not only direct others: pipelines, models, transformation layers and the infrastructure around them.\n- Adapt to whatever each client runs, from ageing warehouse estates to greenfield lakehouse platforms and transformation code in need of rescue.\n- Act as the data authority in client and prospect meetings, shaping proposals and defending scope.\n- Unblock the hardest technical problems across engagements and mentor data engineers company-wide.\n- Own how the practice scales over time: its people, its reputation and its bench strength.\nWhat We're Looking For\n- A track record as a strong data engineer or data lead, sharp enough to defend architecture, modelling and pipeline decisions in a demanding technical review today.\n- SQL you can argue at scale: query planning, engine behaviour, and how materialisation choices play out in cost and performance.\n- Production-grade Python — typed, well-tested systems — and the standing to set that bar for others.\n- Deliberate data modelling across dimensional, Data Vault, normalised and denormalised approaches, with trade-offs you can explain to engineers and business stakeholders alike.\n- Transformations designed as incremental, idempotent, dependency-aware DAGs rather than a pile of scripts.\n- Judgement on batch versus streaming versus micro-batching, and on what a build should catch — schema contracts, assertions, transformation logic — versus what runtime observability should own.\n- Data reliability treated with the discipline SREs bring to uptime: clear indicators",
+      "detail_topcard_title": "Principal Data Engineer (Data Practice Lead) (18E746F)"
+    },
+    {
       "job_id": "4496874765",
       "job_title": "Lead Data Consultant",
       "company_name": "Hitachi Solutions Germany",
@@ -2642,7 +2642,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4496874765",
       "easy_apply": true,
@@ -2661,7 +2661,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "14 hours ago",
+      "posted_at": "20 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4500578026",
       "easy_apply": true,
@@ -2812,16 +2812,17 @@
       "location": "London Area, United Kingdom",
       "work_mode": "",
       "salary_indication": "",
-      "employment_type": "",
-      "posted_at": "3 hours ago",
+      "employment_type": "Full-time",
+      "posted_at": "9 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4500900123",
       "easy_apply": true,
       "categories": [
         "data engineer data scientist data analyst ai machine learning python sql bi"
       ],
-      "seniority": "",
-      "description": ""
+      "seniority": "Mid-Senior level",
+      "description": "About the job\nWe are looking for an experienced Senior Data Engineer who enjoys solving complex data challenges, building reliable data pipelines and turning fragmented datasets into scalable, well-governed data platforms.\nThis is a hands-on role for someone who combines strong technical expertise with a practical approach to data engineering, database management and platform modernisation.\nYou'll work closely with the Data Platform Engineer and wider engineering team, playing a key role in shaping the next generation of Vanda's unified data platform.\nAbout Vanda\nLeaders in Positioning, Flow, and Tactical Macro\nVanda is an independent data and research firm delivering high-frequency positioning data and tactical macro insights. We combine proprietary positioning and flow data with market expertise to help investment professionals understand market set-ups, crowding, risk and opportunity.\nOur data platform provides detailed views of investor positioning and flows, alongside Vanda research and advisory. We work across asset classes and geographies, with teams in London, New York and Singapore.\nThe Role\nAs a Senior Data Engineer, you will work closely with the Data Platform Engineer and wider engineering team to implement, migrate, optimise and manage Vanda's data estate.\nYou will play a key role in consolidating datasets from multiple legacy systems into a unified lakehouse architecture, ensuring data quality, performance, governance and operational excellence throughout the process.\nThis is an opportunity to take ownership of complex data engineering challenges, influence engineering standards and help build a scalable data platform that supports Vanda's continued growth.\nKey Responsibilities\n- Build scalable data pipelines : Design, build and maintain reliable data pipelines and ingestion frameworks.\n- Modernise our data estate : Support the migration of existing datasets and platforms into a unified data architecture.\n- Manage and optimise databases : Manage and optimise PostgreSQL, TimescaleDB and TigerData environments.\n- Design effective data models : Perform data modelling, schema design and database optimisation activities.\n- Understand and improve existing data : Audit and assess datasets, identify data quality issues and establish migration requirements.\n- Shape the data platform : Work closely with the Data Platform Engineer on platform design and implementation.\n- Establish engineering best practices : Develop and maintain standards for data ingestion, transformation and governance.\n- Integrate new data sources : Support the onboarding of new datasets and data vendors.\n- Build reliable workflows : Develop orchestration and processing workflows using Dagster and related tooling.\n- Monitor platform performance : Monitor platform health, performance and data quality, identifying opportunities for improvement.\n- Make engineering practices sustainable : Contribute to documentation, operational processes and platform standards.\nWho We're Look",
+      "detail_topcard_title": "Senior Data Engineer"
     },
     {
       "job_id": "4499223849",
@@ -2906,16 +2907,17 @@
       "location": "United Kingdom",
       "work_mode": "",
       "salary_indication": "",
-      "employment_type": "",
-      "posted_at": "11 hours ago",
+      "employment_type": "Full-time",
+      "posted_at": "18 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4469125847",
       "easy_apply": true,
       "categories": [
         "data engineer data scientist data analyst ai machine learning python sql bi"
       ],
-      "seniority": "",
-      "description": ""
+      "seniority": "Mid-Senior level",
+      "description": "Prolific\nProlific is not just another player in the AI space—we are the architects of the human data infrastructure that's reshaping the landscape of AI development. In a world where foundational AI technologies are increasingly commoditized, it's the quality and diversity of human-generated data that truly differentiates products and models.\nThe role\nWe're looking for a Data Engineer to help build scalable data solutions that serve teams across the business—from data scientists and analysts to AI engineers and product teams. You'll contribute to both the underlying platform and the way data is used in our products, working in a modern, cloud-native environment where privacy, security, and good data practices are part of how we build.\nWhat you’ll bring to the role\n- Technical Expertise: 3+ years building and shipping production-grade data systems, with strong SQL skills and proficiency in Python or another object-oriented language (Java, Scala etc.)\n- Familiarity with cloud-native infrastructure—ideally some exposure to Terraform, Kubernetes, or similar IaC and container orchestration tools. We don't expect deep expertise in all of these, but comfort working in this kind of environment matters.\n- Experience designing data APIs or services that expose data to applications, or a strong interest in working across the analytical/operational boundary.\n- A thoughtful approach to data quality, privacy, and security—you understand that how data is used is as important as how it's moved.\n- Strong collaboration skills and comfort working across teams with different priorities—engineers, data scientists, AI engineers, and product.\n- A pragmatic, curious mindset—you enjoy keeping up with the field and know when to reach for a new tool versus when to stick with what works.\n- Pipeline Management: Hands-on experience with data pipeline tools (Airflow, dbt) and strong ability to optimize for performance and reliability.\n- Quality Focus: Commitment to continuously improving product quality, security, and performance through rigorous testing and code reviews.\n- Documentation: Meticulous approach to creating and maintaining architecture and systems documentation.\n- Problem-Solving: Exceptional analytical skills to troubleshoot complex data issues and implement effective solutions.\n- Independence: Capability to ship medium features independently while contributing to the team's overall objectives.\nWhat you’ll be doing in the role\n- Build and maintain data pipelines that power analytics, ML workloads, and product-facing applications—from internal databases, SaaS sources, and streaming systems through to the teams and services that consume them.\n- Evolve our data platform alongside cloud platform engineers, using infrastructure-as-code (Terraform) and Kubernetes-based deployments (Argo) to keep the platform scalable, reliable, and self-serve.\n- System Architecture: Design and implement scalable data infrastructure that accommodates our growing data volume and complexi",
+      "detail_topcard_title": "Data Engineer"
     },
     {
       "job_id": "4457269681",
@@ -2925,7 +2927,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "£105,000",
       "employment_type": "Full-time",
-      "posted_at": "12 hours ago",
+      "posted_at": "18 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4457269681",
       "easy_apply": true,
@@ -3039,7 +3041,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4498376804",
       "easy_apply": true,
@@ -3164,6 +3166,25 @@
       "description": "Working at CreateFuture\nCreateFuture is an AI-native consulting partner where people do work that matters and are supported to do it well. We work alongside organisations such as PayPal, adidas, NatWest, FanDuel and Money Saving Expert, building digital products and services that make a difference while always putting people first.\nWe’re a team of creators. We write code, shape delivery, build go-to-market strategies, develop AI solutions and create the practices that support our people. We work side by side with our clients, challenging what’s not working and helping them to build the future. Our commitment to craft, quality, and culture has helped us scale to over 600 people in just a few years.\nCreateFuture is a Great Place to Work-Certified™ company and has won Best Workplaces UK multiple years in a row.\nJoin us on our journey. Let’s create tomorrow, together, today.\nAbout The Role And Team\nWe are looking for an experienced Lead DevSecOps Engineer to join our growing Security practice. In this role you will drive cloud and application security across client engagements — embedding security thinking into every stage of the SDLC, platform building, mentoring engineers, and helping CreateFuture build world-class DevSecOps capabilities.\nOur clients span regulated and high-stakes industries including iGaming, healthcare-tech, e-commerce, and financial services. You will work hands-on with these clients — conducting threat modelling, secure architecture reviews, and penetration testing — while also shaping the internal AI-powered security tooling that sets CreateFuture apart.\nWhat You'll Be Doing\n- Cloud Security – Own the cloud security posture for clients, designing and implementing security controls across AWS and Azure using Terraform (including Control Tower, Security Hub, GuardDuty, Azure Entra ID, Defender, and Sentinel) while driving continuous posture improvements (CSPM).\n- Application Security – Own the application security posture for clients, establishing frameworks covering secure development policy and AppSec Maturity Models while performing architecture and code reviews to guide them from current to target state.\n- Security Assessment – Deliver security assessments across client projects, incorporating application and infrastructure penetration testing, automated cloud infrastructure scanning, and in-depth reviews of architecture and source code security to provide actionable remediation guidance.\n- AI-Powered Security Tooling and Platform – Build and evolve AI-driven security tooling and platform using Claude Code skills, hosted agents via "
     },
     {
+      "job_id": "4495175821",
+      "job_title": "Lead DevSecOps Engineer",
+      "company_name": "CreateFuture",
+      "location": "London, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-10",
+      "job_url": "https://www.linkedin.com/jobs/view/4495175821",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Working at CreateFuture\nCreateFuture is an AI-native consulting partner where people do work that matters and are supported to do it well. We work alongside organisations such as PayPal, adidas, NatWest, FanDuel and Money Saving Expert, building digital products and services that make a difference while always putting people first.\nWe’re a team of creators. We write code, shape delivery, build go-to-market strategies, develop AI solutions and create the practices that support our people. We work side by side with our clients, challenging what’s not working and helping them to build the future. Our commitment to craft, quality, and culture has helped us scale to over 600 people in just a few years.\nCreateFuture is a Great Place to Work-Certified™ company and has won Best Workplaces UK multiple years in a row.\nJoin us on our journey. Let’s create tomorrow, together, today.\nAbout The Role And Team\nWe are looking for an experienced Lead DevSecOps Engineer to join our growing Security practice. In this role you will drive cloud and application security across client engagements — embedding security thinking into every stage of the SDLC, platform building, mentoring engineers, and helping CreateFuture build world-class DevSecOps capabilities.\nOur clients span regulated and high-stakes industries including iGaming, healthcare-tech, e-commerce, and financial services. You will work hands-on with these clients — conducting threat modelling, secure architecture reviews, and penetration testing — while also shaping the internal AI-powered security tooling that sets CreateFuture apart.\nWhat You'll Be Doing\n- Cloud Security – Own the cloud security posture for clients, designing and implementing security controls across AWS and Azure using Terraform (including Control Tower, Security Hub, GuardDuty, Azure Entra ID, Defender, and Sentinel) while driving continuous posture improvements (CSPM).\n- Application Security – Own the application security posture for clients, establishing frameworks covering secure development policy and AppSec Maturity Models while performing architecture and code reviews to guide them from current to target state.\n- Security Assessment – Deliver security assessments across client projects, incorporating application and infrastructure penetration testing, automated cloud infrastructure scanning, and in-depth reviews of architecture and source code security to provide actionable remediation guidance.\n- AI-Powered Security Tooling and Platform – Build and evolve AI-driven security tooling and platform using Claude Code skills, hosted agents via StrandsAgent, and AWS AgentCore — automating security workflows and increasing coverage at scale.\n- Compliance & Governance – Perform compliance analysis against regulations such as GDPR, GLI and PCI DS, identify security requirements, and implement controls aligned to regulatory standards on client projects.\n- Stakeholder Communication – Present security posture, risk findings, and remediation ro",
+      "detail_topcard_title": "Lead DevSecOps Engineer"
+    },
+    {
       "job_id": "4498723803",
       "job_title": "Cloud Engineer",
       "company_name": "TRIA",
@@ -3212,6 +3233,25 @@
       "posted_at": "2 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4491892974",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Not Applicable",
+      "description": "Darktrace is a global leader in AI-driven cybersecurity, helping organizations stay ahead of evolving threats every day.\nDarktrace was built on a genuinely differentiated idea: that Adaptive AI could detect and respond to novel, real-time cyber threats. That approach matters more than ever in the era of AI. Today, our customers depend on us to stay ahead.\nAt Darktrace, we are energized by that responsibility. We work across teams and rally around a shared goal. We own outcomes end to end - step in, step up and see things through without waiting to be asked. We make decisions with urgency, say the hard thing, and hold each other to high standards with care and directness. We move first and learn fast anticipating where our customers are going next, continuously challenging ourselves.\nWe invest in the skills, learning and opportunities that help people deliver at the level their roles demand, and reward the aptitude and curiosity to grow beyond them.\nOur Values: Own It | Win as One | Raise Our Bar | Move First. Learn Fast\nJob Description\nWe are looking for an Infrastructure Engineer to design, build and maintain the Azure infrastructure and containerised hosting behind the Data & Insight Marketplace and Enterprise Data's business-facing services. Reporting to the Director of Data Software Engineering, you will work closely with Software Engineers, Data Engineers and the Cloud Infrastructure team in IT.\nTogether you'll make sure these services are deployed into the enterprise Azure estate securely, repeatably and reliably. The role covers Azure infrastructure, containers and hosting, CI/CD, security and access, and reliability and operations. The target state is Zero Trust: resources sit inside the Darktrace network and can only be reached from Darktrace networks and devices.\nPlease note this is a hybrid role with a minimum expectation of being in the London or Cambridge office at least 2 times a week.\nAbout The Role\nWe're looking for an Infrastructure Engineer to join the Enterprise Data team at Darktrace.\nFew infrastructure roles let you build the foundations of a product while it is still taking shape. You'll move the internal Data & Insight Marketplace from a tactical deployment into production-grade Dev, Test and Production environments on Darktrace's Azure estate. The patterns you set will be the ones every later Enterprise Data service builds on. You'll own real design decisions and work alongside Cloud Infrastructure, DevSecOps and Microsoft Fabric specialists. You'll also use infrastructure-as-code and AI-assisted engineering from day one, and your work will be used by people and AI agents across the business.\nWhat Will I Be Doing\nYou will be responsible but not limited to:\n- Designing, building and maintaining Azure infrastructure using infrastructure-as-code,\n- Delivering a Zero Trust setup with private endpoints, DNS and virtual networks,\n- Hosting containerised applications and APIs, including registries, Azure SQL and Key Vault,\n- Buil",
+      "detail_topcard_title": "Infrastructure Engineer (Azure)"
+    },
+    {
+      "job_id": "4491894885",
+      "job_title": "Infrastructure Engineer (Azure)",
+      "company_name": "Darktrace",
+      "location": "London, England, United Kingdom",
+      "work_mode": "Hybrid",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-10",
+      "job_url": "https://www.linkedin.com/jobs/view/4491894885",
       "easy_apply": true,
       "categories": [
         "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
@@ -3397,7 +3437,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4499660089",
       "easy_apply": true,
@@ -3549,7 +3589,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Contract",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4496875165",
       "easy_apply": true,
@@ -3812,7 +3852,7 @@
       "work_mode": "On-site",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4499828518",
       "easy_apply": true,
@@ -3853,6 +3893,25 @@
       "posted_at": "5 days ago",
       "posted_iso": "2026-12-07",
       "job_url": "https://www.linkedin.com/jobs/view/4499239893",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Work where work matters.\nWe are a global technology group built for what's next, offering high calibre professionals the platform for high stakes work, the kind of work that defines an entire career. When you join us, you're not just taking on projects, you're solving problems that don't even have answers yet.\nYou will join an exclusive roster of talent that global leaders, including Google, Snap, Diageo, PayPal, and Jaguar Land Rover call when deadlines seem impossible, when others have already tried and failed, and when the solution absolutely has to work.\nForget routine consultancy. You will operate where technology, design, and human behaviour meet to deliver tangible outcomes, fast. This is work that leaves a mark, work you'll be proud to tell your friends about.\nWe look for people who embody:\nInnovation to solve the hardest problems.\n‍Accountability for every result.\n‍Integrity always.\nThe Role\nBeyond is one of Europe's largest Google Cloud specialist consultancies. In this role you will build the multi-cloud platforms our clients run their businesses on. You will help shape each engagement from the start, decide the architecture, own it end to end, and take it to production.\nOur platform engineering practice works with regulated and fast-growing organisations in finance, healthcare, and the public sector. Every engagement puts senior engineers alongside the client, so you will work in a team of specialists. You will also get mentoring, recognised training with certifications, and a development plan built around your own ambitions.\nWe're searching for proactive, opinionated engineers who can be the expert in the room. If you're not up for having technical discussions with our customers' engineering teams then this role isn't for you.\nWhat you'll build\nPlatform engineering at Beyond combines design and delivery in one. You will engage with our customers to determine how we can help them and turn requirements into an architecture that scales and stays economical, then ship the infrastructure that carries it.\nThe core of the role spans four areas:\n- Cloud architecture. While we remain \"Google First\" you may be required to design multi-cloud systems on Google Cloud and AWS or Azure, Kubernetes and the services around them.\n- Automation. Express infrastructure as code (IaC) with Terraform, or extend it with Crossplane so that infrastructure is composed from a small set of APIs rather than assembled from hand-written modules.\n- Security and compliance. Build in the controls that keep data confidential, available, and audited, and keep the platform aligned with the standards regulated clients expect.\n- Reliability. Monitor with Cloud Monitoring and Prometheus, run root-cause analysis when something fails, and harden the platform with fault tolerance, redundancy, and disaster recovery.\nPre-sales engineering\nSome parts of this role come before a contract is signed but don't worry you won't be cold calling anyone; when our Sales team needs a technica",
+      "detail_topcard_title": "Senior Platform Engineer"
+    },
+    {
+      "job_id": "4499245377",
+      "job_title": "Senior Platform Engineer",
+      "company_name": "Beyond",
+      "location": "Manchester, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-12-07",
+      "job_url": "https://www.linkedin.com/jobs/view/4499245377",
       "easy_apply": true,
       "categories": [
         "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
@@ -4033,6 +4092,24 @@
       "detail_topcard_title": "Azure Engineer"
     },
     {
+      "job_id": "4501747471",
+      "job_title": "Senior Software Engineer (1BE1B5F)",
+      "company_name": "Referment",
+      "location": "London, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "",
+      "posted_at": "7 hours ago",
+      "posted_iso": "2026-12-13",
+      "job_url": "https://www.linkedin.com/jobs/view/4501747471",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "",
+      "description": ""
+    },
+    {
       "job_id": "4497465280",
       "job_title": "Software Engineer - AI DevOps",
       "company_name": "Hunter Bond",
@@ -4069,25 +4146,6 @@
       "seniority": "Mid-Senior level",
       "description": "💼 Senior/Lead Platform Engineer\n👔 Consultancy/Govt\n📍 Birmingham, Telford, Bristol\n💵 £70-110k\n⚠️SC Eligibility Required\nDo you want to work on one of the biggest K8s projects in Europe - one running over 400 Pods (and 140k Nodes) at any one time?\nDo you want to get AWS & CKA certified on company time whilst also using these tools day in day out in production environments?\nI am partnered with one of the world’s top tech consultancies who are spearheading a multi-year DevOps transformation at a top Govt department.\nThe project aims to completely revolutionise the way the UK Government operates online and will create numerous public benefits including cutting waiting times, vastly improved CX and cost savings in the millions of pounds.\nThey are now looking for Senior and Lead Platform Engineers to join their team and help with the ongoing support, optimisation and scaling of this project. Their ideal candidate would be an expert within:\n- Cloud (AWS, GCP, Azure)\n- Kubernetes (Helm, Kops, ServiceMesh, Istio)\n- IaC (Terraform, Ansible)\n- CI/CD (GitOps, Github Actions, Jenkins)\n- Observability (OTel, Dynatrace, Grafana)\n- Linux (RedHat, Ubuntu, Debian)\nWhat’s in it for you?\n- Certification Scheme (AWS, CKA, Hashicorp)\n- Uncapped Progressions (Just hit the criteria and you will continually climb the ranks)\n- 10% combined pension\n- Private Medical/Dental\n- Flexi Benefits (Life Assurance, GIP, Dental etc.)\n- Travel expenses to client site\n- Hybrid Working\nIf you’re passionate about working with K8s at scale and keen to work on one of the country’s most high-profile digital transformations then please apply right away!",
       "detail_topcard_title": "Senior Platform Engineer"
-    },
-    {
-      "job_id": "4496459518",
-      "job_title": "Senior Cloud Engineer - AWS",
-      "company_name": "CreateFuture",
-      "location": "Edinburgh, Scotland, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-12-07",
-      "job_url": "https://www.linkedin.com/jobs/view/4496459518",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Working at CreateFuture\nCreateFuture is an AI-native consulting partner where people do work that matters and are supported to do it well. We work alongside organisations such as PayPal, adidas, NatWest, FanDuel and Money Saving Expert, building digital products and services that make a difference while always putting people first.\nWe’re a team of creators. We write code, shape delivery, build go-to-market strategies, develop AI solutions and create the practices that support our people. We work side by side with our clients, challenging what’s not working and helping them to build the future. Our commitment to craft, quality, and culture has helped us scale to over 600 people in just a few years.\nOur UK Benefits\n- 35 days leave (including bank holidays).\n- Private medical insurance.\n- Enhanced parental and adoption leave.\n- Financial coaching + 5% pension match.\n- 40 hours of paid learning and development.\nView our full list of UK benefits.\nCreateFuture is a Great Place to Work-Certified™ company and has won Best Workplaces UK multiple years in a row.\nJoin us on our journey. Let’s create tomorrow, together, today.\nAbout The Role And Team\nA hands-on Senior engineer embedded in the client’s platform team, responsible for the reliability, scalability, and evolution of their infrastructure on AWS. The right candidate is comfortable working autonomously in a mature, opinionated stack and can influence without authority across engineering teams. This role combines deep hands-on expertise with team leadership, stakeholder engagement, and delivery planning. The right candidate can operate credibly at an engineering level while also communicating clearly with business and technical stakeholders, translating platform priorities into a coherent roadmap and ensuring the team has the clarity and support needed to deliver effectively.\nWhat You’ll Be Doing\n- Design and build reliable AWS platform capabilities, including federated identity.\n- Build and maintain platform infrastructure as code with Terraform, and run containerised workloads on Kubernetes.\n- Assess the current platform and help prioritise the work needed through year-end.\n- Work with the solution architect and technical BAs to turn requirements into implementable, auditable work.\n- Help establish a foundation that can support wider use of the platform in 2027.\nWhat You Bring\n- Strong hands-on AWS cloud engineering and platform design experience.\n- Hands-on experience with Kubernetes (ideally Amazon EKS) and infrastructure as code using Terraform, including reusable module design and managing state across multiple environments.\n- Ability to work independently, navigate an unfamiliar estate and make sound technical judgments.\n- Experience with federated identity and complex integrations.\n- Familiarity with Amazon Bedrock and Bedrock AgentCore.\n- Experience working within regulated environments, including risk, assurance and design controls.\n- Strong operational mindset, with experience owning incid",
-      "detail_topcard_title": "Senior Cloud Engineer - AWS"
     },
     {
       "job_id": "4499163948",
@@ -4166,62 +4224,6 @@
       "detail_topcard_title": "DevOps Engineer"
     },
     {
-      "job_id": "4499890308",
-      "job_title": "Dev Ops/ Production Engineer",
-      "company_name": "MBN Solutions",
-      "location": "United Kingdom",
-      "work_mode": "Remote",
-      "salary_indication": "£90,000",
-      "employment_type": "Full-time",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-08",
-      "job_url": "https://www.linkedin.com/jobs/view/4499890308",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "DevOps / Platform Engineer – AI Product\n£85,000–£100,000 + benefits | Permanent | UK-wide Remote Role\nI'm working with an AI company that is taking its product into production inside enterprise client environments. They need a hands-on DevOps / Platform Engineer to build and own the infrastructure that makes that happen.\nThis is a broad generalist role working directly with the CTO and CIO, not a narrow specialism.\nWhat you'll be doing:\n- Turning scripts and prototypes into a production-grade product that installs into clients' own cloud infrastructure\n- Building deployment workflows across AWS, Azure and GCP with Terraform\n- Running Kubernetes clusters: Helm, autoscaling and version upgrades\n- Building CI/CD in GitHub Actions that deploys the same way to every cloud\n- Securing integrations with data platforms such as Snowflake and Databricks\n- Managing secrets and access with least-privilege IAM and Vault\n- Acting as the point of contact for enterprise client Infosec and IT teams\n- Owning monitoring, incident response and cost reviews\n-\nWhat you'll need:\n- Strong DevOps / production engineering experience, ideally with a software development background\n- At least two of AWS, Azure and GCP, with Azure strongly preferred\n- Kubernetes, Docker and Terraform in production\n- GitHub Actions CI/CD\n- The credibility to defend a product's security posture to a client CTO or CISO\n- A generalist mindset and comfort in a start-up environment\nBonus: consulting or client-facing delivery experience, and exposure to agentic AI workloads.\nIf this sounds like you, message me or comment below and I'll share more.\n#DevOps #PlatformEngineering #Kubernetes #Terraform #Azure #AIJobs\n\"Comfort in a start-up environment\" is my wording, based on the original brief asking for a start-up or scale-up background. The JD doc still names Kallidin; say if you want it stripped from there too.",
-      "detail_topcard_title": "Dev Ops/ Production Engineer"
-    },
-    {
-      "job_id": "4501726792",
-      "job_title": "Security Engineer - Hedge Fund (747A7B2)",
-      "company_name": "Referment",
-      "location": "London, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "",
-      "posted_at": "7 hours ago",
-      "posted_iso": "2026-12-12",
-      "job_url": "https://www.linkedin.com/jobs/view/4501726792",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "",
-      "description": ""
-    },
-    {
-      "job_id": "4501391178",
-      "job_title": "Cloud Platform Engineer",
-      "company_name": "Boost Talent ltd",
-      "location": "Leeds, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "£40,000 - £45,000 per annum",
-      "employment_type": "Full-time",
-      "posted_at": "1 day ago",
-      "posted_iso": "2026-12-11",
-      "job_url": "https://www.linkedin.com/jobs/view/4501391178",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "We're working with an ambitious and growing technology business that develops innovative SaaS products and data solutions used by organisations across a variety of sectors. As they continue to invest in their cloud capability, they are looking to appoint a Cloud & Platform Engineer to help shape, support and evolve the AWS infrastructure that underpins their products.\nThis is an opportunity to join a small, highly skilled team where your work will have genuine visibility and impact. Rather than being a small part of a large infrastructure function, you'll play a hands-on role in designing, improving and operating cloud environments, working closely with developers, consultants and product specialists to deliver secure, scalable and reliable solutions.\nYou'll be trusted with real responsibility from day one, contributing to infrastructure automation, cloud optimisation, platform reliability and continuous delivery initiatives. The environment encourages curiosity, experimentation and continuous improvement, making it an excellent opportunity for someone who enjoys solving problems, learning new technologies and influencing technical direction.\nIf you enjoy working in modern AWS environments, value collaboration, and want to help build and improve platforms that support real business outcomes, this could be the perfect next step.\nSkills Required\nTechnical Skills\n- Experience working with AWS cloud platforms and services.\n- Knowledge of infrastructure automation tools such as:\n- Terraform\n- Ansible\n- Packer\n- Scripting and automation experience using:\n- Python\n- Bash\n- Understanding of networking, security and identity management, including:\n- AWS IAM\n- VPC\n- Experience working with:\n- EC2\n- ECS\n- Docker\n- Linux\n- Experience using Git, GitLab and CI/CD pipelines.\n- Strong troubleshooting, diagnostic and problem-solving capabilities.\n- Understanding of platform reliability, monitoring and operational best practices.\nKey Responsibilities\n- Manage, maintain and improve cloud infrastructure hosted within AWS.\n- Support the design and implementation of new platform capabilities, products and features.\n- Automate deployments and infrastructure changes through CI/CD pipelines.\n- Maintain and enhance serverless applications and supporting infrastructure.\n- Monitor platform performance, reliability and cloud spend, identifying opportunities for optimisation.\n- Support disaster recovery planning, testing and restoration activities.\n- Investigate production issues, identify root causes and implement long-term improvements.\n- Work closely with technical and non-technical stakeholders to deliver robust and secure solutions.\nWhat's on Offer\n- Salary of £40,000 - £45,000 per annum.\n- Hybrid working arrangement.\n- Modern Leeds city centre office - Candidates must live within a commutable distance to the office\n- Exposure to a varied and evolving technology stack.\n- Genuine opportunity to influence cloud and platform engineering decisions within a growing business.\n",
-      "detail_topcard_title": "Cloud Platform Engineer"
-    },
-    {
       "job_id": "4500855938",
       "job_title": "Business Analyst",
       "company_name": "Ellison Institute of Technology Oxford",
@@ -4248,7 +4250,7 @@
       "work_mode": "On-site",
       "salary_indication": "£32,000",
       "employment_type": "Full-time",
-      "posted_at": "10 hours ago",
+      "posted_at": "16 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4501730119",
       "easy_apply": true,
@@ -4419,7 +4421,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "1 hour ago",
+      "posted_at": "7 hours ago",
       "posted_iso": "2026-12-13",
       "job_url": "https://www.linkedin.com/jobs/view/4501752080",
       "easy_apply": true,
@@ -4476,7 +4478,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "£65,000",
       "employment_type": "Full-time",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-09",
       "job_url": "https://www.linkedin.com/jobs/view/4487499734",
       "easy_apply": true,
@@ -4609,7 +4611,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-09",
       "job_url": "https://www.linkedin.com/jobs/view/4499312871",
       "easy_apply": true,
@@ -4666,7 +4668,7 @@
       "work_mode": "",
       "salary_indication": "£55,000",
       "employment_type": "Full-time",
-      "posted_at": "17 hours ago",
+      "posted_at": "23 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4501709004",
       "easy_apply": true,
@@ -4723,7 +4725,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Contract",
-      "posted_at": "1 day ago",
+      "posted_at": "2 days ago",
       "posted_iso": "2026-12-11",
       "job_url": "https://www.linkedin.com/jobs/view/4501314843",
       "easy_apply": true,
@@ -4818,7 +4820,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "5 days ago",
+      "posted_at": "6 days ago",
       "posted_iso": "2026-12-07",
       "job_url": "https://www.linkedin.com/jobs/view/4498071155",
       "easy_apply": true,
@@ -4847,25 +4849,6 @@
       "seniority": "Mid-Senior level",
       "description": "When something goes wrong for a customer, the technology behind their experience can make the difference between losing their trust and strengthening it.\nProduct Manager – Customer Care\n£60,000 – £70,000 + Bonus & Benefits\nUK-based | Predominantly remote with occasional UK travel\nHow can AI, automation and better software improve customer service without losing the human touch?\nFollowing significant investment in technology modernisation, an established logistics and e-commerce business is expanding its product and engineering teams.\nYou'll own the Customer Care product strategy, shaping the technology used to manage customer enquiries, delivery issues, claims, returns and proactive communications.\nThe ambition is to move beyond traditional reactive customer support towards a more proactive customer success model, using technology to strengthen customer relationships while making life easier for the people providing that support.\nYou'll explore where AI, automation and self-service can remove repetitive tasks, allowing customer care teams to spend more time resolving complex problems and delivering a better customer experience.\nWhat you'll be doing\n- Owning and developing the Customer Care product strategy and roadmap.\n- Shaping a shared customer care platform across the wider business.\n- Improving case management, enquiry routing, service levels and agent tools.\n- Identifying opportunities to introduce AI, automation and self-service capabilities.\n- Using customer feedback and operational data to identify problems and measure improvements.\n- Working with engineers, analysts and operational teams to turn ideas into commercially viable products.\n- Supporting product rollouts, training and adoption.\nWhat we're looking for\nYou'll be a Product Manager who combines commercial awareness with a genuine interest in customer experience and how technology can improve it.\nYour experience should include:\n- Defining product strategy and owning software product roadmaps.\n- Working with customer service, CRM, customer success or case management products.\n- Understanding customer service operations, self-service and knowledge management.\n- Using data to inform product decisions and measure success.\n- Understanding APIs, integrations and data flows.\n- Building relationships and influencing stakeholders.\nExperience with AI in customer service, automation or UX design would be particularly valuable, but isn't essential. Previous logistics industry experience isn't required.\nYou'll need to be curious, empathetic and comfortable challenging existing approaches while balancing customer satisfaction with the commercial needs of the business.\nWorking arrangements\nYou'll join a geographically distributed product team with no fixed weekly office attendance requirement.\nYou'll work predominantly from home, with occasional travel to company sites, including spending time with the Customer Care team near Liverpool.\nSalary and benefits\n- £60,000 – £70,000\n- Discretionary comp",
       "detail_topcard_title": "Product Manager - Customer Care"
-    },
-    {
-      "job_id": "4500154201",
-      "job_title": "Senior Business Analyst",
-      "company_name": "Vix Technology",
-      "location": "Manchester, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "1 day ago",
-      "posted_iso": "2026-12-11",
-      "job_url": "https://www.linkedin.com/jobs/view/4500154201",
-      "easy_apply": true,
-      "categories": [
-        "product manager product owner business analyst agile saas roadmap"
-      ],
-      "seniority": "Not Applicable",
-      "description": "About Us\nAt Vix Technology, we're bringing people, technology and services together to make transport work better for everyone. Operating across international markets, we connect and simplify complex transport systems, giving operators the clarity, control and confidence to run better mobility and create simpler, more connected experiences for passengers.\nOur goal is simple: better systems, better outcomes and transport that works as one. It's our people who make that possible.\nWe value those who take ownership, work well with others and aren't afraid to question the default. You'll have the opportunity to contribute your expertise, solve meaningful challenges and work alongside people who share your ambition to build great solutions and make a difference.\nAsk better questions. Shape better solutions. Help define the future of public transport.\nHow do you turn a customer’s ambition into technology that makes a difference? It starts with understanding the problem, challenging assumptions and bringing the right people into the conversation.\nAt Vix Technology, we’re looking for a Business Analyst who enjoys doing exactly that. You’ll help shape the customer solutions we deliver and influence how our products evolve, connecting the needs of public transport operators with the possibilities of our technology.\nFrom the first discovery workshop to the moment a solution goes live, you’ll help turn complex requirements into a clear direction for delivery.\nGet To The Heart Of What Customers Need\nYou’ll work directly with customers to understand their operations, priorities and challenges. Through workshops, interviews and process analysis, you’ll explore how things work today, where the friction sits and what a better experience could look like.\nYou’ll ask the questions that uncover missing detail, competing expectations and opportunities for improvement. Your work will help us define the right problem to solve and agree what success should look like for the customer, their teams and their passengers.\nTurn insight into something we can build\nWorking closely with Product Managers, Solution Architects, engineers, QA and delivery colleagues, you’ll translate customer needs into clear, actionable requirements.\nYou’ll create the user stories, acceptance criteria, process maps and supporting documentation that give teams a shared understanding of the solution. You’ll explore business rules, data flows, integrations and exceptions, making sure the detail supports the bigger picture.\nAs delivery progresses, you’ll stay involved—answering questions, assessing changes and helping teams resolve ambiguity. You’ll support testing and customer acceptance, keeping the agreed outcomes in view as requirements become working technology.\nHelp Shape What Comes Next\nEvery customer engagement is an opportunity to learn. You’ll identify needs that extend beyond a single project and work with Product colleagues to explore how they could inform our roadmap.\nYou’ll balance customer",
-      "detail_topcard_title": "Senior Business Analyst"
     },
     {
       "job_id": "4497415729",
@@ -5343,6 +5326,25 @@
       "detail_topcard_title": "D365 Finance Product Owner / Finance Business Lead"
     },
     {
+      "job_id": "4500821941",
+      "job_title": "Product Platform Manager (Hubspot)",
+      "company_name": "DC Thomson",
+      "location": "Aberdeen, Scotland, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-10",
+      "job_url": "https://www.linkedin.com/jobs/view/4500821941",
+      "easy_apply": true,
+      "categories": [
+        "product manager product owner business analyst agile saas roadmap"
+      ],
+      "seniority": "Associate",
+      "description": "Are you passionate about using technology, data and digital platforms to create better customer experiences and drive commercial growth?\nAt DC Thomson, we're looking for a Product Platform Manager - HubSpot to help us get the very best from the platforms powering our digital businesses.\nWorking across our diverse portfolio of media brands, including our local news titles, Energy publications and Stylist, you'll play a key role in connecting customer data, improving digital journeys and unlocking opportunities to grow subscriptions, strengthen engagement and improve retention.\nThis is an opportunity for someone who enjoys getting hands-on with technology while keeping sight of the bigger commercial picture. You'll work with teams across Product, Marketing, Audience, Subscriptions, Customer Experience and Engineering, turning business needs into practical platform improvements that deliver measurable results.\nYou'll take ownership of the roadmap and day-to-day development of assigned platforms, including HubSpot, Piano and Google Ad Manager , ensuring they are reliable, well-integrated and delivering value for the teams using them.\nWhat You'll Be Doing\nDriving platform development and improvement\n- Own and prioritise the roadmap for your assigned platforms, balancing business needs, customer insights and commercial opportunities\n- Translate stakeholder requirements into practical platform enhancements, managing improvements from initial concept through to delivery and adoption\n- Identify opportunities to simplify processes, reduce duplication and create solutions that can be shared across our brands\nConnecting customer data and improving digital journeys\n- Help build a more connected understanding of our customers by improving how identity, subscription and lifecycle data flows between platforms\n- Work with Data Science and Engineering teams to improve data quality, integrations and accessibility\n- Enable better customer journeys, from registration and subscription conversion through to engagement, retention and customer service\nMaking our platforms work harder\n- Take a hands-on role in configuring, maintaining and optimising platforms such as HubSpot, Piano and Google Ad Manager\n- Ensure platforms are reliable, secure and supported, coordinating releases, troubleshooting issues and working with suppliers where needed\n- Monitor platform performance, usage and costs, identifying opportunities to improve efficiency and maximise value\nExploring automation, innovation and AI\n- Identify opportunities to use automation and emerging technologies to improve customer experiences and reduce manual effort\n- Design and support controlled experiments, using data to understand what works and where improvements can be made\n- Work with specialist teams to ensure AI and data-driven solutions are implemented responsibly, with appropriate privacy and security safeguards\nBuilding capability across our businesses\n- Partner with colleagues across our brands to understan",
+      "detail_topcard_title": "Product Platform Manager (Hubspot)"
+    },
+    {
       "job_id": "4500891330",
       "job_title": "New Product Introduction Program Manager",
       "company_name": "IC Resources",
@@ -5597,7 +5599,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4496879478",
       "easy_apply": true,
@@ -5673,7 +5675,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "5 days ago",
+      "posted_at": "6 days ago",
       "posted_iso": "2026-12-07",
       "job_url": "https://www.linkedin.com/jobs/view/4498061072",
       "easy_apply": true,
@@ -5901,7 +5903,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4497401090",
       "easy_apply": true,
@@ -6318,7 +6320,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "",
       "employment_type": "Contract",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-09",
       "job_url": "https://www.linkedin.com/jobs/view/4500237605",
       "easy_apply": true,
@@ -6385,25 +6387,6 @@
       "seniority": "Mid-Senior level",
       "description": "Role Title: Programme Manager\nLocation: Glasgow, UK\nWork setup: 2-3 days onsite/week\nOne of the key things is that this is a co-ordination role across multiple delivery teams, it is not the implementation and management of the projects by the candidate themselves. This skill set and experience will be key,and having financial crime exposure a benefit.\nThis is an oversight role so we need someone who can take a high view of all of the activities, understand dependencies and be able to report. In a way it is more like an air traffic control.\nAcross the PBWM business there are multiple demands from group level Financial Crime programmes as well as PBWM Financial Crime initiatives. These demands are spread across several change delivery tribes and can be dependent on each other. The role holder will be required to co-ordinate and manage demand between the requestors and the delivery tribes. They will need to be able to capture demand, ensuring that deliverables have been clearly articulated and then work with the project teams to schedule prioritisation and delivery. They will need to manage a view of overall delivery and associated risks with stakeholders and take the lead in managing the flow of communications between all relevant teams at a portfolio/programme level. They will not directly be running any of the initiatives.\nThe role holder will need to be able to take a wide view of activity and be able to track and manage deliverables. There will be the need to face off to, and influence senior leaders across a number of different teams, some which will not sit in PBWM.\nPurpose of the role\nResponsible for broader, strategic objectives across multiple projects, with a long-term, cross-functional focus.\nAccountabilities\n- Scope Management: Oversees a collection of related projects that together aim to achieve broader strategic business objectives. Their focus is on the long-term benefits and ensuring the alignment of projects with the organization’s goals.\n- Strategic Focus: Focuses on strategic, high-level outcomes. They are responsible for the continuous alignment of projects to the organization’s business strategy.\n- Stakeholder Management: Manages a wide range of stakeholders across various projects, including executives, project managers, and stakeholders from different teams. They ensure communication and alignment across all projects within the program.\n- Risk and Issue Management: Manages risks and issues at a higher level, focusing on cross-project dependencies and potential impacts on the broader program or business strategy..\n- Resource Management: Responsible for balancing priorities\n- Metrics: Measures success based on the cumulative benefits delivered by all the projects within the program. They look at business outcomes, value creation, and alignment with strategic goals.\n- Change Management: Deals with change at a macro level, ensuring that changes across projects are managed cohesively and don’t negatively impact the overall progra",
       "detail_topcard_title": "Programme Manager"
-    },
-    {
-      "job_id": "4501704088",
-      "job_title": "Engineering Programme Manager",
-      "company_name": "Allye",
-      "location": "Acton, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "17 hours ago",
-      "posted_iso": "2026-12-12",
-      "job_url": "https://www.linkedin.com/jobs/view/4501704088",
-      "easy_apply": true,
-      "categories": [
-        "project manager programme manager delivery manager prince2 pmp PMO"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "We are seeking a dynamic Engineering Program Manager to lead our engineering project management function and drive the technical development of the Allye MAX battery energy storage systems. This is a hands-on engineering leadership role where you will build and manage a team of project engineers whilst maintaining direct involvement in technical decision-making and system development.\nAs the engineering program leader, you will coordinate all activities across multiple engineering disciplines, external stakeholders, and manufacturing partners. You'll have full program autonomy to define requirements, lead cross-functional engineering teams, and drive overall project delivery from concept through to series production.\nRESPONSIBILITIES\nEngineering Leadership & Team Management\n- Lead and develop a team of project engineers responsible for coordinating engineering activities across battery systems, platforms, and integration projects\n- Provide technical mentorship and career development for project engineering team members\n- Establish engineering project management best practices, processes, and standards\n- Drive engineering excellence through design reviews, technical assessments, and continuous improvement initiatives\n- Foster collaboration between engineering disciplines (electrical, mechanical, software, systems)\nProgram & Project Management\n- Own end-to-end program delivery of the Allye MAX range of Battery Energy Storage Systems\n- Manage multiple concurrent engineering projects from concept through manufacturing scale-up\n- Accountable for program quality, delivery timelines, cost targets, feature development, technology roadmaps, and risk mitigation\n- Coordinate complex workstreams across internal teams and external stakeholders\n- Monitor project progress using engineering metrics and KPIs, implementing corrective actions when needed\n- Conduct comprehensive risk assessments and develop robust mitigation strategies\nTechnical Engineering Oversight\n- Develop comprehensive functional and non-functional requirements at system and subsystem levels\n- Lead system architecture definition and ensure alignment with program objectives\n- Make critical engineering trade-off decisions in major component selection and technology choices\n- Oversee technical design reviews and approval processes for systems, subsystems, and components\n- Drive battery integration strategies, thermal management solutions, and power electronics optimisation\n- Ensure compliance with safety standards, grid codes (G99), and regulatory requirements\nStakeholder Management & Documentation\n- Collaborate with suppliers and project partners to ensure on-time, quality delivery of engineering solutions\n- Interface with manufacturing teams to ensure design for manufacturability (DFM) and design for assembly (DFA)\n- Create and maintain comprehensive technical documentation including specifications, DFMEAs, test plans, and validation protocols\n- Manage engineering design release processes and ch",
-      "detail_topcard_title": "Engineering Programme Manager"
     },
     {
       "job_id": "4499843826",
@@ -6480,6 +6463,24 @@
       "seniority": "Mid-Senior level",
       "description": "Join a global ServiceNow Elite Partner specialising in digital transformation and enterprise workflow solutions. They provide full lifecycle ServiceNow services, including strategy, advisory, implementation, support and managed services, helping companies modernise workflows and IT operations.\nWith a great culture and a broad client base, it's a great place for someone at mid level to learn from very experienced people and keep developing their career.\nThe Role\nAs an Engagement Manager, you will lead client engagements across the full implementation lifecycle, from design through to delivery, owning the client relationship and overall success of each programme. Your focus will be on delivering high-quality ServiceNow engagements that give clients sustainable, measurable benefits.\nWhat You'll Be Doing\n- Leading ServiceNow engagements across a range of products and modules\n- Owning delivery from initiation through to go-live, including scope, budget, timelines and risks\n- Acting as a trusted advisor to senior client stakeholders\n- Guiding delivery teams to ensure solutions follow best practice and are built to last\nWhat You'll Bring\n- 3-5 years' experience as an Engagement Manager, Project Manager, Delivery Manager or similar within ServiceNow\n- Experience leading implementations across one or more ServiceNow areas, such as ITSM, CSM, FSM, ITOM, HRSD, SPM, IRM/GRC, SecOps or custom applications\n- Strong commercial and delivery skills, including budgeting, resourcing, governance and risk management\n- A solid understanding of ServiceNow best practice and platform capabilities\n- Excellent communication and stakeholder management skills\nWhy Apply?\n- Fully remote working\n- A clear path to grow your career through ServiceNow learning paths, with new certifications actively encouraged and supported\n- Varied, high-impact client work with a market-leading organisation",
       "detail_topcard_title": "ServiceNow Engagement Manager"
+    },
+    {
+      "job_id": "4496455536",
+      "job_title": "NPD Project Manager",
+      "company_name": "Alexander Steele Recruitment",
+      "location": "Leicestershire, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-12-07",
+      "job_url": "https://www.linkedin.com/jobs/view/4496455536",
+      "easy_apply": true,
+      "categories": [
+        "project manager programme manager delivery manager prince2 pmp PMO"
+      ],
+      "seniority": "",
+      "description": ""
     },
     {
       "job_id": "4493643207",
@@ -7835,7 +7836,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "15 hours ago",
+      "posted_at": "21 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4492936828",
       "easy_apply": true,
@@ -8043,7 +8044,7 @@
       "work_mode": "",
       "salary_indication": "£60,000",
       "employment_type": "Full-time",
-      "posted_at": "9 hours ago",
+      "posted_at": "15 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4499577123",
       "easy_apply": true,
@@ -8245,44 +8246,6 @@
       "detail_topcard_title": "Shipping Manager"
     },
     {
-      "job_id": "4500014268",
-      "job_title": "Warehouse Operations Manager",
-      "company_name": "E-Commerce Business",
-      "location": "Milton Keynes, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "£45,000 per annum",
-      "employment_type": "Full-time",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-08",
-      "job_url": "https://www.linkedin.com/jobs/view/4500014268",
-      "easy_apply": true,
-      "categories": [
-        "operations manager supply chain logistics procurement commercial business operations"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Warehouse Operation’s Manager\nLocation: Milton Keynes, MK11\nSalary: £45,000 per annum\nJob Type: Full-time\nAbout Us\nWe are an environmentally conscious e-commerce business specialising in the resale of pre-loved books. As our business continues to grow, we are looking for an experienced Warehouse Operation’s Manager to lead our warehouse operation and help drive the next stage of our development.\nThe Role\nThis is a leadership position where you will take responsibility for the day-to-day running of a busy warehouse operation. You will lead and motivate the team, maintain high operational standards, solve problems, and continuously improve productivity and efficiency.\nKey Responsibilities\n- Lead and supervise staff across multiple warehouse departments.\n- Manage daily workflow, productivity, and quality standards.\n- Ensure accurate inventory processing and order fulfilment.\n- Resolve operational, technical, and marketplace-related issues.\n- Manage staff performance, attendance, training, and development.\n- Identify and implement process improvements.\n- Improve operational efficiency.\n- Maintain a safe, clean, and organised warehouse.\n- Support business growth and operational planning.\nRequirements\n- Minimum 2 years' warehouse management experience .\n- Strong leadership, communication, and organisational skills.\n- Ability to work independently and make decisions under pressure.\n- Experience using warehouse or inventory management systems.\n- Excellent problem-solving skills and attention to detail.\n- A proactive, driven approach with a focus on continuous improvement.\n- Experience working within an e-commerce warehouse is advantageous.\n- Knowledge of courier, dispatch, and online marketplace operations is desirable.\nWhat We Offer\n- £45,000 annual salary\n- Company pension\n- Career progression opportunities\n- Supportive management team\n- Training and professional development\n- Opportunity to play a key role in a growing business\nEssential Requirements\n- Ability to reliably commute to Milton Keynes, or relocate before starting work.\n- Right to work in the United Kingdom.\nWork Location: In person",
-      "detail_topcard_title": "Warehouse Operations Manager"
-    },
-    {
-      "job_id": "4500000149",
-      "job_title": "Supply Chain Manager",
-      "company_name": "Landers Recruitment Ltd",
-      "location": "Blackpool, England, United Kingdom",
-      "work_mode": "On-site",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-08",
-      "job_url": "https://www.linkedin.com/jobs/view/4500000149",
-      "easy_apply": true,
-      "categories": [
-        "operations manager supply chain logistics procurement commercial business operations"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Our client are a growing and well-established retail business based in Blackpool, they are currently looking for a Supply Chain Manager to join their team.\nFree on-site parking at Blackpool HQ.\nPension & Benefits.\nThe Role\n- Work closely with purchasing to check buyer records and proforma invoices\n- Create buying requests\n- Work with suppliers to confirm correct weights, dimensions and measurements of shipped-in goods\n- Generate EANs, update buying records and new product trackers\n- Create shipping plans\n- Work with freight forwarders to ensure timely shipping to internal warehouse\n- Flag stock risk\n- Oversee intake from both International & UK suppliers\nThe Candidate\n- 2 years + experience in supply chain management\n- 2 years + experience working with International logistics\n- 5 years + experience in shipping coordination\n- Experience dealing with regulated consumer goods would be highly advantageous but is not essential\nFree on-site parking at Blackpool HQ, Pension & Benefits.\nMonday-Friday - 9am - 5.30pm\nIf this position is of interest, please send your CV to the team at Landers Recruitment",
-      "detail_topcard_title": "Supply Chain Manager"
-    },
-    {
       "job_id": "4488666337",
       "job_title": "Cross‑border Logistics Operations Manager",
       "company_name": "JD.COM",
@@ -8290,7 +8253,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "5 days ago",
+      "posted_at": "6 days ago",
       "posted_iso": "2026-12-07",
       "job_url": "https://www.linkedin.com/jobs/view/4488666337",
       "easy_apply": true,
@@ -8376,25 +8339,6 @@
       "seniority": "Mid-Senior level",
       "description": "Role: Operations Manager\nLocation: Darlington, County Durham\nContract: Full-time, permanent, 40 hours per week, Monday to Saturday rota. Early starts from 3:30am, with flexibility required to meet operational demands.\nThe Role\nRealise HR is recruiting for a proactive and dedicated Operations Manager to lead the day-to-day operations of a new North East distribution hub in Darlington, established as part of the company's continued growth.\nYou will be responsible for managing all aspects of the site, including people, processes, fleet, compliance and customer service. This is a hands-on management role, with approximately 50% of your time spent overseeing physical operations and supporting the team on site, and 50% focused on planning, administration and operational management.\nWe are looking for a results-driven leader who thrives on responsibility, inspires those around them and is passionate about efficiency, safety and service. You will be confident, hardworking and comfortable taking ownership, building a culture of collaboration and continuous improvement within a fast-paced environment.\nAvailability to undertake training at Head Office in Cumbria, for up to one month as part of the onboarding process.\nKey Responsibilities\n- Oversee all aspects of daily operations at the hub, ensuring safety, efficiency and cost-effectiveness.\n- Lead, manage and support a high-performing operational team.\n- Manage route planning, vehicle scheduling and resource allocation to ensure effective daily operations.\n- Ensure full compliance with transport legislation, company policies and Health & Safety standards.\n- Monitor operational performance data and implement strategies to improve productivity, efficiency and service delivery.\n- Build and maintain strong working relationships with suppliers and internal teams.\n- Deliver high standards of customer service and operational reliability.\n- Act as the primary point of contact for employee matters at the site, promoting a positive and inclusive workplace culture.\n- Take a hands-on approach to operational challenges, supporting the team while maintaining oversight of site performance.\n- Balance physical operational involvement with planning, administration and management responsibilities.\nRequirements\n- Proven experience in logistics, transport operations and team management.\n- Minimum of 1 year in a leadership or management role within transport or logistics, with 3+ years preferred.\n- CPC in Road Haulage preferred.\n- Strong understanding of transport compliance, fleet operations and performance analysis.\n- Excellent communication, organisational and leadership skills.\n- Confident IT user with proficiency in Microsoft Office.\n- Flexible and reliable, with the ability to manage early starts and changing operational demands.\n- Self-motivated and able to work independently, with strong problem-solving and decision-making skills.\n- Customer-focused approach with a strong sense of accountability.\n- Comfortable working i",
       "detail_topcard_title": "Operations Manager"
-    },
-    {
-      "job_id": "4498711744",
-      "job_title": "Operations Manager (Remote, Maternity Cover)",
-      "company_name": "MIGHTY",
-      "location": "United Kingdom",
-      "work_mode": "Remote",
-      "salary_indication": "£30,000-£450",
-      "employment_type": "Full-time",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-10",
-      "job_url": "https://www.linkedin.com/jobs/view/4498711744",
-      "easy_apply": true,
-      "categories": [
-        "operations manager supply chain logistics procurement commercial business operations"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "We're hiring: Operations Manager (Remote, Maternity Cover)\nMIGHTY is growing, and behind every great product is a team that makes sure it shows up on time, in full, wherever it's needed.\nWe're looking for a hands-on Operations Manager to keep us moving. You'll own production, stock and deliveries across several markets. Starting February 2027, for up to 12 months.\nWhat you'll do\n- Lead production planning and forecasting with our manufacturing partners\n- Manage stock and international shipments across several markets\n- Lead our Operations Administration team and keep orders going out on time\n- Be the go-to operations contact for our customers and UK retailers\nWhat you'll bring\n- Experience in operations, supply chain or logistics (FMCG or food and drink is a bonus)\n- Confidence with data and Excel\n- Experience leading a small team\n- A proactive, problem-solving mindset\nWhat you'll get\n- £30,000-£45000 per annum`\n- Fully remote\n- Apply by Friday 18 December 2026\nReady to demand more from your next role? Send your CV and a short cover letter to Valia@tastemighty.com 📩\n#Hiring #OperationsManager #SupplyChain #FoodAndDrink #RemoteJobs #FMCG",
-      "detail_topcard_title": "Operations Manager (Remote, Maternity Cover)"
     },
     {
       "job_id": "4500690890",
@@ -8556,7 +8500,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4500667290",
       "easy_apply": true,
@@ -8651,7 +8595,7 @@
       "work_mode": "On-site",
       "salary_indication": "£809",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4496880547",
       "easy_apply": true,
@@ -8758,6 +8702,63 @@
       "detail_topcard_title": "Regional Operations Manager"
     },
     {
+      "job_id": "4499250623",
+      "job_title": "Operations Manager",
+      "company_name": "Scalers",
+      "location": "Hertford, England, United Kingdom",
+      "work_mode": "On-site",
+      "salary_indication": "£90",
+      "employment_type": "Full-time",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-12-07",
+      "job_url": "https://www.linkedin.com/jobs/view/4499250623",
+      "easy_apply": true,
+      "categories": [
+        "operations manager supply chain logistics procurement commercial business operations"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Operations Manager\nLocation: Hertford, Hertfordshire (Onsite)\nSalary: Strong salary + 10% annual bonus\nEmployment Type: Full-time, Permanent\nAbout the Company\nAn established and growing business within the environmental and energy sector, generating £90m in annual revenue, is looking to appoint its first Operations Manager.\nDespite its commercial success, the business has retained a modern, entrepreneurial and dynamic working culture. They move quickly, embrace change and encourage new ideas, without the bureaucracy and rigid structures typically associated with larger organisations.\nWith ambitious growth plans, the business is looking for a driven individual to work directly with the directors, take ownership of day-to-day operations and develop a high-performing team.\nAbout the Role\nThis is a newly created position offering significant autonomy and the opportunity to shape how the business operates moving forward.\nYou will be responsible for managing and developing a team of 6-7 employees, driving operational efficiencies and ensuring the business has the right people, processes and systems in place to support its continued growth.\nThe successful candidate will be a hands-on leader who thrives in a fast-paced environment, leads by example and is passionate about developing people and driving change.\nKey Responsibilities\n- Lead, manage and develop a team across administration, commercial and operational functions.\n- Take ownership of day-to-day business operations, working closely with the directors.\n- Manage employee performance, conduct reviews and identify training and development opportunities.\n- Identify and implement improvements to existing processes, systems and ways of working.\n- Lead the team through periods of organisational change and business growth.\n- Explore opportunities to leverage technology, automation and AI to improve operational efficiency.\n- Oversee and support supply chain operations.\n- Foster a collaborative, accountable and high-performing team culture.\nAbout You\n- Previous experience in an Operations Manager or similar operational leadership position.\n- Strong people management skills, with experience developing and motivating teams.\n- Demonstrable experience driving operational and process improvements.\n- Comfortable managing change within a fast-paced, evolving business.\n- A proactive, hands-on approach with a strong work ethic.\n- Excellent communication, organisational and stakeholder management skills.\n- Commercially minded, with the confidence to challenge existing processes and introduce new ideas.\n- Experience working within an SME or entrepreneurial business is desirable.\n- Exposure to supply chain, logistics or related industries would be advantageous but is not essential.\nWhat's on Offer?\n- Competitive base salary + Approximately 10% annual performance bonus, with a consistent track record of annual payouts.\n- Opportunity to shape a newly created leadership position.\n- Genuine autonomy and direct collaboratio",
+      "detail_topcard_title": "Operations Manager"
+    },
+    {
+      "job_id": "4500043112",
+      "job_title": "Energy Supply Manager",
+      "company_name": "SUSTii",
+      "location": "London Area, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-08",
+      "job_url": "https://www.linkedin.com/jobs/view/4500043112",
+      "easy_apply": true,
+      "categories": [
+        "operations manager supply chain logistics procurement commercial business operations"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Energy Supply Manager | London\nSustii is recruiting an Energy Supply Manager on behalf of a major London-based higher education institution, to lead metering, energy supply contracts, energy centre operations, billing and forecasting across a large, complex estate.\nThis role sits within an Energy Transition function working towards a 2040 net zero carbon target, and it's a commercially focused role at the heart of how the organisation buys, manages and pays for its energy.\nStart date: Jan-Feb 2027\nWhat you'll be doing:\nYou'll develop and own the estate's metering strategy and roadmap, including business cases and delivery oversight, and lead utilities procurement strategy with energy centre operations, risk and net zero ambitions all in view. You'll manage metering and billing contracts (MOP, DADC, bill validation), ensure supply contracts meet volume, source and demand profile requirements, and manage utilities supply agreements to ensure they meet renewable electricity standards and targets. You'll also manage the energy centre contract to keep the power and heat network operating within agreed performance.\nOn the financial side, you'll work with finance and development teams on internal recharging and leased property arrangements, manage energy and utilities budgets, forecasts and business cases, and make sure energy centre operations and imported energy deliver best value.\nYou'll work closely with development teams to flag new connections and capacity risks early, partner with procurement to define and deliver the energy procurement strategy, tender and negotiate supply contracts, and work with colleagues across the business to model energy centre operations and manage the phase-out of CHP. You'll act as the organisation's subject matter expert on energy supply and represent it across sector networks and regulator forums.\nWhat we're looking for:\n- A degree in a relevant field (Engineering, Science) or equivalent professional experience\n- Solid experience managing MOP and DADC energy contracts\n- Direct experience working with energy suppliers and DNOs\n- Strong understanding of UK energy markets, utilities contracts, renewable energy supply and regulatory requirements\n- Good understanding of the new energy connections process and metering (power, gas and heat)\n- Excellent negotiation and stakeholder skills, comfortable managing complex, sometimes difficult conversations diplomatically\n- Strong analytical and problem-solving ability, with the confidence to simplify complex issues for a wide range of audiences\n- Experience managing energy centre, CHP or heat network contracts, and higher education sector experience, both a plus\nThis is a strong opportunity for someone who wants real ownership of energy supply strategy and contracts, with direct influence over cost, risk and how a major estate transitions away from fossil fuel systems.\nInterested, or know someone who'd be a great fit? Get in touch, details in the comments or DM.\nWe are committed t",
+      "detail_topcard_title": "Energy Supply Manager"
+    },
+    {
+      "job_id": "4476853159",
+      "job_title": "Procurement Team Leader",
+      "company_name": "DART Aerospace",
+      "location": "Portsmouth, England, United Kingdom",
+      "work_mode": "On-site",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-12-07",
+      "job_url": "https://www.linkedin.com/jobs/view/4476853159",
+      "easy_apply": true,
+      "categories": [
+        "operations manager supply chain logistics procurement commercial business operations"
+      ],
+      "seniority": "Associate",
+      "description": "Procurement Team Leader\nCompany: F.P.T. Industries Ltd – DART Aerospace\nLocation: Portsmouth, UK – On-site\nDepartment: Procurement / Supply Chain\nEmployment Type: Full-time, Permanent\nJoin F.P.T. Industries – DART Aerospace\nF.P.T. Industries Ltd is part of the DART Aerospace Group and manufactures safety-critical products for the commercial and defence aerospace sectors.\nWe are looking for an experienced Procurement Team Leader to lead and transform our site Procurement function.\nThis is a hands-on leadership role for someone who can move Procurement beyond reactive order management and expediting toward a more strategic, data-driven and commercially focused operation .\nYou will take ownership of supplier performance, team capability, cost management and procurement execution, helping ensure the business has the right materials, at the right time, at the right cost.\nWhat You’ll Do\nLead the Procurement Team\n- Lead the day-to-day Procurement function with clear accountability for performance and results\n- Establish clear priorities, roles, standards and expectations across the team\n- Build a culture of ownership, urgency and proactive problem-solving\n- Coach and develop Buyers and procurement professionals\n- Manage individual performance and support succession planning\n- Ensure the team anticipates future material requirements rather than reacting to shortages\nDrive Supplier Performance\n- Establish structured supplier performance management across key and strategic suppliers\n- Develop and maintain supplier scorecards covering Quality, Delivery, Cost, Responsiveness and Risk\n- Lead regular supplier performance reviews\n- Implement supplier recovery and corrective-action plans where required\n- Build strong supplier relationships while maintaining appropriate commercial challenge\n- Identify supplier capacity, resilience and continuity risks before they impact production\nDevelop Procurement Strategy\n- Develop procurement strategies aligned with business growth, production requirements and SIOP\n- Support sourcing, dual-sourcing, localisation and supplier development initiatives\n- Identify opportunities for supplier consolidation and long-term agreements\n- Improve commercial terms through structured negotiations\n- Ensure Procurement is actively involved in demand, capacity and growth planning\nOwn Procurement Performance\n- Establish meaningful procurement KPIs and an effective operating rhythm\n- Improve supplier On-Time Delivery, lead times, shortage performance and supplier quality\n- Monitor Purchase Price Variance and cost-reduction performance\n- Use data to identify emerging risks before they affect production\n- Ensure corrective actions have clear ownership and completion dates\n- Escalate material risks early with robust recovery plans\nDeliver Commercial Value\n- Lead supplier negotiations and commercial reviews\n- Deliver measurable year-on-year material cost reductions\n- Challenge supplier pricing and understand underlying cost drivers\n- Improve paymen",
+      "detail_topcard_title": "Procurement Team Leader"
+    },
+    {
       "job_id": "4478565032",
       "job_title": "National Account Manager",
       "company_name": "Hayati®",
@@ -8765,7 +8766,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4478565032",
       "easy_apply": true,
@@ -9294,7 +9295,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4467046198",
       "easy_apply": true,
@@ -9617,7 +9618,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4467043172",
       "easy_apply": true,
@@ -9674,7 +9675,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4489098686",
       "easy_apply": true,
@@ -10451,7 +10452,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Contract",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4499653156",
       "easy_apply": true,
@@ -11249,7 +11250,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "£70,000",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4498395375",
       "easy_apply": true,
@@ -11458,7 +11459,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "16 hours ago",
+      "posted_at": "22 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4491964908",
       "easy_apply": true,
@@ -11553,7 +11554,7 @@
       "work_mode": "",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "16 hours ago",
+      "posted_at": "22 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4491973528",
       "easy_apply": true,
@@ -11648,7 +11649,7 @@
       "work_mode": "",
       "salary_indication": "£40,000 - £60,000 pa",
       "employment_type": "Full-time",
-      "posted_at": "13 hours ago",
+      "posted_at": "19 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4492837778",
       "easy_apply": true,
@@ -11660,7 +11661,7 @@
       "detail_topcard_title": "Mechanical Design Engineer - Applications Team"
     },
     {
-      "job_id": "4500827959",
+      "job_id": "4500843195",
       "job_title": "Senior Marine Engineer",
       "company_name": "Navantia UK",
       "location": "Bristol, England, United Kingdom",
@@ -11669,7 +11670,7 @@
       "employment_type": "Full-time",
       "posted_at": "2 days ago",
       "posted_iso": "2026-12-10",
-      "job_url": "https://www.linkedin.com/jobs/view/4500827959",
+      "job_url": "https://www.linkedin.com/jobs/view/4500843195",
       "easy_apply": true,
       "categories": [
         "mechanical electrical civil structural manufacturing cad hardware engineer"
@@ -12236,7 +12237,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4496023925",
       "easy_apply": true,
@@ -12292,7 +12293,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "$180,000",
       "employment_type": "Full-time",
-      "posted_at": "15 hours ago",
+      "posted_at": "21 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4449446395",
       "easy_apply": true,
@@ -12387,7 +12388,7 @@
       "work_mode": "Hybrid",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "3 days ago",
+      "posted_at": "4 days ago",
       "posted_iso": "2026-12-09",
       "job_url": "https://www.linkedin.com/jobs/view/4500205592",
       "easy_apply": true,
@@ -12424,7 +12425,7 @@
       "work_mode": "Remote",
       "salary_indication": "$150,000",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4499853972",
       "easy_apply": true,
@@ -12576,7 +12577,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "14 hours ago",
+      "posted_at": "20 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4484968634",
       "easy_apply": true,
@@ -12690,7 +12691,7 @@
       "work_mode": "Remote",
       "salary_indication": "$700",
       "employment_type": "Full-time",
-      "posted_at": "19 hours ago",
+      "posted_at": "1 day ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4500539966",
       "easy_apply": true,
@@ -12757,24 +12758,6 @@
       "seniority": "Not Applicable",
       "description": "Who Are We?\nPostman is the world’s leading API platform, used by more than 45 million+ developers and 500,000 organizations, including 98% of the Fortune 500. Postman is helping developers and professionals across the globe build the API-first world by simplifying each step of the API lifecycle and streamlining collaboration—enabling users to create better APIs, faster.\nThe company is headquartered in San Francisco and has offices in Boston, New York, Austin, Tokyo, London, and Bangalore - where Postman was founded. Postman is privately held, with funding from Battery Ventures, BOND, Coatue, CRV, Insight Partners, and Nexus Venture Partners. Learn more at postman.com or connect with Postman on X via @getpostman.\nP.S: We highly recommend reading The \"API-First World\" graphic novel to understand the bigger picture and our vision at Postman.\nPostman is the world’s leading API platform, used by more than 40 million developers and 500,000 organizations, including 98% of the Fortune 500. In January 2026, Postman acquired Fern, the developer experience company that helps API teams ship polished documentation and production-ready SDKs.\nFern Docs is Fern’s documentation platform: customizable API documentation that evolves with the API, built on docs-as-code workflows and enterprise deployment options. Teams write in their own repositories, generate API reference straight from their API definitions, and publish docs that stay in sync with every release.\nMore than 200 companies, including Square, Auth0, Adobe, Twilio and ElevenLabs, use Fern to drive adoption of their public APIs. Fern keeps its brand, product and roadmap inside Postman, and now has a path to Postman’s 500,000 organizations. While most of the team is based in New York City, the role can either sit out of NYC metro or Austin metro - potential for hybrid.\nThe role reports to the Fern GM who is based in Austin.\nAbout The Role\nWe're hiring a Staff Product Manager, Technical to own Fern Docs. You’ll decide what Fern Docs builds next, how it reaches Postman’s customers, and how it stays the best way to turn an API definition into documentation developers love to use.\nThis is a hands-on role for a tenured PM who reads OpenAPI specs, has opinions about information architecture, and talks to docs, developer experience and API platform teams as a peer. You’ll work daily with Fern’s engineers and founders, partner closely with the Fern SDK team so docs and SDKs feel like one experience, and work across Postman to connect Fern Docs with the wider API lifecycle: design, testing, catalog and governance.\nWhat you'll do\n- Own the Fern Docs roadmap. Set strategy and priorities for Fern Docs, balancing customer requests, platform investment and new bets. Write clear specs and make the trade-offs explicit.\n- Go deep on the technology. Understand how Fern turns OpenAPI, AsyncAPI and other API definitions into API reference, and what makes great docs: interactive API explorers, code examples in every language,",
       "detail_topcard_title": "Staff Product Manager, Technical — Fern Docs"
-    },
-    {
-      "job_id": "4501527629",
-      "job_title": "Founding AI Product Engineer",
-      "company_name": "LexDana",
-      "location": "Los Angeles Metropolitan Area",
-      "work_mode": "Remote",
-      "salary_indication": "",
-      "employment_type": "",
-      "posted_at": "1 day ago",
-      "posted_iso": "2026-12-11",
-      "job_url": "https://www.linkedin.com/jobs/view/4501527629",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "",
-      "description": ""
     },
     {
       "job_id": "4483727044",
@@ -12954,7 +12937,7 @@
       "work_mode": "Remote",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "4 days ago",
+      "posted_at": "5 days ago",
       "posted_iso": "2026-12-08",
       "job_url": "https://www.linkedin.com/jobs/view/4496867615",
       "easy_apply": true,
@@ -13011,7 +12994,7 @@
       "work_mode": "On-site",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "9 hours ago",
+      "posted_at": "15 hours ago",
       "posted_iso": "2026-12-12",
       "job_url": "https://www.linkedin.com/jobs/view/4382355281",
       "easy_apply": true,
@@ -13182,7 +13165,7 @@
       "work_mode": "On-site",
       "salary_indication": "",
       "employment_type": "Full-time",
-      "posted_at": "2 days ago",
+      "posted_at": "3 days ago",
       "posted_iso": "2026-12-10",
       "job_url": "https://www.linkedin.com/jobs/view/4498373739",
       "easy_apply": true,
@@ -13288,6 +13271,234 @@
       "description": "Who is Recruiting from Scratch:\nRecruiting from Scratch is a specialized talent firm dedicated to helping companies build exceptional teams. We partner closely with our clients to deeply understand their needs, then connect them with top-tier candidates who are not only highly skilled but also the right fit for the company’s culture and vision. Our mission is simple: place the best people in the right roles to drive long-term success for both clients and candidates.\nhttps://www.recruitingfromscratch.com/\nTitle : Senior Software Engineer (Full Stack / Product Engineering)\nLocation : San Francisco, CA\nCompany Stage of Funding : Venture-Backed Fintech Startup\nOffice Type: Hybrid – Tuesday to Thursday In-Office (3 Days/Week)\nSalary : $195,000–$230,000 Base + Equity + Performance Bonus\nAbout the company:\nWe are on a mission to redefine the way businesses-of-one work. Our technology and team of trusted advisors help members achieve financial independence by taking care of everything from business incorporation to accounting, bookkeeping, tax services, and access to a thriving community, all in one integrated platform. We believe in empowering self-employed people to enjoy the same tax savings that big companies get, so they can focus on their passion, not paperwork.\nFeatured in Forbes, Business Insider, Yahoo, Bloomberg, Financial Times, TechCrunch, and more. We are backed by General Catalyst, Sound Ventures (Ashton Kutcher and Guy Oseary), QED Investors, Google’s Gradient Ventures, Expa, and other investors who have financed iconic companies like YouTube, Substack, Twitch, Box, Hims, Instacart, and Lyft.\nAbout the role:\nWe’re hiring a Senior Software Engineer to build and evolve the core product experiences that power our member platform. This is a product engineering role with high ownership across the stack, working closely with Product, Design, and Operations to ship fast and iterate based on real customer needs. You’ll be expected to use modern AI tools and agent-based workflows to accelerate development, improve code quality, and unlock new product capabilities. This role is ideal for engineers who think in terms of outcomes, not tickets, and who see AI as a core part of how software gets built today.\nWhat you'll do:\n- Own features end-to-end — define the problem, build the solution, deploy it, and iterate until it works\n- Ship high-quality, user-facing product experiences across frontend and backend systems\n- Partner with Product and Design to break down ambiguous problems into simple, effective solutions — then build them\n- Leverage AI-powered developm"
     },
     {
+      "job_id": "4489787421",
+      "job_title": "Lead Product Manager, AI Agents",
+      "company_name": "LawnStarter",
+      "location": "Boston, MA",
+      "work_mode": "Remote",
+      "salary_indication": "$170,000",
+      "employment_type": "Full-time",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-12-07",
+      "job_url": "https://www.linkedin.com/jobs/view/4489787421",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "About LawnStarter\nLawnStarter is the nation's leading on-demand marketplace for lawn care and outdoor services, with over $750M in bookings. We're expanding beyond lawn care to become the one-stop shop for home services: three brands (LawnStarter, Lawn Love, Home Gnome), one shared platform.\nAbout Product At LawnStarter\nOur BHAG: 1+ job per household, every year. Getting there means winning on four fronts at once: more customers, more Pros, excellent service for both sides, and an AI-run company that moves faster than its size should allow.\nAbout AI Agents At LawnStarter\nOur mission: power every AI experience. For homeowners and for Pros (the lawn care providers on our marketplace), conversational AI can do far more than answer questions. It can skip a service, reschedule a visit, or book a new one mid-conversation, even when the customer's own AI agent is the one talking. And it doesn't have to live only in a chat window: we're bringing agentic experiences into the workflows homeowners and Pros already use, so the product does the work for them wherever they are. You'll decide what that looks like for both sides, then ship it.\nThe Role\nThis is LawnStarter's first core AI PM role. You'll own our conversational AI and agent experiences for consumers and Pros: the chat, the actions it takes, the moment it hands off to a person, and how outside AI agents work with us. Beyond chat, you'll bring agentic experiences into existing consumer and Pro workflows, so AI takes action inside the product rather than alongside it.\nAs Lead PM, you're an individual contributor with Lead-level scope, reporting to the Sr. Director of Product. The AI experiences you power will often sit inside surfaces other PMs own, so you'll share goals with the Customer Experience lead, the First Service Experience lead, and the Pro Experience PM, and build with engineering, applied science, design, data, customer service, and operations.\nWhat Makes This Role Different\n- Fast, and at the center. Within a year, we expect AI to shape a meaningful share of how homeowners and Pros experience LawnStarter, and you'll be at the center of making that happen. This role moves fast and rewards people who ship\n- You're the first. The evals, the guardrails, and the bar for \"ready to ship\" are yours to set\n- The AI takes real actions. It reschedules and skips services on a live marketplace. No sandbox\n- Two sides, one conversation. Everything you ship serves homeowners, Pros, or both, and an action for one changes the other's day\nWhat You'll Own\n- The AI roadmap: Where consumer AI and Pro AI go next, and the order we build it in\n- Customer AI chat: Answering homeowners' questions and completing tasks, like skipping or rescheduling a service\n- AI chat in the Pros App: The AI experience Pros get inside the app they work from\n- Agents inside existing workflows: AI that acts within the consumer and Pro flows people already use, not just in a chat window\n- Customer-to-Pro messaging: How homeowners an",
+      "detail_topcard_title": "Lead Product Manager, AI Agents"
+    },
+    {
+      "job_id": "4496459518",
+      "job_title": "Senior Cloud Engineer - AWS",
+      "company_name": "CreateFuture",
+      "location": "Edinburgh, Scotland, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "5 days ago",
+      "posted_iso": "2026-12-07",
+      "job_url": "https://www.linkedin.com/jobs/view/4496459518",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Working at CreateFuture\nCreateFuture is an AI-native consulting partner where people do work that matters and are supported to do it well. We work alongside organisations such as PayPal, adidas, NatWest, FanDuel and Money Saving Expert, building digital products and services that make a difference while always putting people first.\nWe’re a team of creators. We write code, shape delivery, build go-to-market strategies, develop AI solutions and create the practices that support our people. We work side by side with our clients, challenging what’s not working and helping them to build the future. Our commitment to craft, quality, and culture has helped us scale to over 600 people in just a few years.\nOur UK Benefits\n- 35 days leave (including bank holidays).\n- Private medical insurance.\n- Enhanced parental and adoption leave.\n- Financial coaching + 5% pension match.\n- 40 hours of paid learning and development.\nView our full list of UK benefits.\nCreateFuture is a Great Place to Work-Certified™ company and has won Best Workplaces UK multiple years in a row.\nJoin us on our journey. Let’s create tomorrow, together, today.\nAbout The Role And Team\nA hands-on Senior engineer embedded in the client’s platform team, responsible for the reliability, scalability, and evolution of their infrastructure on AWS. The right candidate is comfortable working autonomously in a mature, opinionated stack and can influence without authority across engineering teams. This role combines deep hands-on expertise with team leadership, stakeholder engagement, and delivery planning. The right candidate can operate credibly at an engineering level while also communicating clearly with business and technical stakeholders, translating platform priorities into a coherent roadmap and ensuring the team has the clarity and support needed to deliver effectively.\nWhat You’ll Be Doing\n- Design and build reliable AWS platform capabilities, including federated identity.\n- Build and maintain platform infrastructure as code with Terraform, and run containerised workloads on Kubernetes.\n- Assess the current platform and help prioritise the work needed through year-end.\n- Work with the solution architect and technical BAs to turn requirements into implementable, auditable work.\n- Help establish a foundation that can support wider use of the platform in 2027.\nWhat You Bring\n- Strong hands-on AWS cloud engineering and platform design experience.\n- Hands-on experience with Kubernetes (ideally Amazon EKS) and infrastructure as code using Terraform, including reusable module design and managing state across multiple environments.\n- Ability to work independently, navigate an unfamiliar estate and make sound technical judgments.\n- Experience with federated identity and complex integrations.\n- Familiarity with Amazon Bedrock and Bedrock AgentCore.\n- Experience working within regulated environments, including risk, assurance and design controls.\n- Strong operational mindset, with experience owning incid",
+      "detail_topcard_title": "Senior Cloud Engineer - AWS"
+    },
+    {
+      "job_id": "4499890308",
+      "job_title": "Dev Ops/ Production Engineer",
+      "company_name": "MBN Solutions",
+      "location": "United Kingdom",
+      "work_mode": "Remote",
+      "salary_indication": "£90,000",
+      "employment_type": "Full-time",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-08",
+      "job_url": "https://www.linkedin.com/jobs/view/4499890308",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "DevOps / Platform Engineer – AI Product\n£85,000–£100,000 + benefits | Permanent | UK-wide Remote Role\nI'm working with an AI company that is taking its product into production inside enterprise client environments. They need a hands-on DevOps / Platform Engineer to build and own the infrastructure that makes that happen.\nThis is a broad generalist role working directly with the CTO and CIO, not a narrow specialism.\nWhat you'll be doing:\n- Turning scripts and prototypes into a production-grade product that installs into clients' own cloud infrastructure\n- Building deployment workflows across AWS, Azure and GCP with Terraform\n- Running Kubernetes clusters: Helm, autoscaling and version upgrades\n- Building CI/CD in GitHub Actions that deploys the same way to every cloud\n- Securing integrations with data platforms such as Snowflake and Databricks\n- Managing secrets and access with least-privilege IAM and Vault\n- Acting as the point of contact for enterprise client Infosec and IT teams\n- Owning monitoring, incident response and cost reviews\n-\nWhat you'll need:\n- Strong DevOps / production engineering experience, ideally with a software development background\n- At least two of AWS, Azure and GCP, with Azure strongly preferred\n- Kubernetes, Docker and Terraform in production\n- GitHub Actions CI/CD\n- The credibility to defend a product's security posture to a client CTO or CISO\n- A generalist mindset and comfort in a start-up environment\nBonus: consulting or client-facing delivery experience, and exposure to agentic AI workloads.\nIf this sounds like you, message me or comment below and I'll share more.\n#DevOps #PlatformEngineering #Kubernetes #Terraform #Azure #AIJobs\n\"Comfort in a start-up environment\" is my wording, based on the original brief asking for a start-up or scale-up background. The JD doc still names Kallidin; say if you want it stripped from there too.",
+      "detail_topcard_title": "Dev Ops/ Production Engineer"
+    },
+    {
+      "job_id": "4501726792",
+      "job_title": "Security Engineer - Hedge Fund (747A7B2)",
+      "company_name": "Referment",
+      "location": "London, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "7 hours ago",
+      "posted_iso": "2026-12-12",
+      "job_url": "https://www.linkedin.com/jobs/view/4501726792",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Referment is partnering with a newly launched, technology-driven investment firm to hire a Security Engineer who will play a pivotal role in building the firm's security function from the ground up.\nThis is a genuine greenfield opportunity where you'll have significant ownership over security architecture, tooling, and processes from day one. Working alongside a highly technical engineering team and senior leadership, you'll help establish a modern, engineering-led security programme designed to scale with the business.\nWhat You'll Be Doing\n- Design, build, and own detection and response capabilities, including alerting, threat detection, canaries, honeypots, and incident response workflows\n- Implement security controls across cloud, infrastructure, and application environments\n- Develop and enhance authentication, authorisation, identity, and certificate management frameworks\n- Partner closely with software and infrastructure engineers to embed security throughout the development lifecycle\n- Define the long-term security architecture, standards, and strategy as the platform evolves.\nWhat We're Looking For\n- Strong experience in Security Engineering, Detection Engineering, Blue Team, Cloud Security, or a similar hands-on security discipline.\n- Expertise in threat detection, monitoring, incident response, and security automation.\n- Experience securing modern cloud-native environments\n- Strong understanding of IAM, authentication, authorisation, PKI, and identity security.\n- A builder's mindset with the desire to take ownership and create security capabilities from scratch.\nWhy join?\nThis is a rare opportunity to influence the security foundations of a business from its earliest stages. Rather than maintaining legacy infrastructure, you'll have the autonomy to design, build, and implement best-in-class security practices in a highly technical, fast-moving environment where security is viewed as a strategic enabler.\n#Referment",
+      "detail_topcard_title": "Security Engineer | Hedge Fund (747A7B2)"
+    },
+    {
+      "job_id": "4501391178",
+      "job_title": "Cloud Platform Engineer",
+      "company_name": "Boost Talent ltd",
+      "location": "Leeds, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "£40,000 - £45,000 per annum",
+      "employment_type": "Full-time",
+      "posted_at": "1 day ago",
+      "posted_iso": "2026-12-11",
+      "job_url": "https://www.linkedin.com/jobs/view/4501391178",
+      "easy_apply": true,
+      "categories": [
+        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "We're working with an ambitious and growing technology business that develops innovative SaaS products and data solutions used by organisations across a variety of sectors. As they continue to invest in their cloud capability, they are looking to appoint a Cloud & Platform Engineer to help shape, support and evolve the AWS infrastructure that underpins their products.\nThis is an opportunity to join a small, highly skilled team where your work will have genuine visibility and impact. Rather than being a small part of a large infrastructure function, you'll play a hands-on role in designing, improving and operating cloud environments, working closely with developers, consultants and product specialists to deliver secure, scalable and reliable solutions.\nYou'll be trusted with real responsibility from day one, contributing to infrastructure automation, cloud optimisation, platform reliability and continuous delivery initiatives. The environment encourages curiosity, experimentation and continuous improvement, making it an excellent opportunity for someone who enjoys solving problems, learning new technologies and influencing technical direction.\nIf you enjoy working in modern AWS environments, value collaboration, and want to help build and improve platforms that support real business outcomes, this could be the perfect next step.\nSkills Required\nTechnical Skills\n- Experience working with AWS cloud platforms and services.\n- Knowledge of infrastructure automation tools such as:\n- Terraform\n- Ansible\n- Packer\n- Scripting and automation experience using:\n- Python\n- Bash\n- Understanding of networking, security and identity management, including:\n- AWS IAM\n- VPC\n- Experience working with:\n- EC2\n- ECS\n- Docker\n- Linux\n- Experience using Git, GitLab and CI/CD pipelines.\n- Strong troubleshooting, diagnostic and problem-solving capabilities.\n- Understanding of platform reliability, monitoring and operational best practices.\nKey Responsibilities\n- Manage, maintain and improve cloud infrastructure hosted within AWS.\n- Support the design and implementation of new platform capabilities, products and features.\n- Automate deployments and infrastructure changes through CI/CD pipelines.\n- Maintain and enhance serverless applications and supporting infrastructure.\n- Monitor platform performance, reliability and cloud spend, identifying opportunities for optimisation.\n- Support disaster recovery planning, testing and restoration activities.\n- Investigate production issues, identify root causes and implement long-term improvements.\n- Work closely with technical and non-technical stakeholders to deliver robust and secure solutions.\nWhat's on Offer\n- Salary of £40,000 - £45,000 per annum.\n- Hybrid working arrangement.\n- Modern Leeds city centre office - Candidates must live within a commutable distance to the office\n- Exposure to a varied and evolving technology stack.\n- Genuine opportunity to influence cloud and platform engineering decisions within a growing business.\n",
+      "detail_topcard_title": "Cloud Platform Engineer"
+    },
+    {
+      "job_id": "4500154201",
+      "job_title": "Senior Business Analyst",
+      "company_name": "Vix Technology",
+      "location": "Manchester, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "1 day ago",
+      "posted_iso": "2026-12-11",
+      "job_url": "https://www.linkedin.com/jobs/view/4500154201",
+      "easy_apply": true,
+      "categories": [
+        "product manager product owner business analyst agile saas roadmap"
+      ],
+      "seniority": "Not Applicable",
+      "description": "About Us\nAt Vix Technology, we're bringing people, technology and services together to make transport work better for everyone. Operating across international markets, we connect and simplify complex transport systems, giving operators the clarity, control and confidence to run better mobility and create simpler, more connected experiences for passengers.\nOur goal is simple: better systems, better outcomes and transport that works as one. It's our people who make that possible.\nWe value those who take ownership, work well with others and aren't afraid to question the default. You'll have the opportunity to contribute your expertise, solve meaningful challenges and work alongside people who share your ambition to build great solutions and make a difference.\nAsk better questions. Shape better solutions. Help define the future of public transport.\nHow do you turn a customer’s ambition into technology that makes a difference? It starts with understanding the problem, challenging assumptions and bringing the right people into the conversation.\nAt Vix Technology, we’re looking for a Business Analyst who enjoys doing exactly that. You’ll help shape the customer solutions we deliver and influence how our products evolve, connecting the needs of public transport operators with the possibilities of our technology.\nFrom the first discovery workshop to the moment a solution goes live, you’ll help turn complex requirements into a clear direction for delivery.\nGet To The Heart Of What Customers Need\nYou’ll work directly with customers to understand their operations, priorities and challenges. Through workshops, interviews and process analysis, you’ll explore how things work today, where the friction sits and what a better experience could look like.\nYou’ll ask the questions that uncover missing detail, competing expectations and opportunities for improvement. Your work will help us define the right problem to solve and agree what success should look like for the customer, their teams and their passengers.\nTurn insight into something we can build\nWorking closely with Product Managers, Solution Architects, engineers, QA and delivery colleagues, you’ll translate customer needs into clear, actionable requirements.\nYou’ll create the user stories, acceptance criteria, process maps and supporting documentation that give teams a shared understanding of the solution. You’ll explore business rules, data flows, integrations and exceptions, making sure the detail supports the bigger picture.\nAs delivery progresses, you’ll stay involved—answering questions, assessing changes and helping teams resolve ambiguity. You’ll support testing and customer acceptance, keeping the agreed outcomes in view as requirements become working technology.\nHelp Shape What Comes Next\nEvery customer engagement is an opportunity to learn. You’ll identify needs that extend beyond a single project and work with Product colleagues to explore how they could inform our roadmap.\nYou’ll balance customer",
+      "detail_topcard_title": "Senior Business Analyst"
+    },
+    {
+      "job_id": "4501704088",
+      "job_title": "Engineering Programme Manager",
+      "company_name": "Allye",
+      "location": "Acton, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "17 hours ago",
+      "posted_iso": "2026-12-12",
+      "job_url": "https://www.linkedin.com/jobs/view/4501704088",
+      "easy_apply": true,
+      "categories": [
+        "project manager programme manager delivery manager prince2 pmp PMO"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "We are seeking a dynamic Engineering Program Manager to lead our engineering project management function and drive the technical development of the Allye MAX battery energy storage systems. This is a hands-on engineering leadership role where you will build and manage a team of project engineers whilst maintaining direct involvement in technical decision-making and system development.\nAs the engineering program leader, you will coordinate all activities across multiple engineering disciplines, external stakeholders, and manufacturing partners. You'll have full program autonomy to define requirements, lead cross-functional engineering teams, and drive overall project delivery from concept through to series production.\nRESPONSIBILITIES\nEngineering Leadership & Team Management\n- Lead and develop a team of project engineers responsible for coordinating engineering activities across battery systems, platforms, and integration projects\n- Provide technical mentorship and career development for project engineering team members\n- Establish engineering project management best practices, processes, and standards\n- Drive engineering excellence through design reviews, technical assessments, and continuous improvement initiatives\n- Foster collaboration between engineering disciplines (electrical, mechanical, software, systems)\nProgram & Project Management\n- Own end-to-end program delivery of the Allye MAX range of Battery Energy Storage Systems\n- Manage multiple concurrent engineering projects from concept through manufacturing scale-up\n- Accountable for program quality, delivery timelines, cost targets, feature development, technology roadmaps, and risk mitigation\n- Coordinate complex workstreams across internal teams and external stakeholders\n- Monitor project progress using engineering metrics and KPIs, implementing corrective actions when needed\n- Conduct comprehensive risk assessments and develop robust mitigation strategies\nTechnical Engineering Oversight\n- Develop comprehensive functional and non-functional requirements at system and subsystem levels\n- Lead system architecture definition and ensure alignment with program objectives\n- Make critical engineering trade-off decisions in major component selection and technology choices\n- Oversee technical design reviews and approval processes for systems, subsystems, and components\n- Drive battery integration strategies, thermal management solutions, and power electronics optimisation\n- Ensure compliance with safety standards, grid codes (G99), and regulatory requirements\nStakeholder Management & Documentation\n- Collaborate with suppliers and project partners to ensure on-time, quality delivery of engineering solutions\n- Interface with manufacturing teams to ensure design for manufacturability (DFM) and design for assembly (DFA)\n- Create and maintain comprehensive technical documentation including specifications, DFMEAs, test plans, and validation protocols\n- Manage engineering design release processes and ch",
+      "detail_topcard_title": "Engineering Programme Manager"
+    },
+    {
+      "job_id": "4500014268",
+      "job_title": "Warehouse Operations Manager",
+      "company_name": "E-Commerce Business",
+      "location": "Milton Keynes, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "£45,000 per annum",
+      "employment_type": "Full-time",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-08",
+      "job_url": "https://www.linkedin.com/jobs/view/4500014268",
+      "easy_apply": true,
+      "categories": [
+        "operations manager supply chain logistics procurement commercial business operations"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Warehouse Operation’s Manager\nLocation: Milton Keynes, MK11\nSalary: £45,000 per annum\nJob Type: Full-time\nAbout Us\nWe are an environmentally conscious e-commerce business specialising in the resale of pre-loved books. As our business continues to grow, we are looking for an experienced Warehouse Operation’s Manager to lead our warehouse operation and help drive the next stage of our development.\nThe Role\nThis is a leadership position where you will take responsibility for the day-to-day running of a busy warehouse operation. You will lead and motivate the team, maintain high operational standards, solve problems, and continuously improve productivity and efficiency.\nKey Responsibilities\n- Lead and supervise staff across multiple warehouse departments.\n- Manage daily workflow, productivity, and quality standards.\n- Ensure accurate inventory processing and order fulfilment.\n- Resolve operational, technical, and marketplace-related issues.\n- Manage staff performance, attendance, training, and development.\n- Identify and implement process improvements.\n- Improve operational efficiency.\n- Maintain a safe, clean, and organised warehouse.\n- Support business growth and operational planning.\nRequirements\n- Minimum 2 years' warehouse management experience .\n- Strong leadership, communication, and organisational skills.\n- Ability to work independently and make decisions under pressure.\n- Experience using warehouse or inventory management systems.\n- Excellent problem-solving skills and attention to detail.\n- A proactive, driven approach with a focus on continuous improvement.\n- Experience working within an e-commerce warehouse is advantageous.\n- Knowledge of courier, dispatch, and online marketplace operations is desirable.\nWhat We Offer\n- £45,000 annual salary\n- Company pension\n- Career progression opportunities\n- Supportive management team\n- Training and professional development\n- Opportunity to play a key role in a growing business\nEssential Requirements\n- Ability to reliably commute to Milton Keynes, or relocate before starting work.\n- Right to work in the United Kingdom.\nWork Location: In person",
+      "detail_topcard_title": "Warehouse Operations Manager"
+    },
+    {
+      "job_id": "4500000149",
+      "job_title": "Supply Chain Manager",
+      "company_name": "Landers Recruitment Ltd",
+      "location": "Blackpool, England, United Kingdom",
+      "work_mode": "On-site",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "4 days ago",
+      "posted_iso": "2026-12-08",
+      "job_url": "https://www.linkedin.com/jobs/view/4500000149",
+      "easy_apply": true,
+      "categories": [
+        "operations manager supply chain logistics procurement commercial business operations"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Our client are a growing and well-established retail business based in Blackpool, they are currently looking for a Supply Chain Manager to join their team.\nFree on-site parking at Blackpool HQ.\nPension & Benefits.\nThe Role\n- Work closely with purchasing to check buyer records and proforma invoices\n- Create buying requests\n- Work with suppliers to confirm correct weights, dimensions and measurements of shipped-in goods\n- Generate EANs, update buying records and new product trackers\n- Create shipping plans\n- Work with freight forwarders to ensure timely shipping to internal warehouse\n- Flag stock risk\n- Oversee intake from both International & UK suppliers\nThe Candidate\n- 2 years + experience in supply chain management\n- 2 years + experience working with International logistics\n- 5 years + experience in shipping coordination\n- Experience dealing with regulated consumer goods would be highly advantageous but is not essential\nFree on-site parking at Blackpool HQ, Pension & Benefits.\nMonday-Friday - 9am - 5.30pm\nIf this position is of interest, please send your CV to the team at Landers Recruitment",
+      "detail_topcard_title": "Supply Chain Manager"
+    },
+    {
+      "job_id": "4498711744",
+      "job_title": "Operations Manager (Remote, Maternity Cover)",
+      "company_name": "MIGHTY",
+      "location": "United Kingdom",
+      "work_mode": "Remote",
+      "salary_indication": "£30,000-£450",
+      "employment_type": "Full-time",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-10",
+      "job_url": "https://www.linkedin.com/jobs/view/4498711744",
+      "easy_apply": true,
+      "categories": [
+        "operations manager supply chain logistics procurement commercial business operations"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "We're hiring: Operations Manager (Remote, Maternity Cover)\nMIGHTY is growing, and behind every great product is a team that makes sure it shows up on time, in full, wherever it's needed.\nWe're looking for a hands-on Operations Manager to keep us moving. You'll own production, stock and deliveries across several markets. Starting February 2027, for up to 12 months.\nWhat you'll do\n- Lead production planning and forecasting with our manufacturing partners\n- Manage stock and international shipments across several markets\n- Lead our Operations Administration team and keep orders going out on time\n- Be the go-to operations contact for our customers and UK retailers\nWhat you'll bring\n- Experience in operations, supply chain or logistics (FMCG or food and drink is a bonus)\n- Confidence with data and Excel\n- Experience leading a small team\n- A proactive, problem-solving mindset\nWhat you'll get\n- £30,000-£45000 per annum`\n- Fully remote\n- Apply by Friday 18 December 2026\nReady to demand more from your next role? Send your CV and a short cover letter to Valia@tastemighty.com 📩\n#Hiring #OperationsManager #SupplyChain #FoodAndDrink #RemoteJobs #FMCG",
+      "detail_topcard_title": "Operations Manager (Remote, Maternity Cover)"
+    },
+    {
+      "job_id": "4500827959",
+      "job_title": "Senior Marine Engineer",
+      "company_name": "Navantia UK",
+      "location": "Bristol, England, United Kingdom",
+      "work_mode": "",
+      "salary_indication": "",
+      "employment_type": "Full-time",
+      "posted_at": "2 days ago",
+      "posted_iso": "2026-12-10",
+      "job_url": "https://www.linkedin.com/jobs/view/4500827959",
+      "easy_apply": true,
+      "categories": [
+        "mechanical electrical civil structural manufacturing cad hardware engineer"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "Navantia UK is a new force in British industry, supporting the UK’s defence, security and energy transition ambitions. We’re doing this by creating state-of-the-art sovereign defence capabilities, investing in the UK to modernise industrial facilities, and bolstering the nation's energy security. Established in 2022, Navantia UK is a subsidiary of Navantia SA, a Spanish state-owned company with over 300 years of naval shipbuilding history. In January 2025, Navantia UK completed the acquisition of Harland & Wolff and its four historic facilities in Belfast, Appledore, Methil, and Arnish. By combining Harland & Wolff’s proud heritage and facilities with Navantia’s global expertise, Navantia UK is well-positioned to strengthen Britain’s defence, maritime and energy industrial capabilities, supporting jobs and economic growth across the UK.\nJob Description\nSenior Marine Engineer\nHelp Power the Next Generation of Naval Capability\nAt Navantia UK , we're delivering some of the world's most advanced naval and maritime programmes. As we continue to grow, we're looking for a Senior Marine Engineer to lead the design, integration and optimisation of critical Auxiliary Systems and Power & Propulsion Systems across complex defence projects.\nThis is an opportunity to work at the forefront of naval engineering, developing innovative, efficient and sustainable solutions that will support the future of maritime capability.\nWhat You'll Do\n- Design and integrate auxiliary and power & propulsion systems across major naval programmes\n- Develop technical solutions covering HVAC, fuel, cooling water, firefighting, hotel services and propulsion systems\n- Collaborate with Naval Architects, Electrical Engineers, Control Systems Engineers, Safety and ILS teams to deliver fully integrated designs\n- Drive innovation in energy efficiency, emissions reduction and sustainable engineering solutions\n- Produce technical specifications, calculations, P&IDs, FMEA documentation and system integration deliverables\n- Mentor and support the development of junior engineers\nWhat We're Looking For\n- Experience in Naval or Marine Auxiliary Systems and Power & Propulsion Design\n- Strong system integration expertise within complex marine or defence environments\n- Knowledge of marine regulations, performance optimisation and engineering best practice\n- Ability to develop propulsion architectures and optimise performance, redundancy and fuel efficiency\n- Degree qualified in Marine Engineering, Mechanical Engineering or similar\n- Eligible for BPSS clearance (SC clearance may be required)\nWhy Navantia UK?\n- Work on high-profile defence and maritime programmes\n- Hybrid working with a minimum of 3 days in our Bristol office\n- Career development within a growing international organisation\n- Collaborative, inclusive and innovative engineering culture\nIf you're ready to help design the systems that power some of the world's most advanced ships, we'd love to hear from you.\n#NavantiaUK #MarineEngineerin",
+      "detail_topcard_title": "Senior Marine Engineer"
+    },
+    {
+      "job_id": "4501527629",
+      "job_title": "Founding AI Product Engineer",
+      "company_name": "LexDana",
+      "location": "Los Angeles Metropolitan Area",
+      "work_mode": "Hybrid",
+      "salary_indication": "$120,000",
+      "employment_type": "Full-time",
+      "posted_at": "1 day ago",
+      "posted_iso": "2026-12-11",
+      "job_url": "https://www.linkedin.com/jobs/view/4501527629",
+      "easy_apply": true,
+      "categories": [
+        "software engineer product manager united states us remote"
+      ],
+      "seniority": "Mid-Senior level",
+      "description": "LexDana · Los Angeles, California · Full-time · Hybrid\nBuild the Future of Legal Intelligence\nThis isn't a traditional software engineering role. It isn't an AI research role. And it isn't a role where you'll spend your days implementing tickets someone else wrote.\nWe're looking for a senior, AI-native engineer who can identify customer problems, design products people genuinely need, and use AI to build them faster than a traditional engineering team ever could. You'll work directly with the founder, customers, and early design partners to shape both the product and the engineering culture of LexDana.\nAbout LexDana\nLexDana is building the legal memory layer for patent disputes.\nEvery patent dispute has a history. Today, every legal team reconstructs that history from scratch — reading thousands of pages across prosecution, PTAB, ITC, district court, and the Federal Circuit. We're changing that.\nLexDana transforms millions of pages of legal records into a structured, cite-backed semantic memory layer that professionals can query, analyze, and trust. Every answer is grounded in the underlying record, never generated from thin air.\nThe platform is built on more than 15 years of structured patent and litigation data developed by the team behind the Patexia rankings, which are used widely across the patent industry.\nLexDana is currently incubated within Patexia, but we're building it as an independent company with its own product, engineering culture, and long-term vision. This is a chance to be one of the first technical hires and help define what that company becomes.\nThe Opportunity\nWe're not looking for someone who simply writes code. We're looking for someone who understands customers, spots valuable opportunities, designs great products, and then builds them.\nThe ideal candidate combines product thinking, software engineering, AI-native development, data engineering, and systems thinking — and is equally comfortable meeting with a customer, whiteboarding a product idea, designing system architecture, optimizing a SQL query, debugging cloud infrastructure, and reading production logs. You'll own problems from idea to production.\nWhat You'll Do\n- Meet directly with customers to understand their workflows and uncover opportunities\n- Translate ambiguous business problems into intuitive software products\n- Design and build AI-native applications\n- Use AI as your primary engineering tool to dramatically accelerate development\n- Build scalable backend services and APIs\n- Design systems that process and analyze millions of records\n- Develop entity resolution and identity matching across complex datasets\n- Design efficient data models and optimize large-scale SQL workloads\n- Build cloud-native data pipelines\n- Debug production issues across the full stack, from infrastructure to application code\n- Collaborate with the founder on product strategy, technical architecture, and long-term vision\n- Help establish engineering best practices and build the engin",
+      "detail_topcard_title": "Founding AI Product Engineer"
+    },
+    {
       "job_id": "4500044432",
       "job_title": "Senior Full-Stack Software Developer (F3446D9)",
       "company_name": "Referment",
@@ -13345,44 +13556,6 @@
       "detail_topcard_title": "Senior Data Engineer"
     },
     {
-      "job_id": "4495175821",
-      "job_title": "Lead DevSecOps Engineer",
-      "company_name": "CreateFuture",
-      "location": "London, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-10",
-      "job_url": "https://www.linkedin.com/jobs/view/4495175821",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Working at CreateFuture\nCreateFuture is an AI-native consulting partner where people do work that matters and are supported to do it well. We work alongside organisations such as PayPal, adidas, NatWest, FanDuel and Money Saving Expert, building digital products and services that make a difference while always putting people first.\nWe’re a team of creators. We write code, shape delivery, build go-to-market strategies, develop AI solutions and create the practices that support our people. We work side by side with our clients, challenging what’s not working and helping them to build the future. Our commitment to craft, quality, and culture has helped us scale to over 600 people in just a few years.\nCreateFuture is a Great Place to Work-Certified™ company and has won Best Workplaces UK multiple years in a row.\nJoin us on our journey. Let’s create tomorrow, together, today.\nAbout The Role And Team\nWe are looking for an experienced Lead DevSecOps Engineer to join our growing Security practice. In this role you will drive cloud and application security across client engagements — embedding security thinking into every stage of the SDLC, platform building, mentoring engineers, and helping CreateFuture build world-class DevSecOps capabilities.\nOur clients span regulated and high-stakes industries including iGaming, healthcare-tech, e-commerce, and financial services. You will work hands-on with these clients — conducting threat modelling, secure architecture reviews, and penetration testing — while also shaping the internal AI-powered security tooling that sets CreateFuture apart.\nWhat You'll Be Doing\n- Cloud Security – Own the cloud security posture for clients, designing and implementing security controls across AWS and Azure using Terraform (including Control Tower, Security Hub, GuardDuty, Azure Entra ID, Defender, and Sentinel) while driving continuous posture improvements (CSPM).\n- Application Security – Own the application security posture for clients, establishing frameworks covering secure development policy and AppSec Maturity Models while performing architecture and code reviews to guide them from current to target state.\n- Security Assessment – Deliver security assessments across client projects, incorporating application and infrastructure penetration testing, automated cloud infrastructure scanning, and in-depth reviews of architecture and source code security to provide actionable remediation guidance.\n- AI-Powered Security Tooling and Platform – Build and evolve AI-driven security tooling and platform using Claude Code skills, hosted agents via StrandsAgent, and AWS AgentCore — automating security workflows and increasing coverage at scale.\n- Compliance & Governance – Perform compliance analysis against regulations such as GDPR, GLI and PCI DS, identify security requirements, and implement controls aligned to regulatory standards on client projects.\n- Stakeholder Communication – Present security posture, risk findings, and remediation ro",
-      "detail_topcard_title": "Lead DevSecOps Engineer"
-    },
-    {
-      "job_id": "4491894885",
-      "job_title": "Infrastructure Engineer (Azure)",
-      "company_name": "Darktrace",
-      "location": "London, England, United Kingdom",
-      "work_mode": "Hybrid",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-10",
-      "job_url": "https://www.linkedin.com/jobs/view/4491894885",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Not Applicable",
-      "description": "Darktrace is a global leader in AI-driven cybersecurity, helping organizations stay ahead of evolving threats every day.\nDarktrace was built on a genuinely differentiated idea: that Adaptive AI could detect and respond to novel, real-time cyber threats. That approach matters more than ever in the era of AI. Today, our customers depend on us to stay ahead.\nAt Darktrace, we are energized by that responsibility. We work across teams and rally around a shared goal. We own outcomes end to end - step in, step up and see things through without waiting to be asked. We make decisions with urgency, say the hard thing, and hold each other to high standards with care and directness. We move first and learn fast anticipating where our customers are going next, continuously challenging ourselves.\nWe invest in the skills, learning and opportunities that help people deliver at the level their roles demand, and reward the aptitude and curiosity to grow beyond them.\nOur Values: Own It | Win as One | Raise Our Bar | Move First. Learn Fast\nJob Description\nWe are looking for an Infrastructure Engineer to design, build and maintain the Azure infrastructure and containerised hosting behind the Data & Insight Marketplace and Enterprise Data's business-facing services. Reporting to the Director of Data Software Engineering, you will work closely with Software Engineers, Data Engineers and the Cloud Infrastructure team in IT.\nTogether you'll make sure these services are deployed into the enterprise Azure estate securely, repeatably and reliably. The role covers Azure infrastructure, containers and hosting, CI/CD, security and access, and reliability and operations. The target state is Zero Trust: resources sit inside the Darktrace network and can only be reached from Darktrace networks and devices.\nPlease note this is a hybrid role with a minimum expectation of being in the London or Cambridge office at least 2 times a week.\nAbout The Role\nWe're looking for an Infrastructure Engineer to join the Enterprise Data team at Darktrace.\nFew infrastructure roles let you build the foundations of a product while it is still taking shape. You'll move the internal Data & Insight Marketplace from a tactical deployment into production-grade Dev, Test and Production environments on Darktrace's Azure estate. The patterns you set will be the ones every later Enterprise Data service builds on. You'll own real design decisions and work alongside Cloud Infrastructure, DevSecOps and Microsoft Fabric specialists. You'll also use infrastructure-as-code and AI-assisted engineering from day one, and your work will be used by people and AI agents across the business.\nWhat Will I Be Doing\nYou will be responsible but not limited to:\n- Designing, building and maintaining Azure infrastructure using infrastructure-as-code,\n- Delivering a Zero Trust setup with private endpoints, DNS and virtual networks,\n- Hosting containerised applications and APIs, including registries, Azure SQL and Key Vault,\n- Buil",
-      "detail_topcard_title": "Infrastructure Engineer (Azure)"
-    },
-    {
       "job_id": "4498984733",
       "job_title": "Senior DevOps Engineer (8AAC62B)",
       "company_name": "Referment",
@@ -13402,25 +13575,6 @@
       "detail_topcard_title": "Senior DevOps Engineer (8AAC62B)"
     },
     {
-      "job_id": "4499245377",
-      "job_title": "Senior Platform Engineer",
-      "company_name": "Beyond",
-      "location": "Manchester, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-12-07",
-      "job_url": "https://www.linkedin.com/jobs/view/4499245377",
-      "easy_apply": true,
-      "categories": [
-        "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Work where work matters.\nWe are a global technology group built for what's next, offering high calibre professionals the platform for high stakes work, the kind of work that defines an entire career. When you join us, you're not just taking on projects, you're solving problems that don't even have answers yet.\nYou will join an exclusive roster of talent that global leaders, including Google, Snap, Diageo, PayPal, and Jaguar Land Rover call when deadlines seem impossible, when others have already tried and failed, and when the solution absolutely has to work.\nForget routine consultancy. You will operate where technology, design, and human behaviour meet to deliver tangible outcomes, fast. This is work that leaves a mark, work you'll be proud to tell your friends about.\nWe look for people who embody:\nInnovation to solve the hardest problems.\n‍Accountability for every result.\n‍Integrity always.\nThe Role\nBeyond is one of Europe's largest Google Cloud specialist consultancies. In this role you will build the multi-cloud platforms our clients run their businesses on. You will help shape each engagement from the start, decide the architecture, own it end to end, and take it to production.\nOur platform engineering practice works with regulated and fast-growing organisations in finance, healthcare, and the public sector. Every engagement puts senior engineers alongside the client, so you will work in a team of specialists. You will also get mentoring, recognised training with certifications, and a development plan built around your own ambitions.\nWe're searching for proactive, opinionated engineers who can be the expert in the room. If you're not up for having technical discussions with our customers' engineering teams then this role isn't for you.\nWhat you'll build\nPlatform engineering at Beyond combines design and delivery in one. You will engage with our customers to determine how we can help them and turn requirements into an architecture that scales and stays economical, then ship the infrastructure that carries it.\nThe core of the role spans four areas:\n- Cloud architecture. While we remain \"Google First\" you may be required to design multi-cloud systems on Google Cloud and AWS or Azure, Kubernetes and the services around them.\n- Automation. Express infrastructure as code (IaC) with Terraform, or extend it with Crossplane so that infrastructure is composed from a small set of APIs rather than assembled from hand-written modules.\n- Security and compliance. Build in the controls that keep data confidential, available, and audited, and keep the platform aligned with the standards regulated clients expect.\n- Reliability. Monitor with Cloud Monitoring and Prometheus, run root-cause analysis when something fails, and harden the platform with fault tolerance, redundancy, and disaster recovery.\nPre-sales engineering\nSome parts of this role come before a contract is signed but don't worry you won't be cold calling anyone; when our Sales team needs a technica",
-      "detail_topcard_title": "Senior Platform Engineer"
-    },
-    {
       "job_id": "4500450237",
       "job_title": "Senior DevOps Engineer (78E9CD1)",
       "company_name": "Referment",
@@ -13438,25 +13592,6 @@
       "seniority": "Mid-Senior level",
       "description": "Referment is working with a global financial-services technology company offering a transaction payments platform and APIs covering embedded finance, payment accounts, FX, rapid payouts and physical and virtual card issuing. A regulated e-money institution operating in the UK and Europe, it is part of a wider financial-technology group and delivers API-driven payments infrastructure to corporate and fintech clients.\nYou will join the technical operations team as a Senior DevOps Engineer, reporting to the Technical Operations Manager, and take a key role in the evolution of the cloud platform and payments infrastructure. The position offers genuine influence over engineering standards, cloud architecture and platform strategy across a business delivering API-driven payment and card solutions. The team has fully embraced AI-assisted engineering and wants people who will push that further rather than merely tolerate it.\nThe Role\n- Own and evolve cloud infrastructure across production and non-production environments.\n- Integrate AI tooling into daily engineering workflows - code, infrastructure and incident response - as a default way of working.\n- Design and implement Infrastructure as Code standards and build scalable CI/CD pipelines to accelerate delivery.\n- Drive platform reliability, observability and operational excellence, implementing monitoring, logging and alerting frameworks for critical applications.\n- Lead incident response, root-cause analysis and platform improvements.\n- Ensure infrastructure meets security, governance and compliance requirements, and support business continuity, disaster recovery and high-availability initiatives.\n- Champion DevOps culture and mentor engineers on cloud, automation and DevOps practices.\nWhat We're Looking For\n- Genuine, demonstrated enthusiasm for AI-assisted engineering - daily use of tools like Claude Code, Copilot or equivalent as a core part of how you work.\n- Significant experience in a Senior DevOps, Platform Engineering or Site Reliability Engineering role.\n- Deep expertise in public cloud infrastructure, strong Kubernetes and containerisation experience, and proven IaC with Terraform or similar.\n- Experience designing and maintaining enterprise-grade CI/CD pipelines.\n- Strong understanding of networking, security and cloud architecture, with a track record of improving reliability and operational performance.\nDesirable\n- Experience with PCI-DSS, SOC2 or similar regulatory frameworks.\n- Background in fintech, payments, banking or other regulated industries, including card and payment infrastructure supporting rails such as Faster Payments, SEPA, SWIFT and ACH.\n- Experience with high-volume transaction platforms, event-driven architectures and API platforms.\nThe technical environment spans AWS, Azure or GCP, Kubernetes or ECS, Terraform, GitHub Actions or similar CI tools, Linux, MySQL/MariaDB/PostgreSQL, Python or Bash, and Prometheus/Grafana-style monitoring.\nThis could suit a senior platform e",
       "detail_topcard_title": "Senior DevOps Engineer (78E9CD1)"
-    },
-    {
-      "job_id": "4500821941",
-      "job_title": "Product Platform Manager (Hubspot)",
-      "company_name": "DC Thomson",
-      "location": "Aberdeen, Scotland, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-10",
-      "job_url": "https://www.linkedin.com/jobs/view/4500821941",
-      "easy_apply": true,
-      "categories": [
-        "product manager product owner business analyst agile saas roadmap"
-      ],
-      "seniority": "Associate",
-      "description": "Are you passionate about using technology, data and digital platforms to create better customer experiences and drive commercial growth?\nAt DC Thomson, we're looking for a Product Platform Manager - HubSpot to help us get the very best from the platforms powering our digital businesses.\nWorking across our diverse portfolio of media brands, including our local news titles, Energy publications and Stylist, you'll play a key role in connecting customer data, improving digital journeys and unlocking opportunities to grow subscriptions, strengthen engagement and improve retention.\nThis is an opportunity for someone who enjoys getting hands-on with technology while keeping sight of the bigger commercial picture. You'll work with teams across Product, Marketing, Audience, Subscriptions, Customer Experience and Engineering, turning business needs into practical platform improvements that deliver measurable results.\nYou'll take ownership of the roadmap and day-to-day development of assigned platforms, including HubSpot, Piano and Google Ad Manager , ensuring they are reliable, well-integrated and delivering value for the teams using them.\nWhat You'll Be Doing\nDriving platform development and improvement\n- Own and prioritise the roadmap for your assigned platforms, balancing business needs, customer insights and commercial opportunities\n- Translate stakeholder requirements into practical platform enhancements, managing improvements from initial concept through to delivery and adoption\n- Identify opportunities to simplify processes, reduce duplication and create solutions that can be shared across our brands\nConnecting customer data and improving digital journeys\n- Help build a more connected understanding of our customers by improving how identity, subscription and lifecycle data flows between platforms\n- Work with Data Science and Engineering teams to improve data quality, integrations and accessibility\n- Enable better customer journeys, from registration and subscription conversion through to engagement, retention and customer service\nMaking our platforms work harder\n- Take a hands-on role in configuring, maintaining and optimising platforms such as HubSpot, Piano and Google Ad Manager\n- Ensure platforms are reliable, secure and supported, coordinating releases, troubleshooting issues and working with suppliers where needed\n- Monitor platform performance, usage and costs, identifying opportunities to improve efficiency and maximise value\nExploring automation, innovation and AI\n- Identify opportunities to use automation and emerging technologies to improve customer experiences and reduce manual effort\n- Design and support controlled experiments, using data to understand what works and where improvements can be made\n- Work with specialist teams to ensure AI and data-driven solutions are implemented responsibly, with appropriate privacy and security safeguards\nBuilding capability across our businesses\n- Partner with colleagues across our brands to understan",
-      "detail_topcard_title": "Product Platform Manager (Hubspot)"
     },
     {
       "job_id": "4500147088",
@@ -13516,63 +13651,6 @@
       "detail_topcard_title": "Supply Chain Manager"
     },
     {
-      "job_id": "4499250623",
-      "job_title": "Operations Manager",
-      "company_name": "Scalers",
-      "location": "Hertford, England, United Kingdom",
-      "work_mode": "On-site",
-      "salary_indication": "£90",
-      "employment_type": "Full-time",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-12-07",
-      "job_url": "https://www.linkedin.com/jobs/view/4499250623",
-      "easy_apply": true,
-      "categories": [
-        "operations manager supply chain logistics procurement commercial business operations"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Operations Manager\nLocation: Hertford, Hertfordshire (Onsite)\nSalary: Strong salary + 10% annual bonus\nEmployment Type: Full-time, Permanent\nAbout the Company\nAn established and growing business within the environmental and energy sector, generating £90m in annual revenue, is looking to appoint its first Operations Manager.\nDespite its commercial success, the business has retained a modern, entrepreneurial and dynamic working culture. They move quickly, embrace change and encourage new ideas, without the bureaucracy and rigid structures typically associated with larger organisations.\nWith ambitious growth plans, the business is looking for a driven individual to work directly with the directors, take ownership of day-to-day operations and develop a high-performing team.\nAbout the Role\nThis is a newly created position offering significant autonomy and the opportunity to shape how the business operates moving forward.\nYou will be responsible for managing and developing a team of 6-7 employees, driving operational efficiencies and ensuring the business has the right people, processes and systems in place to support its continued growth.\nThe successful candidate will be a hands-on leader who thrives in a fast-paced environment, leads by example and is passionate about developing people and driving change.\nKey Responsibilities\n- Lead, manage and develop a team across administration, commercial and operational functions.\n- Take ownership of day-to-day business operations, working closely with the directors.\n- Manage employee performance, conduct reviews and identify training and development opportunities.\n- Identify and implement improvements to existing processes, systems and ways of working.\n- Lead the team through periods of organisational change and business growth.\n- Explore opportunities to leverage technology, automation and AI to improve operational efficiency.\n- Oversee and support supply chain operations.\n- Foster a collaborative, accountable and high-performing team culture.\nAbout You\n- Previous experience in an Operations Manager or similar operational leadership position.\n- Strong people management skills, with experience developing and motivating teams.\n- Demonstrable experience driving operational and process improvements.\n- Comfortable managing change within a fast-paced, evolving business.\n- A proactive, hands-on approach with a strong work ethic.\n- Excellent communication, organisational and stakeholder management skills.\n- Commercially minded, with the confidence to challenge existing processes and introduce new ideas.\n- Experience working within an SME or entrepreneurial business is desirable.\n- Exposure to supply chain, logistics or related industries would be advantageous but is not essential.\nWhat's on Offer?\n- Competitive base salary + Approximately 10% annual performance bonus, with a consistent track record of annual payouts.\n- Opportunity to shape a newly created leadership position.\n- Genuine autonomy and direct collaboratio",
-      "detail_topcard_title": "Operations Manager"
-    },
-    {
-      "job_id": "4500043112",
-      "job_title": "Energy Supply Manager",
-      "company_name": "SUSTii",
-      "location": "London Area, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-08",
-      "job_url": "https://www.linkedin.com/jobs/view/4500043112",
-      "easy_apply": true,
-      "categories": [
-        "operations manager supply chain logistics procurement commercial business operations"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Energy Supply Manager | London\nSustii is recruiting an Energy Supply Manager on behalf of a major London-based higher education institution, to lead metering, energy supply contracts, energy centre operations, billing and forecasting across a large, complex estate.\nThis role sits within an Energy Transition function working towards a 2040 net zero carbon target, and it's a commercially focused role at the heart of how the organisation buys, manages and pays for its energy.\nStart date: Jan-Feb 2027\nWhat you'll be doing:\nYou'll develop and own the estate's metering strategy and roadmap, including business cases and delivery oversight, and lead utilities procurement strategy with energy centre operations, risk and net zero ambitions all in view. You'll manage metering and billing contracts (MOP, DADC, bill validation), ensure supply contracts meet volume, source and demand profile requirements, and manage utilities supply agreements to ensure they meet renewable electricity standards and targets. You'll also manage the energy centre contract to keep the power and heat network operating within agreed performance.\nOn the financial side, you'll work with finance and development teams on internal recharging and leased property arrangements, manage energy and utilities budgets, forecasts and business cases, and make sure energy centre operations and imported energy deliver best value.\nYou'll work closely with development teams to flag new connections and capacity risks early, partner with procurement to define and deliver the energy procurement strategy, tender and negotiate supply contracts, and work with colleagues across the business to model energy centre operations and manage the phase-out of CHP. You'll act as the organisation's subject matter expert on energy supply and represent it across sector networks and regulator forums.\nWhat we're looking for:\n- A degree in a relevant field (Engineering, Science) or equivalent professional experience\n- Solid experience managing MOP and DADC energy contracts\n- Direct experience working with energy suppliers and DNOs\n- Strong understanding of UK energy markets, utilities contracts, renewable energy supply and regulatory requirements\n- Good understanding of the new energy connections process and metering (power, gas and heat)\n- Excellent negotiation and stakeholder skills, comfortable managing complex, sometimes difficult conversations diplomatically\n- Strong analytical and problem-solving ability, with the confidence to simplify complex issues for a wide range of audiences\n- Experience managing energy centre, CHP or heat network contracts, and higher education sector experience, both a plus\nThis is a strong opportunity for someone who wants real ownership of energy supply strategy and contracts, with direct influence over cost, risk and how a major estate transitions away from fossil fuel systems.\nInterested, or know someone who'd be a great fit? Get in touch, details in the comments or DM.\nWe are committed t",
-      "detail_topcard_title": "Energy Supply Manager"
-    },
-    {
-      "job_id": "4476853159",
-      "job_title": "Procurement Team Leader",
-      "company_name": "DART Aerospace",
-      "location": "Portsmouth, England, United Kingdom",
-      "work_mode": "On-site",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "4 days ago",
-      "posted_iso": "2026-12-07",
-      "job_url": "https://www.linkedin.com/jobs/view/4476853159",
-      "easy_apply": true,
-      "categories": [
-        "operations manager supply chain logistics procurement commercial business operations"
-      ],
-      "seniority": "Associate",
-      "description": "Procurement Team Leader\nCompany: F.P.T. Industries Ltd – DART Aerospace\nLocation: Portsmouth, UK – On-site\nDepartment: Procurement / Supply Chain\nEmployment Type: Full-time, Permanent\nJoin F.P.T. Industries – DART Aerospace\nF.P.T. Industries Ltd is part of the DART Aerospace Group and manufactures safety-critical products for the commercial and defence aerospace sectors.\nWe are looking for an experienced Procurement Team Leader to lead and transform our site Procurement function.\nThis is a hands-on leadership role for someone who can move Procurement beyond reactive order management and expediting toward a more strategic, data-driven and commercially focused operation .\nYou will take ownership of supplier performance, team capability, cost management and procurement execution, helping ensure the business has the right materials, at the right time, at the right cost.\nWhat You’ll Do\nLead the Procurement Team\n- Lead the day-to-day Procurement function with clear accountability for performance and results\n- Establish clear priorities, roles, standards and expectations across the team\n- Build a culture of ownership, urgency and proactive problem-solving\n- Coach and develop Buyers and procurement professionals\n- Manage individual performance and support succession planning\n- Ensure the team anticipates future material requirements rather than reacting to shortages\nDrive Supplier Performance\n- Establish structured supplier performance management across key and strategic suppliers\n- Develop and maintain supplier scorecards covering Quality, Delivery, Cost, Responsiveness and Risk\n- Lead regular supplier performance reviews\n- Implement supplier recovery and corrective-action plans where required\n- Build strong supplier relationships while maintaining appropriate commercial challenge\n- Identify supplier capacity, resilience and continuity risks before they impact production\nDevelop Procurement Strategy\n- Develop procurement strategies aligned with business growth, production requirements and SIOP\n- Support sourcing, dual-sourcing, localisation and supplier development initiatives\n- Identify opportunities for supplier consolidation and long-term agreements\n- Improve commercial terms through structured negotiations\n- Ensure Procurement is actively involved in demand, capacity and growth planning\nOwn Procurement Performance\n- Establish meaningful procurement KPIs and an effective operating rhythm\n- Improve supplier On-Time Delivery, lead times, shortage performance and supplier quality\n- Monitor Purchase Price Variance and cost-reduction performance\n- Use data to identify emerging risks before they affect production\n- Ensure corrective actions have clear ownership and completion dates\n- Escalate material risks early with robust recovery plans\nDeliver Commercial Value\n- Lead supplier negotiations and commercial reviews\n- Deliver measurable year-on-year material cost reductions\n- Challenge supplier pricing and understand underlying cost drivers\n- Improve paymen",
-      "detail_topcard_title": "Procurement Team Leader"
-    },
-    {
       "job_id": "4501343989",
       "job_title": "Lead/Principal Product Designer",
       "company_name": "Eucalyptus",
@@ -13609,44 +13687,6 @@
       "seniority": "Not Applicable",
       "description": "📢 Mechanical Services Design Engineer | Leading Building Services Contractor\n💼 £55,000 – £65,000 + Package\n📍 Northampton (NN)\n🏗️ Building Services | MEP | HVAC | Mechanical Design | Construction\nWalker & Sloan are working with an established mechanical and electrical building services contractor to recruit an experienced Mechanical Services Design Engineer to join their engineering team in Northampton.\nOur client is a long-established building services contractor combining in-house design capability with practical construction knowledge, delivering mechanical and electrical engineering solutions across a wide range of construction projects.\nTheir design team works hand in hand with project delivery, so engineers see their designs through installation, commissioning and handover.\nThe business offers a collaborative technical environment where engineers can broaden their expertise and progress.\nFor a Mechanical Design Engineer looking to work at the heart of a contractor's design team, this represents an exceptional opportunity.\nThe Opportunity\nAs Mechanical Services Design Engineer, you'll design and coordinate mechanical building services systems that meet performance requirements, specifications and industry standards.\nWorking closely with electrical engineers, architects, structural engineers and project teams, you'll help deliver fully coordinated solutions.\nYou'll be involved from design development through installation and commissioning.\nImportantly, this isn't simply a calculation position. You'll make sure designs are practical, buildable and right for the installation team.\nThe Role\nYou'll develop mechanical designs covering heating, ventilation, air conditioning, cooling and associated pipework systems.\nYou'll prepare design calculations, specifications, drawings and supporting documentation.\nYou'll coordinate mechanical services with electrical, architectural and structural information, resolving clashes and interfaces.\nYou'll review technical submissions, equipment selections and design changes.\nYou'll support project teams with technical queries during construction, commissioning and handover.\nAbout You\nYou'll be an experienced Mechanical Design Engineer, ideally from a building services contractor or MEP consultancy.\nYou'll Ideally Demonstrate\n- Mechanical building services design experience on construction projects\n- Strong understanding of HVAC, heating, cooling, ventilation and pipework design\n- Experience with design software such as Hevacomp, IES VE, Revit or AutoCAD\n- Confidence producing calculations, specifications and drawings\n- Experience coordinating with multidisciplinary design teams\n- Experience supporting projects through construction and commissioning\nA degree or HNC in Mechanical Engineering or Building Services is preferred.\nEngineers from consultancy backgrounds who want to see their designs built are strongly encouraged to apply.\nAbove all, we're looking for someone technically capable and organised who enjoys wor",
       "detail_topcard_title": "Mechanical Services Design Engineer"
-    },
-    {
-      "job_id": "4500843195",
-      "job_title": "Senior Marine Engineer",
-      "company_name": "Navantia UK",
-      "location": "Bristol, England, United Kingdom",
-      "work_mode": "",
-      "salary_indication": "",
-      "employment_type": "Full-time",
-      "posted_at": "2 days ago",
-      "posted_iso": "2026-12-10",
-      "job_url": "https://www.linkedin.com/jobs/view/4500843195",
-      "easy_apply": true,
-      "categories": [
-        "mechanical electrical civil structural manufacturing cad hardware engineer"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "Navantia UK is a new force in British industry, supporting the UK’s defence, security and energy transition ambitions. We’re doing this by creating state-of-the-art sovereign defence capabilities, investing in the UK to modernise industrial facilities, and bolstering the nation's energy security. Established in 2022, Navantia UK is a subsidiary of Navantia SA, a Spanish state-owned company with over 300 years of naval shipbuilding history. In January 2025, Navantia UK completed the acquisition of Harland & Wolff and its four historic facilities in Belfast, Appledore, Methil, and Arnish. By combining Harland & Wolff’s proud heritage and facilities with Navantia’s global expertise, Navantia UK is well-positioned to strengthen Britain’s defence, maritime and energy industrial capabilities, supporting jobs and economic growth across the UK.\nJob Description\nSenior Marine Engineer\nHelp Power the Next Generation of Naval Capability\nAt Navantia UK , we're delivering some of the world's most advanced naval and maritime programmes. As we continue to grow, we're looking for a Senior Marine Engineer to lead the design, integration and optimisation of critical Auxiliary Systems and Power & Propulsion Systems across complex defence projects.\nThis is an opportunity to work at the forefront of naval engineering, developing innovative, efficient and sustainable solutions that will support the future of maritime capability.\nWhat You'll Do\n- Design and integrate auxiliary and power & propulsion systems across major naval programmes\n- Develop technical solutions covering HVAC, fuel, cooling water, firefighting, hotel services and propulsion systems\n- Collaborate with Naval Architects, Electrical Engineers, Control Systems Engineers, Safety and ILS teams to deliver fully integrated designs\n- Drive innovation in energy efficiency, emissions reduction and sustainable engineering solutions\n- Produce technical specifications, calculations, P&IDs, FMEA documentation and system integration deliverables\n- Mentor and support the development of junior engineers\nWhat We're Looking For\n- Experience in Naval or Marine Auxiliary Systems and Power & Propulsion Design\n- Strong system integration expertise within complex marine or defence environments\n- Knowledge of marine regulations, performance optimisation and engineering best practice\n- Ability to develop propulsion architectures and optimise performance, redundancy and fuel efficiency\n- Degree qualified in Marine Engineering, Mechanical Engineering or similar\n- Eligible for BPSS clearance (SC clearance may be required)\nWhy Navantia UK?\n- Work on high-profile defence and maritime programmes\n- Hybrid working with a minimum of 3 days in our Bristol office\n- Career development within a growing international organisation\n- Collaborative, inclusive and innovative engineering culture\nIf you're ready to help design the systems that power some of the world's most advanced ships, we'd love to hear from you.\n#NavantiaUK #MarineEngineerin",
-      "detail_topcard_title": "Senior Marine Engineer"
-    },
-    {
-      "job_id": "4489787421",
-      "job_title": "Lead Product Manager, AI Agents",
-      "company_name": "LawnStarter",
-      "location": "Boston, MA",
-      "work_mode": "Remote",
-      "salary_indication": "$170,000",
-      "employment_type": "Full-time",
-      "posted_at": "5 days ago",
-      "posted_iso": "2026-12-07",
-      "job_url": "https://www.linkedin.com/jobs/view/4489787421",
-      "easy_apply": true,
-      "categories": [
-        "software engineer product manager united states us remote"
-      ],
-      "seniority": "Mid-Senior level",
-      "description": "About LawnStarter\nLawnStarter is the nation's leading on-demand marketplace for lawn care and outdoor services, with over $750M in bookings. We're expanding beyond lawn care to become the one-stop shop for home services: three brands (LawnStarter, Lawn Love, Home Gnome), one shared platform.\nAbout Product At LawnStarter\nOur BHAG: 1+ job per household, every year. Getting there means winning on four fronts at once: more customers, more Pros, excellent service for both sides, and an AI-run company that moves faster than its size should allow.\nAbout AI Agents At LawnStarter\nOur mission: power every AI experience. For homeowners and for Pros (the lawn care providers on our marketplace), conversational AI can do far more than answer questions. It can skip a service, reschedule a visit, or book a new one mid-conversation, even when the customer's own AI agent is the one talking. And it doesn't have to live only in a chat window: we're bringing agentic experiences into the workflows homeowners and Pros already use, so the product does the work for them wherever they are. You'll decide what that looks like for both sides, then ship it.\nThe Role\nThis is LawnStarter's first core AI PM role. You'll own our conversational AI and agent experiences for consumers and Pros: the chat, the actions it takes, the moment it hands off to a person, and how outside AI agents work with us. Beyond chat, you'll bring agentic experiences into existing consumer and Pro workflows, so AI takes action inside the product rather than alongside it.\nAs Lead PM, you're an individual contributor with Lead-level scope, reporting to the Sr. Director of Product. The AI experiences you power will often sit inside surfaces other PMs own, so you'll share goals with the Customer Experience lead, the First Service Experience lead, and the Pro Experience PM, and build with engineering, applied science, design, data, customer service, and operations.\nWhat Makes This Role Different\n- Fast, and at the center. Within a year, we expect AI to shape a meaningful share of how homeowners and Pros experience LawnStarter, and you'll be at the center of making that happen. This role moves fast and rewards people who ship\n- You're the first. The evals, the guardrails, and the bar for \"ready to ship\" are yours to set\n- The AI takes real actions. It reschedules and skips services on a live marketplace. No sandbox\n- Two sides, one conversation. Everything you ship serves homeowners, Pros, or both, and an action for one changes the other's day\nWhat You'll Own\n- The AI roadmap: Where consumer AI and Pro AI go next, and the order we build it in\n- Customer AI chat: Answering homeowners' questions and completing tasks, like skipping or rescheduling a service\n- AI chat in the Pros App: The AI experience Pros get inside the app they work from\n- Agents inside existing workflows: AI that acts within the consumer and Pro flows people already use, not just in a chat window\n- Customer-to-Pro messaging: How homeowners an",
-      "detail_topcard_title": "Lead Product Manager, AI Agents"
     },
     {
       "job_id": "4483124377",
