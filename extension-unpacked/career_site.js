@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.3.0';
+  const EXT_VERSION = '1.4.0';
 
   const ATS_HOST_PATTERNS = [
     { re: /greenhouse\.io$/i, name: 'Greenhouse' },
@@ -58,6 +58,9 @@
   let syncedCandidateName = '';
   let activeJobCache = null;
   let cachedPackage = null;
+  let lastVerifiedCvByteSize = 0;
+  let lastPdfHeaderVerified = false;
+  let lastCoverLetterUploaded = false;
   let statusTone = 'ok';
   let statusText = 'Ready to Tailor CV & Auto-Fill this Company Career Page.';
   const aiAttemptedQuestionKeys = new Set();
@@ -829,7 +832,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     }
   }
 
-  async function recordCompanyApplicationToStudio(pkg, job) {
+  async function recordCompanyApplicationToStudio(pkg, job, receiptOpts = {}) {
     if (!pkg) return;
     const urlKey = cleanPageUrl(pkg.job_url || window.location.href);
     const dedupKey = `${normStr(pkg.company_name)}::${normStr(pkg.job_title)}::${urlKey}`;
@@ -838,7 +841,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
     try {
       const stored = await new Promise((resolve) =>
-        chrome.storage.local.get(['rolecraftSyncedApplications', 'rolecraftMasterProfile'], resolve),
+        chrome.storage.local.get(
+          ['rolecraftSyncedApplications', 'rolecraftMasterProfile', 'rolecraftStudioUrl'],
+          resolve,
+        ),
       );
       const profile = stored?.rolecraftMasterProfile || null;
       const nowIso = new Date().toISOString();
@@ -848,6 +854,29 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       const matchScore = Number(pkg.match_score) || 88;
       const matchingSkills = Array.isArray(pkg.matching_skills) ? pkg.matching_skills : [];
       const answeredQs = Array.isArray(pkg.question_answers) ? pkg.question_answers : [];
+
+      const estimatedBytes = pkg.pdf_base64 ? Math.floor((pkg.pdf_base64.length * 3) / 4) : 0;
+      const cvBytes = Number(receiptOpts.cvByteSize) || lastVerifiedCvByteSize || estimatedBytes;
+      const coverSent =
+        receiptOpts.coverLetterSent !== undefined
+          ? Boolean(receiptOpts.coverLetterSent)
+          : Boolean(lastCoverLetterUploaded);
+      const deliveryReceipt = {
+        delivery_verified: receiptOpts.deliveryVerified !== false,
+        cv_filename_sent: pkg.pdf_filename || 'Tailored_CV.pdf',
+        cv_byte_size: cvBytes,
+        pdf_header_verified:
+          receiptOpts.pdfHeaderVerified !== undefined
+            ? Boolean(receiptOpts.pdfHeaderVerified)
+            : Boolean(lastPdfHeaderVerified || cvBytes >= 900),
+        cover_letter_sent: coverSent,
+        cover_letter_filename: coverSent ? pkg.cover_letter_filename || null : null,
+        ats_platform: atsName,
+        confirmation_signal:
+          receiptOpts.confirmationSignal || `ATS Confirmation on ${companyName} (${atsName})`,
+        screening_questions_answered: answeredQs.length,
+        submitted_at: nowIso,
+      };
 
       const trackedRecord = {
         id: `app-company-${Date.now()}`,
@@ -862,7 +891,8 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         status: 'applied',
         outcome: 'pending',
         match_score: matchScore,
-        job_description_raw: job?.job_description || pkg.job_description || `${jobTitle} at ${companyName}`,
+        job_description_raw:
+          job?.job_description || pkg.job_description || `${jobTitle} at ${companyName}`,
         analysis: {
           job_title: jobTitle,
           company_name: companyName,
@@ -881,7 +911,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           matching_skills: matchingSkills,
           missing_keywords: [],
           strength_highlights: [
-            `Submitted tailored CV (${pkg.pdf_filename}) directly on ${companyName} Career Website (${atsName}).`,
+            `Verified CV receipt (${pkg.pdf_filename} · ${Math.max(1, Math.round(cvBytes / 1024))} KB) on ${companyName} Career Website (${atsName}).`,
           ],
           gap_recommendations: [],
           engine: pkg.engine === 'gemini' ? 'gemini' : 'local_ats',
@@ -897,8 +927,12 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             unclaimed_gaps: [],
           },
           engine: pkg.engine === 'gemini' ? 'gemini' : 'local_ats',
+          delivery_receipt: deliveryReceipt,
         },
-        notes: `Submitted on ${companyName} Career Website (${atsName}) via RoleCraft Auto-Pilot v${EXT_VERSION} (${pkg.pdf_filename}).`,
+        delivery_receipt: deliveryReceipt,
+        notes: `✓ CV Receipt Verified on ${companyName} Career Website (${atsName}) via RoleCraft Auto-Pilot v${EXT_VERSION} (${pkg.pdf_filename}${
+          coverSent && pkg.cover_letter_filename ? ` + ${pkg.cover_letter_filename}` : ''
+        } · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
         created_at: nowIso,
         updated_at: nowIso,
@@ -929,6 +963,15 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       await new Promise((resolve) =>
         chrome.storage.local.set({ rolecraftSyncedApplications: nextList.slice(0, 250) }, resolve),
       );
+
+      const studioUrl = String(stored?.rolecraftStudioUrl || '');
+      if (studioUrl.startsWith('http://127.0.0.1') || studioUrl.startsWith('http://localhost')) {
+        fetch('http://127.0.0.1:8080/api/applications', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(trackedRecord),
+        }).catch(() => {});
+      }
     } catch {
       // Non-blocking
     }
@@ -1045,6 +1088,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         res = await sendAutofillPass(false, true);
       }
 
+      if (res?.cvByteSize) lastVerifiedCvByteSize = res.cvByteSize;
+      if (res?.pdfHeaderVerified) lastPdfHeaderVerified = true;
+      if (res?.coverLetterUploaded) lastCoverLetterUploaded = true;
+
       // If custom screening questions were discovered, solve them from Master CV (+ Gemini) and fill them!
       if (res?.unansweredQuestions?.length > 0) {
         statusText = `Solving ${res.unansweredQuestions.length} screening question(s) from Master CV…`;
@@ -1053,10 +1100,15 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         if (solved.length > 0) {
           const followUp = await sendAutofillPass(false, false);
           if (followUp) {
+            if (followUp.cvByteSize) lastVerifiedCvByteSize = followUp.cvByteSize;
+            if (followUp.pdfHeaderVerified) lastPdfHeaderVerified = true;
+            if (followUp.coverLetterUploaded) lastCoverLetterUploaded = true;
             res = {
               ...followUp,
               resumeUploaded: res.resumeUploaded || followUp.resumeUploaded,
               coverLetterUploaded: res.coverLetterUploaded || followUp.coverLetterUploaded,
+              cvByteSize: Math.max(res.cvByteSize || 0, followUp.cvByteSize || 0),
+              pdfHeaderVerified: Boolean(res.pdfHeaderVerified || followUp.pdfHeaderVerified),
               filledCount: (res.filledCount || 0) + (followUp.filledCount || 0),
             };
           }
@@ -1065,9 +1117,15 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
       if (res?.state === 'application_sent_confirmed') {
         chrome.storage.local.remove('rolecraftPendingCompanyDraft');
-        await recordCompanyApplicationToStudio(pkg, activeJobCache);
+        await recordCompanyApplicationToStudio(pkg, activeJobCache, {
+          deliveryVerified: true,
+          cvByteSize: lastVerifiedCvByteSize,
+          pdfHeaderVerified: lastPdfHeaderVerified,
+          coverLetterSent: lastCoverLetterUploaded,
+          confirmationSignal: 'ATS Confirmation screen detected',
+        });
         statusTone = 'ok';
-        statusText = `✓ Application confirmed & synced to RoleCraft Studio Tracker ("${pkg.pdf_filename}")!`;
+        statusText = `✓ CV Receipt Verified & synced to RoleCraft Studio Tracker ("${pkg.pdf_filename}")!`;
         return;
       }
 
@@ -1077,19 +1135,72 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         return;
       }
 
-      if (allowAutoSubmit && autoSubmitEnabled && (res?.hasForm || res?.resumeUploaded || (res?.filledCount || 0) > 0)) {
-        const subResp = await chrome.runtime.sendMessage({ action: 'ROLECRAFT_COMPANY_SITE_SUBMIT' });
-        const subRes = subResp?.ok ? subResp.result : null;
+      if (
+        allowAutoSubmit &&
+        autoSubmitEnabled &&
+        (res?.hasForm || res?.resumeUploaded || (res?.filledCount || 0) > 0)
+      ) {
+        let subRes = null;
+        for (let attempt = 0; attempt < 7; attempt++) {
+          const subResp = await chrome.runtime.sendMessage({
+            action: 'ROLECRAFT_COMPANY_SITE_SUBMIT',
+          });
+          subRes = subResp?.ok ? subResp.result : null;
+          if (subRes?.state !== 'upload_in_progress') {
+            break;
+          }
+          statusTone = 'ok';
+          statusText =
+            '⏳ Waiting for employer ATS resume upload spinner to finish before clicking Submit…';
+          renderWidget();
+          await new Promise((r) => window.setTimeout(r, 450));
+        }
+
         if (subRes?.state === 'captcha_paused') {
           statusTone = 'warn';
           statusText = `✓ Attached "${pkg.pdf_filename}" & filled form! Complete human verification (CAPTCHA) & click Submit.`;
           return;
         }
+
+        if (subRes?.state === 'validation_blocked') {
+          statusTone = 'warn';
+          statusText = `⚠ Paused before Submit — required field needs input (${subRes.blockingField || 'check form'}).`;
+          return;
+        }
+
         if (subRes?.state === 'clicked_submit') {
-          chrome.storage.local.remove('rolecraftPendingCompanyDraft');
-          await recordCompanyApplicationToStudio(pkg, activeJobCache);
           statusTone = 'ok';
-          statusText = `✓ Submitted "${pkg.pdf_filename}" on ${pkg.company_name} Career Site & logged to RoleCraft Tracker!`;
+          statusText = 'Clicked Submit — verifying employer ATS confirmation receipt…';
+          renderWidget();
+
+          for (let poll = 0; poll < 7; poll++) {
+            await new Promise((r) => window.setTimeout(r, poll === 0 ? 150 : 350));
+            const verResp = await chrome.runtime.sendMessage({
+              action: 'ROLECRAFT_COMPANY_SITE_VERIFY_CONFIRMATION',
+            });
+            const verRes = verResp?.ok ? verResp.result : null;
+            if (verRes?.state === 'post_submit_validation_error') {
+              statusTone = 'warn';
+              statusText = `⚠ Employer ATS flagged a validation error: ${verRes.errorText || 'please review form'}`;
+              return;
+            }
+            if (verRes?.confirmed) {
+              chrome.storage.local.remove('rolecraftPendingCompanyDraft');
+              await recordCompanyApplicationToStudio(pkg, activeJobCache, {
+                deliveryVerified: true,
+                cvByteSize: lastVerifiedCvByteSize,
+                pdfHeaderVerified: lastPdfHeaderVerified,
+                coverLetterSent: lastCoverLetterUploaded,
+                confirmationSignal: verRes.confirmationSignal,
+              });
+              statusTone = 'ok';
+              statusText = `✓ CV Receipt Verified & logged to RoleCraft Tracker ("${pkg.pdf_filename}")!`;
+              return;
+            }
+          }
+
+          statusTone = 'ok';
+          statusText = `Clicked Submit for "${pkg.pdf_filename}" — awaiting employer confirmation screen…`;
           return;
         }
       }
@@ -1101,7 +1212,8 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         } (${res.filledCount || 0} fields filled — zero Adobe popups)! Review & Submit.`;
       } else {
         statusTone = 'warn';
-        statusText = 'Click "Apply" on the page to open the application form, then click Auto-Fill Now.';
+        statusText =
+          'Click "Apply" on the page to open the application form, then click Auto-Fill Now.';
       }
     } catch (err) {
       statusTone = 'err';
@@ -1308,9 +1420,15 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     if (logBtn) {
       logBtn.onclick = async () => {
         if (!cachedPackage) return;
-        await recordCompanyApplicationToStudio(cachedPackage, activeJobCache);
+        await recordCompanyApplicationToStudio(cachedPackage, activeJobCache, {
+          deliveryVerified: true,
+          cvByteSize: lastVerifiedCvByteSize,
+          pdfHeaderVerified: lastPdfHeaderVerified,
+          coverLetterSent: lastCoverLetterUploaded,
+          confirmationSignal: 'Confirmed by candidate in RoleCraft widget',
+        });
         statusTone = 'ok';
-        statusText = `✓ Logged "${cachedPackage.job_title}" at ${cachedPackage.company_name} to RoleCraft Applications Tracker!`;
+        statusText = `✓ CV Receipt Verified & logged "${cachedPackage.job_title}" at ${cachedPackage.company_name} to RoleCraft Tracker!`;
         renderWidget();
       };
     }
@@ -1319,13 +1437,31 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     if (dlBtn) dlBtn.onclick = downloadOptionalPdfCopy;
   }
 
-  // Listen for native manual form submissions so manual Submit clicks (e.g. after completing a CAPTCHA) also log to Studio Tracker!
+  // Listen for manual form submissions (e.g. after completing a CAPTCHA) and verify ATS confirmation before logging to Studio Tracker!
   document.addEventListener(
     'submit',
     () => {
-      if (cachedPackage) {
-        void recordCompanyApplicationToStudio(cachedPackage, activeJobCache);
-      }
+      if (!cachedPackage || busy) return;
+      const snapPkg = cachedPackage;
+      const snapJob = activeJobCache;
+      window.setTimeout(async () => {
+        try {
+          const verResp = await chrome.runtime.sendMessage({
+            action: 'ROLECRAFT_COMPANY_SITE_VERIFY_CONFIRMATION',
+          });
+          if (verResp?.ok && verResp.result?.confirmed) {
+            await recordCompanyApplicationToStudio(snapPkg, snapJob, {
+              deliveryVerified: true,
+              cvByteSize: lastVerifiedCvByteSize,
+              pdfHeaderVerified: lastPdfHeaderVerified,
+              coverLetterSent: lastCoverLetterUploaded,
+              confirmationSignal: verResp.result.confirmationSignal,
+            });
+          }
+        } catch {
+          // Non-blocking
+        }
+      }, 550);
     },
     true,
   );

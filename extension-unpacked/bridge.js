@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '1.3.0';
+  const EXT_VERSION = '1.4.0';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
   const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
   const LIVE_COMPANY_POSTS_KEY = 'rolecraft.live_company_posts.v1';
@@ -157,18 +157,32 @@
               const keepAdvancedStatus =
                 cur.status === 'interviewing' || cur.status === 'offer_rejected';
               const targetStatus = keepAdvancedStatus ? cur.status : 'applied';
+              const incomingReceipt =
+                incoming.delivery_receipt || incoming.tailored?.delivery_receipt || null;
+              const curReceipt = cur.delivery_receipt || cur.tailored?.delivery_receipt || null;
               const needsUpgrade =
                 cur.status !== targetStatus ||
                 !cur.applied_at ||
+                (!curReceipt?.delivery_verified && Boolean(incomingReceipt?.delivery_verified)) ||
                 (!cur.tailored?.tailored_cv_markdown && incoming.tailored?.tailored_cv_markdown);
               if (needsUpgrade) {
+                const mergedReceipt = incomingReceipt || curReceipt || null;
+                const baseTailored = cur.tailored?.tailored_cv_markdown
+                  ? cur.tailored
+                  : incoming.tailored;
                 existingApps[matchIdx] = {
                   ...cur,
                   status: targetStatus,
                   applied_at: cur.applied_at || incoming.applied_at || new Date().toISOString(),
                   match_score: incoming.match_score || cur.match_score,
                   analysis: cur.analysis || incoming.analysis,
-                  tailored: cur.tailored?.tailored_cv_markdown ? cur.tailored : incoming.tailored,
+                  tailored: baseTailored
+                    ? {
+                        ...baseTailored,
+                        delivery_receipt: mergedReceipt || baseTailored.delivery_receipt || null,
+                      }
+                    : baseTailored,
+                  delivery_receipt: mergedReceipt,
                   notes: incoming.notes || cur.notes,
                   updated_at: incoming.updated_at || new Date().toISOString(),
                 };

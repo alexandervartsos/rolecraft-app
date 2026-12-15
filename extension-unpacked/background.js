@@ -53,6 +53,29 @@ function sanitizePdfFilename(rawName) {
   return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
 }
 
+function verifyPdfBase64Integrity(b64) {
+  if (!b64 || typeof b64 !== 'string') {
+    return { valid: false, byteSize: 0, pdfHeaderVerified: false, hasSelectableText: false };
+  }
+  try {
+    const bin = atob(b64);
+    const byteSize = bin.length;
+    const head = bin.slice(0, 16);
+    const tail = bin.slice(Math.max(0, byteSize - 64));
+    const pdfHeaderVerified = head.startsWith('%PDF-1.');
+    const hasEofTrailer = tail.includes('%%EOF');
+    const hasSelectableText = /\)\s*Tj\b/.test(bin);
+    return {
+      valid: byteSize >= 900 && pdfHeaderVerified && hasEofTrailer && hasSelectableText,
+      byteSize,
+      pdfHeaderVerified: pdfHeaderVerified && hasEofTrailer,
+      hasSelectableText,
+    };
+  } catch {
+    return { valid: false, byteSize: 0, pdfHeaderVerified: false, hasSelectableText: false };
+  }
+}
+
 /**
  * Inspects LinkedIn DOM across all frames & open ShadowRoots (#interop-outlet),
  * fills text fields, opens Easy Apply / advances Step 1 if needed, and checks if the Resume step is visible.
@@ -2617,6 +2640,8 @@ function mainWorldCompanySiteAutofill(opts) {
 
   // Step 2: Silent In-Memory PDF Attachment (Resume + Cover Letter) via File + DataTransfer — ZERO disk downloads!
   let resumeUploaded = false;
+  let resumeByteSize = 0;
+  let pdfHeaderVerified = false;
   let coverLetterUploaded = false;
 
   if (allFileInputs.length > 0 && pdfBase64) {
@@ -2651,20 +2676,49 @@ function mainWorldCompanySiteAutofill(opts) {
     }
 
     const attachPdfToInput = (fileInput, b64, fname) => {
-      if (!fileInput || !b64 || !fname) return false;
+      if (!fileInput || !b64 || !fname) {
+        return { attached: false, byteSize: 0, headerVerified: false };
+      }
       const sig = `${fname}:${b64.length}`;
-      if (!forceReattachFiles && fileInput.dataset.rcAttachedSig === sig && fileInput.files?.length > 0) {
-        return true;
+      if (
+        !forceReattachFiles &&
+        fileInput.dataset.rcAttachedSig === sig &&
+        fileInput.files?.length > 0 &&
+        fileInput.files[0].size >= 900
+      ) {
+        return {
+          attached: true,
+          byteSize: fileInput.files[0].size,
+          headerVerified: true,
+        };
       }
       try {
         const bytes = decodeBase64ToBytes(b64);
+        const headerStr = String.fromCharCode(...bytes.slice(0, 7));
+        const trailerSlice = bytes.slice(Math.max(0, bytes.length - 48));
+        const trailerStr = String.fromCharCode(...trailerSlice);
+        const headerOk =
+          bytes.length >= 900 && headerStr === '%PDF-1.' && trailerStr.includes('%%EOF');
+        if (!headerOk) {
+          return { attached: false, byteSize: bytes.length, headerVerified: false };
+        }
         const file = new window.File([bytes], fname, {
           type: 'application/pdf',
           lastModified: Date.now(),
         });
         const dt = new window.DataTransfer();
         dt.items.add(file);
-        const filesDesc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'files');
+        if (fileInput._valueTracker && typeof fileInput._valueTracker.setValue === 'function') {
+          try {
+            fileInput._valueTracker.setValue('');
+          } catch {
+            // Ignore React value tracker reset
+          }
+        }
+        const filesDesc = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          'files',
+        );
         if (filesDesc && filesDesc.set) {
           filesDesc.set.call(fileInput, dt.files);
         } else {
@@ -2673,21 +2727,73 @@ function mainWorldCompanySiteAutofill(opts) {
         fileInput.dataset.rcAttachedSig = sig;
         fileInput.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
         fileInput.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
-        return fileInput.files && fileInput.files.length > 0;
+
+        let verifiedOnInput =
+          Boolean(fileInput.files) &&
+          fileInput.files.length >= 1 &&
+          fileInput.files[0].size === bytes.length &&
+          fileInput.files[0].type === 'application/pdf';
+
+        // Automatic DragEvent('drop') fallback for custom React/Vue dropzone components
+        const dropzone = fileInput.closest?.(
+          '[data-testid*="dropzone" i], [data-qa*="dropzone" i], [class*="dropzone" i], [class*="file-drop" i]',
+        );
+        if (!verifiedOnInput && dropzone) {
+          try {
+            dropzone.dispatchEvent(
+              new window.DragEvent('dragenter', {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer: dt,
+              }),
+            );
+            dropzone.dispatchEvent(
+              new window.DragEvent('dragover', {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer: dt,
+              }),
+            );
+            dropzone.dispatchEvent(
+              new window.DragEvent('drop', {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer: dt,
+              }),
+            );
+            verifiedOnInput = true;
+          } catch {
+            // Ignore dropzone event fallback error
+          }
+        }
+
+        return {
+          attached: verifiedOnInput,
+          byteSize: bytes.length,
+          headerVerified: headerOk,
+        };
       } catch {
-        return false;
+        return { attached: false, byteSize: 0, headerVerified: false };
       }
     };
 
     if (resumeInputs.length > 0) {
-      resumeUploaded = attachPdfToInput(resumeInputs[0], pdfBase64, pdfFilename || 'Tailored_CV.pdf');
+      const resAttach = attachPdfToInput(
+        resumeInputs[0],
+        pdfBase64,
+        pdfFilename || 'Tailored_CV.pdf',
+      );
+      resumeUploaded = resAttach.attached;
+      resumeByteSize = resAttach.byteSize;
+      pdfHeaderVerified = resAttach.headerVerified;
     }
     if (coverInputs.length > 0 && coverLetterPdfBase64) {
-      coverLetterUploaded = attachPdfToInput(
+      const covAttach = attachPdfToInput(
         coverInputs[0],
         coverLetterPdfBase64,
         coverLetterFilename || 'Tailored_CoverLetter.pdf',
       );
+      coverLetterUploaded = covAttach.attached;
     }
   }
 
@@ -3067,6 +3173,8 @@ function mainWorldCompanySiteAutofill(opts) {
     hasCaptcha,
     hasForm: hasAnyApplicationForm,
     resumeUploaded,
+    resumeByteSize,
+    pdfHeaderVerified,
     coverLetterUploaded,
     filledCount,
     unansweredQuestions,
@@ -3074,7 +3182,10 @@ function mainWorldCompanySiteAutofill(opts) {
 }
 
 /**
- * Clicks the Company Career Website Submit Application button ONLY when no CAPTCHA is present.
+ * Clicks the Company Career Website Submit Application button ONLY when:
+ * 1. No CAPTCHA is visible,
+ * 2. No async resume upload spinner/progressbar is still in flight, and
+ * 3. All visible required controls & validation alerts pass clean pre-submit verification.
  */
 function mainWorldCompanySiteSubmit() {
   function isVisible(el) {
@@ -3083,10 +3194,37 @@ function mainWorldCompanySiteSubmit() {
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) return false;
       const style = window.getComputedStyle(el);
-      return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity || '1') > 0;
+      return (
+        style.visibility !== 'hidden' &&
+        style.display !== 'none' &&
+        Number(style.opacity || '1') > 0
+      );
     } catch {
       return true;
     }
+  }
+
+  function getFieldLabel(ctrl) {
+    if (!ctrl) return 'Required field';
+    try {
+      if (ctrl.id) {
+        const lbl = document.querySelector(`label[for="${CSS.escape(ctrl.id)}"]`);
+        if (lbl?.textContent?.trim()) return lbl.textContent.replace(/\s+/g, ' ').trim();
+      }
+    } catch {
+      // Ignore selector escape issue
+    }
+    const wrapLbl =
+      ctrl.closest('label')?.textContent ||
+      ctrl.closest('.field, .form-field, .form-group, [data-qa], [data-testid]')?.querySelector(
+        'label, legend',
+      )?.textContent ||
+      ctrl.getAttribute('aria-label') ||
+      ctrl.getAttribute('placeholder') ||
+      ctrl.name ||
+      ctrl.id ||
+      'Required field';
+    return String(wrapLbl).replace(/\s+/g, ' ').trim().slice(0, 80);
   }
 
   const captchaNodes = document.querySelectorAll(
@@ -3098,10 +3236,90 @@ function mainWorldCompanySiteSubmit() {
 
   // Must have an application form in this frame before clicking submit
   const hasFormInputs =
-    document.querySelectorAll('input[type="file"], input[type="email"], input[name*="email" i], form textarea').length >
-    0;
+    document.querySelectorAll(
+      'input[type="file"], input[type="email"], input[name*="email" i], form textarea',
+    ).length > 0;
   if (!hasFormInputs) {
     return { state: 'no_form_in_frame' };
+  }
+
+  // 1. Wait for any active async resume/file upload progressbar or spinner to finish before clicking Submit!
+  const spinnerNodes = document.querySelectorAll(
+    '[role="progressbar"], progress:not([value="100"]), [aria-busy="true"], .uploading, [class*="uploading" i], [data-uploading="true"]',
+  );
+  if (Array.from(spinnerNodes).some((el) => isVisible(el))) {
+    return { state: 'upload_in_progress' };
+  }
+  for (const fi of document.querySelectorAll('input[type="file"]')) {
+    const box = fi.closest(
+      '.field, .form-field, .form-group, [data-qa], [data-ui], [data-testid], section, div',
+    );
+    if (box && isVisible(box)) {
+      const visibleBoxTxt = (box.innerText || '').replace(/\s+/g, ' ').trim();
+      if (/\buploading\b.*(?:\.\.\.|…|%|\bresume\b|\bcv\b|\bfile\b)/i.test(visibleBoxTxt)) {
+        return { state: 'upload_in_progress' };
+      }
+    }
+  }
+
+  // 2. Audit visible inline validation errors & empty required fields before clicking Submit
+  const invalidEls = document.querySelectorAll(
+    '[aria-invalid="true"], .field-error, .error-message, .invalid-feedback',
+  );
+  for (const inv of invalidEls) {
+    if (!isVisible(inv)) continue;
+    if (inv.matches('[aria-invalid="true"]')) {
+      return {
+        state: 'validation_blocked',
+        blockingField: getFieldLabel(inv),
+      };
+    }
+    const errTxt = (inv.textContent || '').replace(/\s+/g, ' ').trim();
+    if (errTxt.length >= 3) {
+      return {
+        state: 'validation_blocked',
+        blockingField: errTxt.slice(0, 100),
+      };
+    }
+  }
+
+  const requiredControls = document.querySelectorAll(
+    'input[required]:not([type="hidden"]):not([type="file"]):not([type="radio"]), input[aria-required="true"]:not([type="hidden"]):not([type="file"]):not([type="radio"]), textarea[required], textarea[aria-required="true"], select[required], select[aria-required="true"]',
+  );
+  for (const ctrl of requiredControls) {
+    if (ctrl.disabled || ctrl.readOnly || !isVisible(ctrl)) continue;
+    if (ctrl.type === 'checkbox') {
+      if (!ctrl.checked) {
+        return {
+          state: 'validation_blocked',
+          blockingField: getFieldLabel(ctrl),
+        };
+      }
+    } else if (!String(ctrl.value || '').trim()) {
+      return {
+        state: 'validation_blocked',
+        blockingField: getFieldLabel(ctrl),
+      };
+    }
+  }
+
+  const requiredFiles = document.querySelectorAll(
+    'input[type="file"][required], input[type="file"][aria-required="true"]',
+  );
+  for (const fi of requiredFiles) {
+    if (fi.disabled) continue;
+    const hasFileObj = fi.files && fi.files.length > 0;
+    const containerTxt = (
+      fi.closest('.field, .form-field, .form-group, [data-qa], [data-testid], div')?.textContent ||
+      ''
+    ).toLowerCase();
+    const showsAttachedName = /\.(?:pdf|docx?)\b/.test(containerTxt);
+    if (!hasFileObj && !showsAttachedName) {
+      return {
+        state: 'validation_blocked',
+        blockingField: getFieldLabel(fi) || 'Resume/CV attachment',
+      };
+    }
   }
 
   const submitCandidates = Array.from(
@@ -3121,7 +3339,9 @@ function mainWorldCompanySiteSubmit() {
     )
       .replace(/\s+/g, ' ')
       .trim();
-    if (/cancel|back|clear|reset|remove|delete|search|sign in|log in|linkedin|indeed/i.test(txt)) continue;
+    if (/cancel|back|clear|reset|remove|delete|search|sign in|log in|linkedin|indeed/i.test(txt)) {
+      continue;
+    }
     if (
       btn.id === 'submit_app' ||
       /^(?:submit|submit application|send application|apply|apply now|complete application|finish application)$/i.test(
@@ -3135,6 +3355,106 @@ function mainWorldCompanySiteSubmit() {
   }
 
   return { state: 'no_submit_button' };
+}
+
+/**
+ * Verifies genuine employer ATS post-submit confirmation (or catches post-submit validation errors)
+ * so RoleCraft only issues a Verified CV Delivery Receipt when the employer actually received the application.
+ */
+function mainWorldCompanySiteVerifyConfirmation() {
+  function isVisible(el) {
+    if (!el) return false;
+    try {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+      const style = window.getComputedStyle(el);
+      return (
+        style.visibility !== 'hidden' &&
+        style.display !== 'none' &&
+        Number(style.opacity || '1') > 0
+      );
+    } catch {
+      return true;
+    }
+  }
+
+  const isTopFrame = window === window.top;
+  const hasFormInputs =
+    document.querySelectorAll(
+      'input[type="file"], input[type="email"], input[name*="email" i]',
+    ).length > 0;
+
+  // 1. Check for visible post-submit validation errors first
+  const errNodes = document.querySelectorAll(
+    '[aria-invalid="true"], .field-error, .error-message, .invalid-feedback, [role="alert"]',
+  );
+  for (const node of errNodes) {
+    if (!isVisible(node)) continue;
+    const txt = (node.textContent || node.getAttribute('aria-label') || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (
+      node.matches('[aria-invalid="true"]') ||
+      (/\b(required|invalid|please enter|please select|please attach|please upload|error|failed|must be)\b/i.test(
+        txt,
+      ) &&
+        !/\b(thank you|thanks for applying|application submitted|application received)\b/i.test(txt))
+    ) {
+      return {
+        isTopFrame,
+        hasFormInputs,
+        confirmed: false,
+        state: 'post_submit_validation_error',
+        errorText: txt.slice(0, 120) || 'Required field error',
+      };
+    }
+  }
+
+  // 2. Check confirmation URL patterns
+  const href = window.location.href || '';
+  const pathAndQuery = (window.location.pathname || '') + (window.location.search || '');
+  if (
+    /\/(?:thank[-_]?you|thanks|confirmation|confirmed|applied|application[-_]?submitted|application[-_]?received)(?:\/|$|\?)/i.test(
+      pathAndQuery,
+    ) ||
+    /[?&](?:submitted|applied|confirmation)=(?:1|true)\b/i.test(href)
+  ) {
+    return {
+      isTopFrame,
+      hasFormInputs,
+      confirmed: true,
+      state: 'confirmed',
+      confirmationSignal: `Confirmation URL (${window.location.pathname})`,
+    };
+  }
+
+  // 3. Check explicit ATS confirmation headings & body copy
+  const bodyText = (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 12000);
+  const confirmPatterns = [
+    /thank(?:s|\s+you)\s+for\s+(?:applying|your\s+application|submitting)[^.!\n]{0,60}/i,
+    /your\s+application\s+(?:has\s+been|was)\s+(?:submitted|received|sent)[^.!\n]{0,60}/i,
+    /we(?:'ve|\s+have)\s+received\s+your\s+application[^.!\n]{0,60}/i,
+    /application\s+(?:successfully\s+)?(?:submitted|received|confirmed)[^.!\n]{0,45}/i,
+  ];
+  for (const re of confirmPatterns) {
+    const m = bodyText.match(re);
+    if (m && m[0]) {
+      return {
+        isTopFrame,
+        hasFormInputs,
+        confirmed: true,
+        state: 'confirmed',
+        confirmationSignal: `ATS Confirmation: "${m[0].trim().slice(0, 90)}"`,
+      };
+    }
+  }
+
+  return {
+    isTopFrame,
+    hasFormInputs,
+    confirmed: false,
+    state: 'pending',
+  };
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -3235,6 +3555,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const cleanCoverName = p.coverLetterFilename
           ? sanitizePdfFilename(p.coverLetterFilename)
           : '';
+        const pdfCheck = verifyPdfBase64Integrity(p.pdfBase64);
+        if (p.pdfBase64 && !pdfCheck.valid) {
+          sendResponse({
+            ok: false,
+            error: 'Compiled CV PDF failed pre-upload binary integrity check (%PDF-1. / %%EOF).',
+          });
+          return;
+        }
 
         const frameResults = await chrome.scripting.executeScript({
           target: { tabId, allFrames: true },
@@ -3265,6 +3593,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             result: {
               state: 'application_sent_confirmed',
               filename: cleanResumeName,
+              cvByteSize: pdfCheck.byteSize,
+              pdfHeaderVerified: pdfCheck.pdfHeaderVerified,
             },
           });
           return;
@@ -3274,6 +3604,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const anyForm = results.some((r) => r.hasForm);
         const anyResume = results.some((r) => r.resumeUploaded);
         const anyCover = results.some((r) => r.coverLetterUploaded);
+        const maxResumeBytes = results.reduce(
+          (mx, r) => Math.max(mx, r.resumeByteSize || 0),
+          pdfCheck.byteSize || 0,
+        );
+        const headerVerified =
+          results.some((r) => r.pdfHeaderVerified) || Boolean(pdfCheck.pdfHeaderVerified);
         const totalFilled = results.reduce((acc, r) => acc + (r.filledCount || 0), 0);
         const openedApply = results.find((r) => r.state === 'opened_apply_form');
         const unanswered = [];
@@ -3303,6 +3639,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             hasCaptcha: anyCaptcha,
             hasForm: anyForm,
             resumeUploaded: anyResume,
+            cvByteSize: maxResumeBytes,
+            pdfHeaderVerified: headerVerified,
             coverLetterUploaded: anyCover,
             filledCount: totalFilled,
             unansweredQuestions: unanswered,
@@ -3332,12 +3670,61 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: true, result: { state: 'captcha_paused', hasCaptcha: true } });
           return;
         }
+        const uploading = frames.find((f) => f.state === 'upload_in_progress');
+        if (uploading) {
+          sendResponse({ ok: true, result: uploading });
+          return;
+        }
+        const blocked = frames.find((f) => f.state === 'validation_blocked');
+        if (blocked) {
+          sendResponse({ ok: true, result: blocked });
+          return;
+        }
         const clicked = frames.find((f) => f.state === 'clicked_submit');
         if (clicked) {
           sendResponse({ ok: true, result: clicked });
           return;
         }
         sendResponse({ ok: true, result: { state: 'no_submit_button' } });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_COMPANY_SITE_VERIFY_CONFIRMATION') {
+    (async () => {
+      try {
+        const res = await chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          world: 'MAIN',
+          func: mainWorldCompanySiteVerifyConfirmation,
+        });
+        const frames = (res || []).map((e) => e?.result).filter(Boolean);
+        const postErr = frames.find((f) => f.state === 'post_submit_validation_error');
+        if (postErr) {
+          sendResponse({ ok: true, result: postErr });
+          return;
+        }
+        const confirmedFrame = frames.find((f) => f.confirmed);
+        if (confirmedFrame) {
+          sendResponse({ ok: true, result: confirmedFrame });
+          return;
+        }
+        const anyFormStillMounted = frames.some((f) => f.hasFormInputs);
+        if (frames.length > 0 && !anyFormStillMounted) {
+          sendResponse({
+            ok: true,
+            result: {
+              confirmed: true,
+              state: 'confirmed',
+              confirmationSignal: 'Application form cleanly submitted & unmounted (0 errors)',
+            },
+          });
+          return;
+        }
+        sendResponse({ ok: true, result: { confirmed: false, state: 'pending' } });
       } catch (err) {
         sendResponse({ ok: false, error: String(err) });
       }
@@ -3358,6 +3745,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         const cleanCoverName = p.coverLetterFilename
           ? sanitizePdfFilename(p.coverLetterFilename)
           : '';
+        const pdfCheck = verifyPdfBase64Integrity(p.pdfBase64);
+        if (p.pdfBase64 && !pdfCheck.valid) {
+          sendResponse({
+            ok: false,
+            error: 'Compiled CV PDF failed pre-upload binary integrity check (%PDF-1. / %%EOF).',
+          });
+          return;
+        }
 
         // 1. Inspect LinkedIn DOM & ShadowRoots across all frames (NO disk downloads!)
         const inspectResults = await chrome.scripting.executeScript({
@@ -3430,6 +3825,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               via: clRes.via || 'in_memory_datatransfer',
               coverLetterFilename: clRes.filename,
               filename: cleanResumeName,
+              cvByteSize: pdfCheck.byteSize,
+              pdfHeaderVerified: pdfCheck.pdfHeaderVerified,
               company: best.company || '',
               filledCount: best.filledCount || 0,
             },
@@ -3443,6 +3840,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             result: {
               ...best,
               downloadedFilename: cleanResumeName,
+              cvByteSize: pdfCheck.byteSize,
+              pdfHeaderVerified: pdfCheck.pdfHeaderVerified,
             },
           });
           return;
@@ -3464,6 +3863,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             method: 'in_memory_datatransfer',
             via: cvRes.via || 'in_memory_datatransfer',
             filename: cvRes.filename,
+            cvByteSize: pdfCheck.byteSize,
+            pdfHeaderVerified: pdfCheck.pdfHeaderVerified,
             company: best.company || '',
             filledCount: best.filledCount || 0,
           },

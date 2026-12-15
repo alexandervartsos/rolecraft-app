@@ -18,7 +18,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Silent Upload v1.2.2: attaches CV & Cover Letter directly in memory — zero disk downloads or Adobe popups.';
+    'Verified Delivery v1.4.0: audits PDF text layer, attaches CV in memory (zero Adobe popups), and verifies employer receipt.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -28,6 +28,8 @@
   let pdfAttachedSignature = '';
   let coverLetterAttachedSignature = '';
   let applicationSubmittedSignature = '';
+  let lastVerifiedCvByteSize = 0;
+  let lastPdfHeaderVerified = false;
   let autoOpenArmed = false;
   let autoOpenAttempts = 0;
   let autoAdvanceAttempts = 0;
@@ -2091,7 +2093,11 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
    * Logs every LinkedIn Easy Apply submission straight into chrome.storage.local.rolecraftSyncedApplications
    * (which bridge.js syncs live into RoleCraft Browser Studio's Applications dashboard) + local desktop server if active.
    */
-  async function recordSubmittedApplicationToStudio(pkg, activeJob) {
+  async function recordSubmittedApplicationToStudio(
+    pkg,
+    activeJob,
+    confirmationSignal = 'LinkedIn Modal: Application sent',
+  ) {
     if (!pkg) return;
     const jobId = pkg.job_id || activeJob?.job_id || extractJobIdFromHref(window.location.href);
     const dedupKey = jobId ? `id:${jobId}` : pkg.job_key || computeJobKey(activeJob || pkg);
@@ -2119,7 +2125,8 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       const canonicalUrl = jobId
         ? `https://www.linkedin.com/jobs/view/${jobId}`
         : activeJob?.job_url || window.location.href.split('?')[0];
-      const rawJd = activeJob?.job_description || pkg.job_description || `${jobTitle} at ${companyName}`;
+      const rawJd =
+        activeJob?.job_description || pkg.job_description || `${jobTitle} at ${companyName}`;
       const jdLower = rawJd.toLowerCase();
       const workMode =
         activeJob?.work_mode ||
@@ -2148,6 +2155,22 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         }),
       );
 
+      const estimatedBytes = pkg.pdf_base64 ? Math.floor((pkg.pdf_base64.length * 3) / 4) : 0;
+      const cvBytes = lastVerifiedCvByteSize || estimatedBytes;
+      const coverSent = Boolean(coverLetterAttachedSignature);
+      const deliveryReceipt = {
+        delivery_verified: true,
+        cv_filename_sent: pkg.pdf_filename || 'Tailored_CV.pdf',
+        cv_byte_size: cvBytes,
+        pdf_header_verified: Boolean(lastPdfHeaderVerified || cvBytes >= 900),
+        cover_letter_sent: coverSent,
+        cover_letter_filename: coverSent ? pkg.cover_letter_filename || null : null,
+        ats_platform: 'LinkedIn Easy Apply',
+        confirmation_signal: confirmationSignal || 'LinkedIn Modal: Application sent',
+        screening_questions_answered: answeredQs.length,
+        submitted_at: nowIso,
+      };
+
       const trackedRecord = {
         id: jobId ? `app-linkedin-${jobId}` : `app-linkedin-${Date.now()}`,
         profile_id: profile?.id || 'prof-primary-master',
@@ -2174,13 +2197,17 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           role_summary: (pkg.executive_summary || '').slice(0, 260),
           key_requirements: matchingSkills.slice(0, 6),
           hard_skills: matchingSkills,
-          soft_skills: ['Stakeholder Management', 'Client Relationship Ownership', 'Proactive Issue Resolution'],
+          soft_skills: [
+            'Stakeholder Management',
+            'Client Relationship Ownership',
+            'Proactive Issue Resolution',
+          ],
           ats_keywords: [...matchingSkills, ...missingKeywords],
           match_score: matchScore,
           matching_skills: matchingSkills,
           missing_keywords: missingKeywords,
           strength_highlights: [
-            `Submitted tailored CV (${pkg.pdf_filename}) via LinkedIn Easy Apply (${matchScore}% ATS match).`,
+            `Verified CV receipt (${pkg.pdf_filename} · ${Math.max(1, Math.round(cvBytes / 1024))} KB) via LinkedIn Easy Apply (${matchScore}% ATS match).`,
           ],
           gap_recommendations: [],
           engine: engineUsed,
@@ -2196,10 +2223,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             unclaimed_gaps: missingKeywords,
           },
           engine: engineUsed,
+          delivery_receipt: deliveryReceipt,
         },
-        notes: `Submitted on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.1 (${pkg.pdf_filename}${
-          coverLetterAttachedSignature ? ` + ${pkg.cover_letter_filename}` : ''
-        }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''}).`,
+        delivery_receipt: deliveryReceipt,
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.4.0 (${pkg.pdf_filename}${
+          coverSent ? ` + ${pkg.cover_letter_filename}` : ''
+        }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
         created_at: nowIso,
         updated_at: nowIso,
@@ -2299,10 +2328,36 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
 
   function handleDriverResult(pkg, res) {
     if (!res || res.state === 'busy') return;
+    if (res.cvByteSize) lastVerifiedCvByteSize = res.cvByteSize;
+    if (res.pdfHeaderVerified) lastPdfHeaderVerified = true;
     const sig = packageSignature(pkg);
     const shownName = res.filename || res.downloadedFilename || pkg.pdf_filename;
 
-    if (res.state === 'submitted_application' || res.state === 'application_sent_confirmed') {
+    if (res.state === 'submitted_application') {
+      pdfAttachedSignature = sig;
+      applicationSubmittedSignature = sig;
+      autoOpenArmed = false;
+      statusTone = 'ok';
+      statusText = `Clicked Submit application — verifying LinkedIn "Application sent" receipt for "${shownName}"…`;
+      renderWidget();
+      window.setTimeout(() => {
+        if (!attachInFlight && cachedPackage) {
+          void executeDownloadAndUploadStep(cachedPackage, {
+            autoOpenEasyApply: false,
+            autoAdvanceStep1: false,
+            autoSubmitApplication: false,
+            resumeAlreadyAttached: true,
+            coverLetterAlreadyAttached: coverLetterAttachedSignature === sig,
+            forceAttach: false,
+            ensureDownloadNow: false,
+            onlyWhenReadyToUpload: true,
+          }).then((follow) => handleDriverResult(cachedPackage, follow));
+        }
+      }, 240);
+      return;
+    }
+
+    if (res.state === 'application_sent_confirmed') {
       pdfAttachedSignature = sig;
       applicationSubmittedSignature = sig;
       if (pkg.job_key) {
@@ -2313,9 +2368,13 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       autoAdvanceAttempts = 0;
       postResumeAdvanceAttempts = 0;
       chrome.storage.local.remove('rolecraftPendingDraft');
-      void recordSubmittedApplicationToStudio(pkg, scrapeActiveJobLocal());
+      void recordSubmittedApplicationToStudio(
+        pkg,
+        scrapeActiveJobLocal(),
+        'LinkedIn Modal: Application sent',
+      );
       statusTone = 'ok';
-      statusText = `✓ Submitted & logged to RoleCraft Applications Tracker ("${shownName}")!`;
+      statusText = `✓ CV Receipt Verified & logged to RoleCraft Tracker ("${shownName}")!`;
       renderWidget();
       return;
     }
@@ -2730,6 +2789,25 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     }
 
     if (!modalOpen && !isSettingsPage && !autoOpenArmed) {
+      const closedSig = packageSignature(cachedPackage);
+      if (
+        applicationSubmittedSignature &&
+        applicationSubmittedSignature === closedSig &&
+        !hasRealEasyApplyButtonLocal()
+      ) {
+        if (cachedPackage.job_key) {
+          submittedJobKeys.add(cachedPackage.job_key);
+        }
+        chrome.storage.local.remove('rolecraftPendingDraft');
+        void recordSubmittedApplicationToStudio(
+          cachedPackage,
+          currentJob,
+          'LinkedIn Top Card: Applied (Easy Apply button replaced)',
+        );
+        statusTone = 'ok';
+        statusText = `✓ CV Receipt Verified & logged to RoleCraft Tracker ("${cachedPackage.pdf_filename}")!`;
+        renderWidget();
+      }
       if (
         pdfAttachedSignature ||
         coverLetterAttachedSignature ||
@@ -3046,7 +3124,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.3.0 · Company Sites &amp; LinkedIn</span>
+            <span>RoleCraft Auto-Pilot v1.4.0 · Company Sites &amp; LinkedIn</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>

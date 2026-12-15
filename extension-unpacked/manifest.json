@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "RoleCraft — Company Career Websites, ATS & LinkedIn Auto-Pilot",
-  "version": "1.3.0",
-  "description": "Account-Safe & Silent In-Memory Auto-Apply across personal Company Career Websites, 20+ ATS platforms (Greenhouse, Lever, Ashby, Workday, Workable, etc.) & LinkedIn /jobs/* — zero disk downloads or Adobe popups.",
+  "name": "RoleCraft — Verified ATS Delivery, Company Career Websites & LinkedIn Auto-Pilot",
+  "version": "1.4.0",
+  "description": "Verified ATS Delivery & Silent In-Memory Upload across personal Company Career Websites, 20+ ATS platforms & LinkedIn /jobs/* — verifies PDF binary integrity, async upload completion & employer CV delivery receipts.",
   "permissions": ["activeTab", "storage", "scripting", "debugger"],
   "host_permissions": [
     "https://*/*",
@@ -12,7 +12,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft Auto-Pilot — Company Websites & LinkedIn (v1.3.0)",
+    "default_title": "RoleCraft Auto-Pilot — Verified ATS Delivery (v1.4.0)",
     "default_popup": "popup.html"
   },
   "content_scripts": [
