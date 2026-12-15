@@ -18,7 +18,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Verified Delivery v1.4.0: audits PDF text layer, attaches CV in memory (zero Adobe popups), and verifies employer receipt.';
+    'Verified Delivery v1.4.1: click Apply ↗ or Easy Apply to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -392,6 +392,7 @@
         '.job-details-jobs-unified-top-card__company-name',
         '.jobs-unified-top-card__company-name',
         '.topcard__org-name-link',
+        '[data-test-id="job-details-company-name"]',
         'a[href*="/company/"]',
         'a[href*="/school/"]',
       ]) {
@@ -410,6 +411,42 @@
           }
         }
         if (domComp) break;
+      }
+    }
+    if (!domComp) {
+      for (const el of queryAllDeepLocal(
+        '.job-details-jobs-unified-top-card__primary-description-container, .jobs-unified-top-card__primary-description',
+        scope,
+      )) {
+        if (isInsideLeftSearchListLocal(el)) continue;
+        const lead = ((el.innerText || el.textContent || '').split(/[·•|\n]/)[0] || '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (
+          lead.length >= 2 &&
+          lead.length <= 64 &&
+          lead !== domTitle &&
+          !/\b(?:ago|applicants|reposted|promoted|united kingdom|england|london|hybrid|remote|on-site)\b/i.test(
+            lead,
+          )
+        ) {
+          domComp = lead;
+          break;
+        }
+      }
+    }
+    if (!domComp && jobId) {
+      for (const sub of queryAllDeepLocal(
+        `[data-job-id="${jobId}"] .artdeco-entity-lockup__subtitle, [data-occludable-job-id="${jobId}"] .artdeco-entity-lockup__subtitle, .jobs-search-results-list__list-item--active .artdeco-entity-lockup__subtitle`,
+        document,
+      )) {
+        const txt = ((sub.innerText || sub.textContent || '').split('\n')[0] || '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (txt.length >= 2 && txt.length <= 64 && txt !== domTitle) {
+          domComp = txt;
+          break;
+        }
       }
     }
 
@@ -726,24 +763,42 @@
   function findExternalCompanyApplyButtonLocal() {
     if (hasRealEasyApplyButtonLocal()) return null;
     const detailRoots = queryAllDeepLocal(
-      '.jobs-search__job-details--wrapper, .jobs-search__job-details, .scaffold-layout__detail, .jobs-details__main-content, .job-view-layout, .jobs-unified-top-card',
+      '.jobs-search__job-details--wrapper, .jobs-search__job-details, .scaffold-layout__detail, .jobs-details__main-content, .job-view-layout, .jobs-unified-top-card, [data-view-name*="job-detail"]',
       document,
     );
-    const scope = detailRoots[0] || document;
+    const scope = detailRoots[0] || document.querySelector('main') || document;
     const candidates = queryAllDeepLocal(
-      'button.jobs-apply-button, .jobs-apply-button--top-card button, a.jobs-apply-button, .jobs-s-apply button, .jobs-s-apply a, [data-live-test-job-apply-button]',
+      'button.jobs-apply-button, .jobs-apply-button--top-card button, a.jobs-apply-button, .jobs-apply-button--top-card a, .jobs-s-apply button, .jobs-s-apply a, [data-live-test-job-apply-button], [data-view-name*="apply" i], button, a[href], [role="button"]',
       scope,
     );
     for (const btn of candidates) {
       if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
-      const r = btn.getBoundingClientRect();
-      if (r.width === 0 && r.height === 0) continue;
       if (isInsideLeftSearchListLocal(btn)) continue;
-      const txt = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || ''))
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (/\beasy\s+apply\b/i.test(txt)) continue;
-      if (/^apply\b/i.test(txt) || /\bapply\s+on\s+company\b/i.test(txt)) {
+      if (
+        btn.closest?.(
+          '#search-reusables__filters-bar, .search-reusables__filter-pill-button, header, nav, aside, [role="dialog"], #rolecraft-ext-root, .jobs-company, [data-view-name*="company"], [class*="upsell"], [class*="premium"]',
+        )
+      ) {
+        continue;
+      }
+      const r = btn.getBoundingClientRect();
+      if (r.width < 36 || r.height < 22) continue;
+      const visTxt = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+      const aria = (btn.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+      const combined = `${visTxt} ${aria}`;
+      if (
+        /\beasy\s+apply\b|\bfilter\b|\bsave\b|\bsaved\b|\bshare\b|\bfollow\b|\bsign\s+in\b/i.test(
+          combined,
+        )
+      ) {
+        continue;
+      }
+      if (
+        /^(?:apply|apply\s+now|apply\s+on\s+(?:company|employer)(?:\s+website|\s+site)?)$/i.test(
+          visTxt,
+        ) ||
+        /^apply\b/i.test(aria)
+      ) {
         return btn;
       }
     }
@@ -2572,6 +2627,61 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       // Step 1: Click "... more", wait for full JD expansion, compute accurate ATS score & build Company_YourName_CV.pdf in memory!
       const pkg = await createOptimisedAtsCvForActiveJob();
       cachedPackage = pkg;
+
+      const launchExternalCompanyApplyWithDraft = async () => {
+        autoOpenArmed = false;
+        await new Promise((resolve) =>
+          chrome.storage.local.set(
+            {
+              rolecraftPendingCompanyDraft: {
+                ...pkg,
+                mode: 'company_site',
+                launchedFromLinkedInApply: true,
+                autoSubmitOnCompanySite: Boolean(autoSubmitEnabled),
+                stagedAt: Date.now(),
+              },
+            },
+            resolve,
+          ),
+        );
+        let launched = false;
+        try {
+          const extResp = await chrome.runtime.sendMessage({
+            action: 'ROLECRAFT_CLICK_EXTERNAL_APPLY',
+          });
+          launched = Boolean(extResp?.ok && extResp.clicked);
+        } catch {
+          launched = false;
+        }
+        if (!launched) {
+          const localExternalBtn = findExternalCompanyApplyButtonLocal();
+          if (localExternalBtn) {
+            localExternalBtn.click();
+            launched = true;
+          }
+        }
+        statusTone = 'ok';
+        if (launched) {
+          statusText = `✓ Tailored "${pkg.pdf_filename}" (${pkg.match_score}% ATS) & clicked Apply ↗ — uploading CV & answering questions on ${pkg.company_name} site!`;
+        } else {
+          statusText = `✓ Staged "${pkg.pdf_filename}" (${pkg.match_score}% ATS) in memory! Click LinkedIn's "Apply ↗" button to auto-fill the Company Website.`;
+        }
+      };
+
+      const isClearlyExternalApply =
+        !hasVisibleEasyApplyModalLocal() &&
+        !hasRealEasyApplyButtonLocal() &&
+        (Boolean(scrapedJobCache?.has_external_apply_button) ||
+          findExternalCompanyApplyButtonLocal() !== null);
+
+      if (isClearlyExternalApply) {
+        statusTone = 'ok';
+        statusText = `Step 2/2: Full JD scanned (${(pkg.jd_chars_read || 0).toLocaleString()} chars · ${pkg.match_score}% ATS) — clicking Apply ↗ & launching Company Auto-Pilot…`;
+        renderWidget();
+        await launchExternalCompanyApplyWithDraft();
+        return;
+      }
+
       autoOpenArmed = true;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
@@ -2580,7 +2690,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       statusText = `Step 2/2: Full JD scanned (${(pkg.jd_chars_read || 0).toLocaleString()} chars · ${pkg.match_score}% ATS) — Easy Apply → Next → Silent Upload CV${autoSubmitEnabled ? ' → Submit application' : ''}…`;
       renderWidget();
 
-      // Step 2: Now click Easy Apply -> Next -> Silently attach Company_YourName_CV.pdf in memory (-> Submit application)!
+      // Step 2: Click Easy Apply -> Next -> Silently attach Company_YourName_CV.pdf in memory (-> Answer Qs -> Submit application)!
       const res = await executeDownloadAndUploadStep(pkg, {
         autoOpenEasyApply: true,
         useNativeCdpEasyApplyClick: false,
@@ -2600,26 +2710,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         if (res?.hasEasyApplyButton) {
           statusText = `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload "${pkg.pdf_filename}"${autoSubmitEnabled ? ' → Submit application' : ''}…`;
         } else {
-          autoOpenArmed = false;
-          const externalApplyBtn = findExternalCompanyApplyButtonLocal();
-          await new Promise((resolve) =>
-            chrome.storage.local.set(
-              {
-                rolecraftPendingCompanyDraft: {
-                  ...pkg,
-                  mode: 'company_site',
-                  stagedAt: Date.now(),
-                },
-              },
-              resolve,
-            ),
-          );
-          if (externalApplyBtn) {
-            externalApplyBtn.click();
-            statusText = `✓ Staged "${pkg.pdf_filename}" (+ Cover Letter) in memory & launched ${pkg.company_name} Career Website for auto-fill!`;
-          } else {
-            statusText = `✓ Staged "${pkg.pdf_filename}" (${pkg.match_score}% ATS) in memory! Click LinkedIn's external "Apply" button to auto-fill the Company Website.`;
-          }
+          await launchExternalCompanyApplyWithDraft();
         }
       } else {
         handleDriverResult(pkg, res);
@@ -3117,14 +3208,15 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       !isSettingsPage &&
       !hasVisibleEasyApplyModalLocal() &&
       !hasRealEasyApplyButtonLocal() &&
-      findExternalCompanyApplyButtonLocal() !== null;
+      (Boolean(scrapedJobCache?.has_external_apply_button) ||
+        findExternalCompanyApplyButtonLocal() !== null);
 
     root.innerHTML = `
       <div class="rc-ext-card">
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.4.0 · Company Sites &amp; LinkedIn</span>
+            <span>RoleCraft Auto-Pilot v1.4.1 · Company Sites &amp; LinkedIn</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -3182,17 +3274,35 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
               }
             </button>
 
-            <button id="rc-tailor-fill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''}>
+            <button id="rc-universal-apply-btn" class="rc-ext-btn rc-ext-btn-linkedin-apply" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} title="Expands full JD, tailors ATS CV (<Company>_<YourName>_CV.pdf) in memory, clicks LinkedIn's Apply / Easy Apply button, uploads CV, and answers UK Right-to-Work &amp; employer questions">
               ${
                 busy || autoBuildInFlight
-                  ? 'Preparing Tailored CV…'
-                  : isExternalCompanyRole
-                    ? '🌐 Tailor CV &amp; Apply on Company Website ↗'
+                  ? '<span>Tailoring ATS CV &amp; Applying…</span>'
+                  : `<span>Apply</span>
+                     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+                       <path d="M12 9v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4"></path>
+                       <polyline points="9 2 14 2 14 7"></polyline>
+                       <line x1="7" y1="9" x2="14" y2="2"></line>
+                     </svg>
+                     <span style="font-weight:600;opacity:0.95;">· Tailor CV, Upload &amp; Answer Qs</span>`
+              }
+            </button>
+
+            ${
+              !isExternalCompanyRole
+                ? `
+              <button id="rc-tailor-fill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''}>
+                ${
+                  busy || autoBuildInFlight
+                    ? 'Preparing Tailored CV…'
                     : autoSubmitEnabled
                       ? '⚡ Easy Apply → Upload CV → Submit Application'
                       : '⚡ Easy Apply → Next → Upload Tailored CV'
-              }
-            </button>
+                }
+              </button>
+            `
+                : ''
+            }
           `
               : ''
           }
@@ -3289,17 +3399,24 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       };
     }
 
+    const triggerApplyPipeline = () => {
+      const rEl = document.getElementById('rc-role-input');
+      const cEl = document.getElementById('rc-comp-input');
+      if (rEl && rEl.value.trim()) roleTitleOverride = rEl.value.trim();
+      if (cEl && cEl.value.trim()) companyNameOverride = cEl.value.trim();
+      showRoleEditor = false;
+      submittedJobKeys.delete(currentJobKey);
+      void runReadJdCreateAtsCvAndUpload();
+    };
+
+    const universalApplyBtn = document.getElementById('rc-universal-apply-btn');
+    if (universalApplyBtn) {
+      universalApplyBtn.onclick = triggerApplyPipeline;
+    }
+
     const tailorBtn = document.getElementById('rc-tailor-fill-btn');
     if (tailorBtn) {
-      tailorBtn.onclick = () => {
-        const rEl = document.getElementById('rc-role-input');
-        const cEl = document.getElementById('rc-comp-input');
-        if (rEl && rEl.value.trim()) roleTitleOverride = rEl.value.trim();
-        if (cEl && cEl.value.trim()) companyNameOverride = cEl.value.trim();
-        showRoleEditor = false;
-        submittedJobKeys.delete(currentJobKey);
-        void runReadJdCreateAtsCvAndUpload();
-      };
+      tailorBtn.onclick = triggerApplyPipeline;
     }
 
     const nextJobBtn = document.getElementById('rc-next-job-btn');

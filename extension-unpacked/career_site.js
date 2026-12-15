@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.4.0';
+  const EXT_VERSION = '1.4.1';
 
   const ATS_HOST_PATTERNS = [
     { re: /greenhouse\.io$/i, name: 'Greenhouse' },
@@ -127,6 +127,10 @@
     ) {
       return true;
     }
+    // Direct handoff from clicking RoleCraft's "Apply ↗" button on LinkedIn within the last 2 minutes!
+    if (draft.launchedFromLinkedInApply && ageMs <= 2 * 60 * 1000) {
+      return true;
+    }
     if (draft.job_url) {
       try {
         const target = new URL(draft.job_url);
@@ -141,7 +145,14 @@
       }
     }
     const compSlug = normStr(draft.company_name).replace(/\s+/g, '');
-    if (compSlug.length >= 4 && hostLower.replace(/[^a-z0-9]/g, '').includes(compSlug)) {
+    const hostAndPathSlug = `${hostLower}${window.location.pathname || ''}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    if (
+      compSlug.length >= 4 &&
+      !/^(?:hiringcompany|targetcompany|employer)$/.test(compSlug) &&
+      hostAndPathSlug.includes(compSlug)
+    ) {
       return true;
     }
     return false;
@@ -995,12 +1006,18 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       doesPendingCompanyDraftMatchPage(pending)
     ) {
       const candName = pending.fields?.full_name || profile?.full_name || 'Candidate';
+      const pendingCompIsPlaceholder = /^(?:target company|hiring company|employer|company|unknown)$/i.test(
+        String(pending.company_name || '').trim(),
+      );
       const resolvedCompany =
-        pending.company_name && pending.company_name !== 'Target Company'
+        pending.company_name && !pendingCompIsPlaceholder
           ? pending.company_name
           : job.company_name;
       const resolvedTitle =
-        pending.job_title && pending.job_title !== 'Company Career Posting'
+        pending.job_title &&
+        !/^(?:company career posting|company career role|linkedin role)$/i.test(
+          String(pending.job_title || '').trim(),
+        )
           ? pending.job_title
           : job.job_title;
       const cvFilename = buildCompanyUserCvFilename(candName, resolvedTitle, resolvedCompany);
@@ -1008,9 +1025,13 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       const recentCtx = extractRecentWorkContext(profile?.master_cv_text, profile?.headline);
 
       let clBase64 = pending.cover_letter_pdf_base64 || '';
-      if (!clBase64 && pending.cover_letter) {
+      if ((!clBase64 || pendingCompIsPlaceholder) && pending.cover_letter) {
+        const cleanCoverBody = String(pending.cover_letter).replace(
+          /Hiring Company/gi,
+          resolvedCompany || 'the Hiring Team',
+        );
         clBase64 = compileMarkdownToPdfBase64(
-          `# ${candName}\n\n**Re: Application for ${resolvedTitle} — ${resolvedCompany}**\n\n${pending.cover_letter}`,
+          `# ${candName}\n\n**Re: Application for ${resolvedTitle} — ${resolvedCompany}**\n\n${cleanCoverBody}`,
         );
       }
 
@@ -1496,6 +1517,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     const launchedWithHashFlag =
       window.location.hash.includes('rc_company_apply=1') ||
       window.location.search.includes('rc_company_apply=1');
+    const launchedFromLinkedInApply = Boolean(
+      pending?.launchedFromLinkedInApply &&
+        Date.now() - Number(pending.stagedAt || 0) <= 2 * 60 * 1000,
+    );
     const hasMatchingStagedDraft = doesPendingCompanyDraftMatchPage(pending);
 
     if (
@@ -1507,7 +1532,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       window.setTimeout(() => {
         void runCompanySiteAutofillFlow({
           forceFreshCv: false,
-          allowAutoSubmit: launchedWithHashFlag && autoSubmitEnabled,
+          allowAutoSubmit:
+            (launchedWithHashFlag ||
+              (launchedFromLinkedInApply && pending?.autoSubmitOnCompanySite !== false)) &&
+            autoSubmitEnabled,
         });
       }, 450);
     }

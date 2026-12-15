@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RoleCraft — Verified ATS Delivery, Company Career Websites & LinkedIn Auto-Pilot",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Verified ATS Delivery & Silent In-Memory Upload across personal Company Career Websites, 20+ ATS platforms & LinkedIn /jobs/* — verifies PDF binary integrity, async upload completion & employer CV delivery receipts.",
   "permissions": ["activeTab", "storage", "scripting", "debugger"],
   "host_permissions": [
@@ -12,7 +12,7 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft Auto-Pilot — Verified ATS Delivery (v1.4.0)",
+    "default_title": "RoleCraft Auto-Pilot — Verified ATS Delivery (v1.4.1)",
     "default_popup": "popup.html"
   },
   "content_scripts": [

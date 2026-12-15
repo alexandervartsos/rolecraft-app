@@ -1983,21 +1983,64 @@ function mainWorldScrapeLinkedInJob(opts) {
       '.job-details-jobs-unified-top-card__company-name',
       '.jobs-unified-top-card__company-name',
       '.topcard__org-name-link',
+      '[data-test-id="job-details-company-name"]',
       'a[href*="/company/"]',
       'a[href*="/school/"]',
     ];
     for (const sel of compSelectors) {
       const candidates = queryAllInRoots(sel, searchScope);
       for (const el of candidates) {
-        if (isInsideLeftSearchList(el)) continue;
+        if (isInsideLeftSearchList(el) || isInsideAboutTheCompany(el)) continue;
         if (el.getAttribute('href')?.includes('/life')) continue;
         const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
-        if (txt && txt.length >= 2 && txt.length <= 80 && !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more)$/i.test(txt)) {
+        if (
+          txt &&
+          txt.length >= 2 &&
+          txt.length <= 80 &&
+          !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more)$/i.test(txt)
+        ) {
           companyName = txt;
           break;
         }
       }
       if (companyName) break;
+    }
+  }
+  // LinkedIn 2026 SDUI fallbacks when company name is unlinked plain text (e.g. "Stonor Search · London" or active card subtitle)
+  if (!companyName) {
+    for (const el of queryAllInRoots(
+      '.job-details-jobs-unified-top-card__primary-description-container, .jobs-unified-top-card__primary-description',
+      searchScope,
+    )) {
+      if (isInsideLeftSearchList(el)) continue;
+      const lead = ((el.innerText || el.textContent || '').split(/[·•|\n]/)[0] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (
+        lead.length >= 2 &&
+        lead.length <= 64 &&
+        lead !== jobTitle &&
+        !/\b(?:ago|applicants|reposted|promoted|united kingdom|england|london|hybrid|remote|on-site)\b/i.test(
+          lead,
+        )
+      ) {
+        companyName = lead;
+        break;
+      }
+    }
+  }
+  if (!companyName && jobId) {
+    for (const sub of queryAllInRoots(
+      `[data-job-id="${jobId}"] .artdeco-entity-lockup__subtitle, [data-occludable-job-id="${jobId}"] .artdeco-entity-lockup__subtitle, .jobs-search-results-list__list-item--active .artdeco-entity-lockup__subtitle`,
+      document,
+    )) {
+      const txt = ((sub.innerText || sub.textContent || '').split('\n')[0] || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (txt.length >= 2 && txt.length <= 64 && txt !== jobTitle) {
+        companyName = txt;
+        break;
+      }
     }
   }
 
@@ -2100,6 +2143,37 @@ function mainWorldScrapeLinkedInJob(opts) {
     return /\beasy\s+apply\b/.test(txt) && !/\bfilter\b/.test(txt);
   });
 
+  const externalApplyCandidates = !hasEasyApplyBtn
+    ? queryAllInRoots(
+        'button.jobs-apply-button, a.jobs-apply-button, .jobs-apply-button--top-card button, .jobs-apply-button--top-card a, .jobs-s-apply button, .jobs-s-apply a, [data-live-test-job-apply-button], [data-view-name*="apply" i], button, a[href], [role="button"]',
+        searchScope,
+      )
+    : [];
+  const hasExternalApplyBtn = externalApplyCandidates.some((btn) => {
+    if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') return false;
+    if (isInsideLeftSearchList(btn) || isInsideAboutTheCompany(btn)) return false;
+    if (
+      btn.closest?.(
+        '#search-reusables__filters-bar, .search-reusables__filter-pill-button, header, nav, aside, [role="dialog"], #rolecraft-ext-root, [class*="upsell"], [class*="premium"]',
+      )
+    ) {
+      return false;
+    }
+    const rect = btn.getBoundingClientRect();
+    if (rect.width < 36 || rect.height < 22) return false;
+    const visTxt = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+    const aria = (btn.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+    const combined = `${visTxt} ${aria}`;
+    if (/\beasy\s+apply\b|\bfilter\b|\bsave\b|\bsaved\b|\bshare\b|\bfollow\b/i.test(combined)) {
+      return false;
+    }
+    return (
+      /^(?:apply|apply\s+now|apply\s+on\s+(?:company|employer)(?:\s+website|\s+site)?)$/i.test(
+        visTxt,
+      ) || /^apply\b/i.test(aria)
+    );
+  });
+
   const stillHasMore = Boolean(findAboutJobMoreButton());
   const finalTitle = jobTitle || (!hasLeftRail ? titleParts[0] : '') || 'LinkedIn Role';
   const finalCompany = companyName || (!hasLeftRail ? titleParts[1] : '') || 'Hiring Company';
@@ -2115,6 +2189,7 @@ function mainWorldScrapeLinkedInJob(opts) {
     job_description: jobDescription,
     has_modal: Boolean(modalCompany),
     has_easy_apply_button: hasEasyApplyBtn,
+    has_external_apply_button: hasExternalApplyBtn,
     clicked_more: clickedMore,
     has_unexpanded_more: stillHasMore,
     jd_expanded: !stillHasMore && jobDescription.length >= 100,
@@ -2138,9 +2213,10 @@ const STATE_PRIORITY = {
 };
 
 async function dispatchNativeCdpClickAt(tabId, x, y) {
-  if (!x || !y) return;
+  if (!x || !y) return false;
   const target = { tabId };
   let attached = false;
+  let dispatched = false;
   try {
     await chrome.debugger.attach(target, '1.3');
     attached = true;
@@ -2158,6 +2234,7 @@ async function dispatchNativeCdpClickAt(tabId, x, y) {
       button: 'left',
       clickCount: 1,
     });
+    dispatched = true;
   } catch {
     // Ignore if DevTools is open
   } finally {
@@ -2165,6 +2242,7 @@ async function dispatchNativeCdpClickAt(tabId, x, y) {
       await chrome.debugger.detach(target).catch(() => {});
     }
   }
+  return dispatched;
 }
 
 let uploadOperationLock = false;
@@ -3873,6 +3951,264 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse({ ok: false, error: String(err) });
       } finally {
         uploadOperationLock = false;
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_CLICK_EXTERNAL_APPLY') {
+    (async () => {
+      try {
+        const locateInMainWorld = (opts) => {
+          const { doFallbackClick = false, readOnlyCaptured = false } = opts || {};
+          if (readOnlyCaptured) {
+            return window.__rcCapturedExternalApply || null;
+          }
+
+          if (!window.__rcExternalApplyOpenHooked) {
+            window.__rcExternalApplyOpenHooked = true;
+            const origOpen = window.open;
+            window.open = function (...args) {
+              const targetUrl = String(args[0] || '');
+              const ref = origOpen.apply(this, args);
+              if (window.__rcCaptureExternalApplyActive && targetUrl) {
+                window.__rcCapturedExternalApply = {
+                  url: targetUrl,
+                  windowOpened: Boolean(ref),
+                };
+              }
+              return ref;
+            };
+          }
+          window.__rcCapturedExternalApply = { url: '', windowOpened: false };
+          window.__rcCaptureExternalApplyActive = true;
+          window.setTimeout(() => {
+            window.__rcCaptureExternalApplyActive = false;
+          }, 3000);
+
+          const collectRoots = (start) => {
+            const out = [];
+            const seen = new Set();
+            const visit = (r) => {
+              if (!r || seen.has(r)) return;
+              seen.add(r);
+              out.push(r);
+              try {
+                const w = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT);
+                let n = w.nextNode();
+                while (n) {
+                  if (n.shadowRoot) visit(n.shadowRoot);
+                  n = w.nextNode();
+                }
+              } catch {
+                // Ignore
+              }
+            };
+            visit(start || document);
+            return out;
+          };
+
+          const queryDeep = (sel, root) => {
+            const res = [];
+            for (const r of collectRoots(root)) {
+              try {
+                for (const el of r.querySelectorAll(sel)) res.push(el);
+              } catch {
+                // Ignore
+              }
+            }
+            return res;
+          };
+
+          const isLeftRail = (el) =>
+            Boolean(
+              el?.closest?.(
+                '.scaffold-layout__list, .jobs-search-results-list, .jobs-search-two-pane__results, [data-view-name*="jobs-search-results"], nav, header',
+              ),
+            );
+
+          const isAboutCompany = (el) => {
+            if (!el?.closest) return false;
+            if (
+              el.closest(
+                '.jobs-company, [data-view-name*="company"], [data-view-name*="upsell"], [data-view-name*="premium"], [class*="upsell"], [class*="premium"]',
+              )
+            ) {
+              return true;
+            }
+            const sec = el.closest('section, article');
+            const h = sec?.querySelector?.('h2, h3, h4');
+            return /^about the company$/i.test((h?.textContent || '').replace(/\s+/g, ' ').trim());
+          };
+
+          const detailSelectors = [
+            '.jobs-search__job-details--wrapper',
+            '.jobs-search__job-details',
+            '.scaffold-layout__detail',
+            '.jobs-details__main-content',
+            '.job-view-layout',
+            '.jobs-details',
+            '[data-view-name*="job-detail"]',
+          ];
+          let detailRoot = null;
+          for (const sel of detailSelectors) {
+            const found = queryDeep(sel, document).find(
+              (el) => (el.textContent || '').trim().length > 40,
+            );
+            if (found) {
+              detailRoot = found;
+              break;
+            }
+          }
+          const scope = detailRoot || document.querySelector('main') || document;
+
+          const candidates = queryDeep(
+            'button.jobs-apply-button, a.jobs-apply-button, .jobs-apply-button--top-card button, .jobs-apply-button--top-card a, .jobs-s-apply button, .jobs-s-apply a, [data-live-test-job-apply-button], [data-view-name*="apply" i], button, a[href], [role="button"]',
+            scope,
+          );
+
+          let target = null;
+          for (const btn of candidates) {
+            if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
+            if (isLeftRail(btn) || isAboutCompany(btn)) continue;
+            if (
+              btn.closest?.(
+                '#search-reusables__filters-bar, .search-reusables__filter-pill-button, header, nav, aside, [role="dialog"], #rolecraft-ext-root, [class*="upsell"], [class*="premium"]',
+              )
+            ) {
+              continue;
+            }
+            const rect = btn.getBoundingClientRect();
+            if (rect.width < 36 || rect.height < 22) continue;
+            const st = window.getComputedStyle(btn);
+            if (st.display === 'none' || st.visibility === 'hidden') continue;
+
+            const visTxt = (btn.innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+            const aria = (btn.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+            const combined = `${visTxt} ${aria}`;
+            if (
+              /\beasy\s+apply\b|\bfilter\b|\bsave\b|\bsaved\b|\bshare\b|\bfollow\b|\bsign\s+in\b/i.test(
+                combined,
+              )
+            ) {
+              continue;
+            }
+            if (
+              /^(?:apply|apply\s+now|apply\s+on\s+(?:company|employer)(?:\s+website|\s+site)?)$/i.test(
+                visTxt,
+              ) ||
+              /^apply\b/i.test(aria)
+            ) {
+              target = btn;
+              break;
+            }
+          }
+
+          if (!target) {
+            return { found: false };
+          }
+
+          let rc = target.getBoundingClientRect();
+          if (rc.top < 0 || rc.bottom > window.innerHeight) {
+            try {
+              target.scrollIntoView({ block: 'center', behavior: 'instant' });
+              rc = target.getBoundingClientRect();
+            } catch {
+              // Ignore
+            }
+          }
+
+          const anchor =
+            target.tagName === 'A'
+              ? target
+              : target.closest?.('a[href]') || target.querySelector?.('a[href]') || null;
+          const rawHref = anchor?.href || target.getAttribute('href') || '';
+          const href = /^https?:\/\//i.test(rawHref) ? rawHref : '';
+          const label =
+            (target.innerText || target.textContent || target.getAttribute('aria-label') || 'Apply')
+              .replace(/\s+/g, ' ')
+              .trim();
+
+          if (doFallbackClick) {
+            const cx = Math.round(rc.left + rc.width / 2);
+            const cy = Math.round(rc.top + rc.height / 2);
+            const evInit = {
+              bubbles: true,
+              cancelable: true,
+              composed: true,
+              clientX: cx,
+              clientY: cy,
+              button: 0,
+            };
+            try {
+              target.dispatchEvent(new window.PointerEvent('pointerdown', evInit));
+              target.dispatchEvent(new window.MouseEvent('mousedown', evInit));
+              target.dispatchEvent(new window.PointerEvent('pointerup', evInit));
+              target.dispatchEvent(new window.MouseEvent('mouseup', evInit));
+            } catch {
+              // Ignore
+            }
+            target.click();
+          }
+
+          return {
+            found: true,
+            x: Math.round(rc.left + rc.width / 2),
+            y: Math.round(rc.top + rc.height / 2),
+            href,
+            label,
+          };
+        };
+
+        const locRes = await chrome.scripting.executeScript({
+          target: { tabId },
+          world: 'MAIN',
+          func: locateInMainWorld,
+          args: [{ doFallbackClick: false }],
+        });
+        const loc = locRes?.[0]?.result;
+        if (!loc?.found) {
+          sendResponse({ ok: true, clicked: false });
+          return;
+        }
+
+        // 1. Prefer hardware-trusted CDP mouse click (bypasses popup blockers cleanly for React window.open & <a target="_blank">)
+        const cdpClicked = await dispatchNativeCdpClickAt(tabId, loc.x, loc.y);
+
+        if (!cdpClicked) {
+          if (loc.href) {
+            await chrome.tabs.create({ url: loc.href, active: true });
+            sendResponse({ ok: true, clicked: true, label: loc.label, openedUrl: loc.href });
+            return;
+          }
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            world: 'MAIN',
+            func: locateInMainWorld,
+            args: [{ doFallbackClick: true }],
+          });
+        }
+
+        await new Promise((r) => setTimeout(r, 220));
+        const capRes = await chrome.scripting.executeScript({
+          target: { tabId },
+          world: 'MAIN',
+          func: locateInMainWorld,
+          args: [{ readOnlyCaptured: true }],
+        });
+        const captured = capRes?.[0]?.result;
+        if (captured?.url && !captured.windowOpened && /^https?:\/\//i.test(captured.url)) {
+          await chrome.tabs.create({ url: captured.url, active: true });
+        }
+
+        sendResponse({
+          ok: true,
+          clicked: true,
+          label: loc.label,
+          openedUrl: captured?.url || loc.href || '',
+        });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
       }
     })();
     return true;
