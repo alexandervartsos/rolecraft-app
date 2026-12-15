@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>RoleCraft Hands-Free Easy Apply</title>
+  <title>RoleCraft Auto-Pilot — Company Websites &amp; LinkedIn</title>
   <style>
     body {
       margin: 0;
       padding: 14px;
-      width: 306px;
+      width: 316px;
       font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       background: #f2f4f7;
       color: #16202c;
@@ -15,7 +15,7 @@
     }
     .title {
       font-weight: 700;
-      font-size: 13.5px;
+      font-size: 13px;
       color: #771331;
       letter-spacing: 0.03em;
       text-transform: uppercase;
@@ -23,7 +23,7 @@
     }
     .sub {
       color: #495869;
-      font-size: 12px;
+      font-size: 11.75px;
       margin-bottom: 10px;
       line-height: 1.45;
     }
@@ -54,7 +54,7 @@
       border: 1px solid #d5dce4;
       border-radius: 6px;
       padding: 8px 10px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       font-size: 12px;
       font-weight: 600;
     }
@@ -72,6 +72,10 @@
       background: #771331;
       color: #fff;
     }
+    .indigo {
+      background: #3730a3;
+      color: #fff;
+    }
     .emerald {
       background: #eafaf2;
       border-color: #b6e7cf;
@@ -85,19 +89,20 @@
   </style>
 </head>
 <body>
-  <div class="title">RoleCraft Auto-Pilot v1.2.2 · Silent Upload</div>
-  <div class="sub"><strong>Account-Safe &amp; Silent Upload:</strong> attaches <strong>Company_YourName_CV.pdf</strong> (+ Cover Letter) directly in memory — <strong>zero disk downloads or Adobe popups</strong>.</div>
+  <div class="title">RoleCraft Auto-Pilot v1.3.0 · Company Sites &amp; LinkedIn</div>
+  <div class="sub"><strong>Silent In-Memory Auto-Apply:</strong> auto-fills personal Company Career Websites, 20+ ATS platforms &amp; LinkedIn Easy Apply with <strong>Company_YourName_CV.pdf</strong> — <strong>zero Adobe popups</strong>.</div>
   <div id="conn" class="pill ok">✓ Checking synced Master CV…</div>
   <label class="toggle-row" for="handsfree-chk" style="margin-bottom:6px;">
-    <span>🤖 Auto-Click Easy Apply on Every Job Viewed</span>
+    <span>🤖 Auto-Click LinkedIn Easy Apply on View</span>
     <input id="handsfree-chk" type="checkbox" />
   </label>
   <label class="toggle-row" for="autosubmit-chk" style="background:#eef6ff;border-color:#bfd8f6;color:#0a4b94;">
-    <span>🚀 Auto-Click Submit Application</span>
+    <span>🚀 Auto-Submit When All Fields Ready</span>
     <input id="autosubmit-chk" type="checkbox" checked />
   </label>
+  <button id="company-autofill-btn" class="indigo" type="button">🌐 Activate &amp; Auto-Fill This Company Page</button>
   <button id="create-new-cv-btn" class="emerald" type="button">✨ Create New Tailored CV for This Role</button>
-  <button id="autofill-btn" class="primary" type="button">⚡ Easy Apply → Upload CV → Submit Now</button>
+  <button id="autofill-btn" class="primary" type="button">⚡ Tailor CV → Auto-Fill &amp; Apply Now</button>
   <button id="open-studio-btn" class="secondary" type="button">Open RoleCraft Browser Studio</button>
   <script src="popup.js"></script>
 </body>

@@ -721,6 +721,33 @@
     });
   }
 
+  function findExternalCompanyApplyButtonLocal() {
+    if (hasRealEasyApplyButtonLocal()) return null;
+    const detailRoots = queryAllDeepLocal(
+      '.jobs-search__job-details--wrapper, .jobs-search__job-details, .scaffold-layout__detail, .jobs-details__main-content, .job-view-layout, .jobs-unified-top-card',
+      document,
+    );
+    const scope = detailRoots[0] || document;
+    const candidates = queryAllDeepLocal(
+      'button.jobs-apply-button, .jobs-apply-button--top-card button, a.jobs-apply-button, .jobs-s-apply button, .jobs-s-apply a, [data-live-test-job-apply-button]',
+      scope,
+    );
+    for (const btn of candidates) {
+      if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue;
+      const r = btn.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      if (isInsideLeftSearchListLocal(btn)) continue;
+      const txt = ((btn.textContent || '') + ' ' + (btn.getAttribute('aria-label') || ''))
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (/\beasy\s+apply\b/i.test(txt)) continue;
+      if (/^apply\b/i.test(txt) || /\bapply\s+on\s+company\b/i.test(txt)) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
   function selectNextEasyApplyJobInList() {
     const cards = queryAllDeepLocal(
       '.scaffold-layout__list [data-job-id], .jobs-search-results-list [data-job-id], .scaffold-layout__list li.jobs-search-results__list-item, .job-card-container',
@@ -2511,11 +2538,29 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
 
       if (!res || res.state === 'no_modal') {
         statusTone = 'ok';
-        statusText = res?.hasEasyApplyButton
-          ? `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload "${pkg.pdf_filename}"${autoSubmitEnabled ? ' → Submit application' : ''}…`
-          : `✓ Full JD scanned (${pkg.match_score}% ATS) & prepared "${pkg.pdf_filename}"! (External apply role — click "Download .PDF" below if you need a local copy.)`;
-        if (!res?.hasEasyApplyButton) {
+        if (res?.hasEasyApplyButton) {
+          statusText = `Full JD scanned (${pkg.match_score}% ATS) — opening Easy Apply → Next → Upload "${pkg.pdf_filename}"${autoSubmitEnabled ? ' → Submit application' : ''}…`;
+        } else {
           autoOpenArmed = false;
+          const externalApplyBtn = findExternalCompanyApplyButtonLocal();
+          await new Promise((resolve) =>
+            chrome.storage.local.set(
+              {
+                rolecraftPendingCompanyDraft: {
+                  ...pkg,
+                  mode: 'company_site',
+                  stagedAt: Date.now(),
+                },
+              },
+              resolve,
+            ),
+          );
+          if (externalApplyBtn) {
+            externalApplyBtn.click();
+            statusText = `✓ Staged "${pkg.pdf_filename}" (+ Cover Letter) in memory & launched ${pkg.company_name} Career Website for auto-fill!`;
+          } else {
+            statusText = `✓ Staged "${pkg.pdf_filename}" (${pkg.match_score}% ATS) in memory! Click LinkedIn's external "Apply" button to auto-fill the Company Website.`;
+          }
         }
       } else {
         handleDriverResult(pkg, res);
@@ -2990,12 +3035,18 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       .filter(Boolean)
       .join(' · ');
 
+    const isExternalCompanyRole =
+      !isSettingsPage &&
+      !hasVisibleEasyApplyModalLocal() &&
+      !hasRealEasyApplyButtonLocal() &&
+      findExternalCompanyApplyButtonLocal() !== null;
+
     root.innerHTML = `
       <div class="rc-ext-card">
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft LinkedIn Auto-Pilot v1.2.2 · Silent Upload</span>
+            <span>RoleCraft Auto-Pilot v1.3.0 · Company Sites &amp; LinkedIn</span>
           </div>
           <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
         </div>
@@ -3045,7 +3096,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
               <input id="rc-autosubmit-toggle" type="checkbox" ${autoSubmitEnabled ? 'checked' : ''} />
             </label>
 
-            <button id="rc-create-new-cv-btn" class="rc-ext-btn rc-ext-btn-success" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} title="Re-scan the full Job Description and create & download a fresh Tailored CV specifically for this role">
+            <button id="rc-create-new-cv-btn" class="rc-ext-btn rc-ext-btn-success" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} title="Re-scan the full Job Description and create a fresh Tailored CV in memory specifically for this role">
               ${
                 busy || autoBuildInFlight
                   ? 'Creating Fresh Tailored CV…'
@@ -3056,10 +3107,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             <button id="rc-tailor-fill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''}>
               ${
                 busy || autoBuildInFlight
-                  ? 'Uploading CV & Submitting…'
-                  : autoSubmitEnabled
-                    ? '⚡ Easy Apply → Upload CV → Submit Application'
-                    : '⚡ Easy Apply → Next → Upload Tailored CV'
+                  ? 'Preparing Tailored CV…'
+                  : isExternalCompanyRole
+                    ? '🌐 Tailor CV &amp; Apply on Company Website ↗'
+                    : autoSubmitEnabled
+                      ? '⚡ Easy Apply → Upload CV → Submit Application'
+                      : '⚡ Easy Apply → Next → Upload Tailored CV'
               }
             </button>
           `

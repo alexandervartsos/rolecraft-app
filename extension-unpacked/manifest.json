@@ -1,21 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "RoleCraft — Account-Safe LinkedIn Easy Apply & ATS CV Uploader",
-  "version": "1.2.2",
-  "description": "Account-Safe & Silent In-Memory Upload (/jobs/* only — zero profile access, zero disk downloads or Adobe popups): uploads Tailored CV + Cover Letter PDFs & completes Easy Apply.",
+  "name": "RoleCraft — Company Career Websites, ATS & LinkedIn Auto-Pilot",
+  "version": "1.3.0",
+  "description": "Account-Safe & Silent In-Memory Auto-Apply across personal Company Career Websites, 20+ ATS platforms (Greenhouse, Lever, Ashby, Workday, Workable, etc.) & LinkedIn /jobs/* — zero disk downloads or Adobe popups.",
   "permissions": ["activeTab", "storage", "scripting", "debugger"],
   "host_permissions": [
-    "https://www.linkedin.com/jobs/*",
-    "https://alexandervartsos.github.io/*",
-    "https://generativelanguage.googleapis.com/*",
-    "http://127.0.0.1/*",
-    "http://localhost/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "RoleCraft Account-Safe Easy Apply (v1.2.2)",
+    "default_title": "RoleCraft Auto-Pilot — Company Websites & LinkedIn (v1.3.0)",
     "default_popup": "popup.html"
   },
   "content_scripts": [
@@ -34,6 +31,29 @@
       ],
       "css": ["content.css"],
       "js": ["content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "exclude_matches": [
+        "*://*.linkedin.com/*",
+        "*://alexandervartsos.github.io/*",
+        "*://127.0.0.1/*",
+        "*://localhost/*",
+        "*://mail.google.com/*",
+        "*://*.youtube.com/*",
+        "*://docs.google.com/*",
+        "*://drive.google.com/*",
+        "*://github.com/*",
+        "*://*.google.com/search*",
+        "*://*.google.co.uk/search*",
+        "*://*.bing.com/*"
+      ],
+      "css": ["content.css"],
+      "js": ["career_site.js"],
       "run_at": "document_idle"
     }
   ]

@@ -2146,11 +2146,1203 @@ async function dispatchNativeCdpClickAt(tabId, x, y) {
 
 let uploadOperationLock = false;
 
+/**
+ * Multi-Frame Company Career Website & Embedded ATS Scraper (runs in world: 'MAIN', allFrames: true).
+ * Extracts Schema.org JobPosting JSON-LD, ATS headings, company metadata, and full Job Description
+ * even when the JD or application form is hosted inside a cross-origin Greenhouse/Lever/Ashby/Workable iframe.
+ */
+function mainWorldScrapeCompanyCareerPage() {
+  const host = (window.location.hostname || '').toLowerCase();
+  const href = window.location.href || '';
+  const isTopFrame = window === window.top;
+
+  function detectAtsName(urlOrHost) {
+    const s = String(urlOrHost || '').toLowerCase();
+    if (s.includes('greenhouse.io') || document.querySelector('#grnhse_app, form#application_form, [action*="greenhouse"]')) return 'Greenhouse';
+    if (s.includes('lever.co') || document.querySelector('.posting-headline, form[action*="lever.co"]')) return 'Lever';
+    if (s.includes('ashbyhq.com') || document.querySelector('[class*="ashby-job-posting"]')) return 'Ashby';
+    if (s.includes('myworkdayjobs.com') || s.includes('workday.com') || document.querySelector('[data-automation-id]')) return 'Workday';
+    if (s.includes('workable.com') || document.querySelector('[data-ui="job-title"], [data-ui="application-form"]')) return 'Workable';
+    if (s.includes('smartrecruiters.com')) return 'SmartRecruiters';
+    if (s.includes('teamtailor.com')) return 'Teamtailor';
+    if (s.includes('personio.')) return 'Personio';
+    if (s.includes('pinpointhq.com')) return 'Pinpoint';
+    if (s.includes('bamboohr.com')) return 'BambooHR';
+    if (s.includes('recruitee.com')) return 'Recruitee';
+    if (s.includes('rippling.com')) return 'Rippling';
+    if (s.includes('icims.com')) return 'iCIMS';
+    if (s.includes('taleo.net')) return 'Taleo';
+    if (s.includes('successfactors.')) return 'SAP SuccessFactors';
+    if (s.includes('breezy.hr')) return 'BreezyHR';
+    if (s.includes('applytojob.com') || s.includes('jazzhr.com')) return 'JazzHR';
+    if (s.includes('oleeo.com')) return 'Oleeo';
+    if (s.includes('tribepad.com')) return 'Tribepad';
+    return '';
+  }
+
+  function stripHtmlTags(raw) {
+    if (!raw) return '';
+    const tmp = document.createElement('div');
+    tmp.innerHTML = String(raw);
+    return (tmp.innerText || tmp.textContent || '').replace(/\s+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  let ldJob = null;
+  const ldScripts = document.querySelectorAll('script[type="application/ld+json"]');
+  for (const sc of ldScripts) {
+    try {
+      const parsed = JSON.parse(sc.textContent || '');
+      const queue = Array.isArray(parsed) ? [...parsed] : [parsed];
+      while (queue.length > 0) {
+        const item = queue.shift();
+        if (!item || typeof item !== 'object') continue;
+        const t = item['@type'];
+        if (t === 'JobPosting' || (Array.isArray(t) && t.includes('JobPosting'))) {
+          ldJob = item;
+          break;
+        }
+        if (Array.isArray(item['@graph'])) queue.push(...item['@graph']);
+      }
+      if (ldJob) break;
+    } catch {
+      // Ignore malformed JSON-LD
+    }
+  }
+
+  let jobTitle = '';
+  let companyName = '';
+  let location = '';
+  let salary = '';
+  let workMode = '';
+  let jdText = '';
+
+  if (ldJob) {
+    jobTitle = String(ldJob.title || ldJob.name || '').trim();
+    if (typeof ldJob.hiringOrganization === 'string') {
+      companyName = ldJob.hiringOrganization.trim();
+    } else if (ldJob.hiringOrganization?.name) {
+      companyName = String(ldJob.hiringOrganization.name).trim();
+    }
+    const locObj = Array.isArray(ldJob.jobLocation) ? ldJob.jobLocation[0] : ldJob.jobLocation;
+    const addr = locObj?.address;
+    if (typeof addr === 'string') {
+      location = addr.trim();
+    } else if (addr && typeof addr === 'object') {
+      location = [addr.addressLocality, addr.addressRegion, addr.addressCountry?.name || addr.addressCountry]
+        .filter((x) => typeof x === 'string' && x.trim())
+        .join(', ');
+    }
+    if (String(ldJob.jobLocationType || '').toUpperCase().includes('TELECOMMUTE')) {
+      workMode = 'Remote';
+    }
+    if (ldJob.description) {
+      jdText = stripHtmlTags(ldJob.description);
+    }
+  }
+
+  if (!jobTitle) {
+    const titleSelectors = [
+      '[data-automation-id="jobPostingHeader"]',
+      '[data-ui="job-title"]',
+      '.posting-headline h2',
+      '.app-title',
+      'h1.job-title',
+      '[class*="job-title"] h1',
+      '[class*="JobTitle"]',
+      'main h1',
+      'article h1',
+      'h1',
+    ];
+    for (const sel of titleSelectors) {
+      const el = document.querySelector(sel);
+      const t = (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t && t.length >= 3 && t.length <= 130 && !/^(?:careers|jobs|join us|open roles|apply)$/i.test(t)) {
+        jobTitle = t;
+        break;
+      }
+    }
+  }
+
+  if (!companyName) {
+    const ogSite = document.querySelector('meta[property="og:site_name"]')?.getAttribute('content')?.trim();
+    const ghCompany = document.querySelector('.company-name')?.textContent?.replace(/^at\s+/i, '').trim();
+    if (ghCompany && ghCompany.length <= 80) {
+      companyName = ghCompany;
+    } else if (ogSite && !/greenhouse|lever|ashby|workday|workable|smartrecruiters|teamtailor|personio|bamboohr/i.test(ogSite)) {
+      companyName = ogSite;
+    } else {
+      const pathParts = window.location.pathname.split('/').filter(Boolean);
+      if (
+        /greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|pinpointhq\.com|recruitee\.com/i.test(host) &&
+        pathParts[0] &&
+        !/^(?:embed|job_app|jobs|careers|j)$/i.test(pathParts[0])
+      ) {
+        companyName = pathParts[0]
+          .replace(/[-_]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+      } else {
+        const urlFor = new URLSearchParams(window.location.search).get('for');
+        if (urlFor) {
+          companyName = urlFor.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        } else {
+          const cleanHost = host
+            .replace(/^(?:www|careers|jobs|apply|join|work|talent)\./i, '')
+            .split('.')[0];
+          if (cleanHost && !/greenhouse|lever|ashby|workday|workable|localhost|127/i.test(cleanHost)) {
+            companyName = cleanHost.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+          }
+        }
+      }
+    }
+  }
+
+  if (!location) {
+    const locEl = document.querySelector(
+      '[data-automation-id="locations"], [data-ui="job-location"], .posting-categories .location, .location, [class*="job-location"], [class*="JobLocation"]',
+    );
+    const lt = (locEl?.innerText || locEl?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (lt && lt.length <= 90) location = lt;
+  }
+
+  if (!jdText || jdText.length < 160) {
+    const jdSelectors = [
+      '[data-automation-id="jobPostingDescription"]',
+      '[data-ui="job-description"]',
+      '#content .section-wrapper',
+      '#grnhse_app',
+      '#job_description',
+      '.job-description',
+      '[class*="job-description"]',
+      '[class*="JobDescription"]',
+      '[class*="posting-description"]',
+      'article',
+      'main',
+    ];
+    for (const sel of jdSelectors) {
+      const el = document.querySelector(sel);
+      const txt = (el?.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
+      if (txt && txt.length > jdText.length && txt.length >= 140) {
+        jdText = txt.slice(0, 14000);
+        if (jdText.length >= 350) break;
+      }
+    }
+  }
+
+  if (!jdText || jdText.length < 120) {
+    jdText = (document.body?.innerText || '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 12000);
+  }
+
+  if (!salary) {
+    const salMatch = jdText.match(
+      /\b(?:£|\$|€)\s*\d[\d,.]*\s*[kK]?(?:\s*[-–—to]+\s*(?:£|\$|€)?\s*\d[\d,.]*\s*[kK]?)?(?:\s*(?:per\s+(?:annum|year)|p\.?a\.?|\/yr))?/i,
+    );
+    if (salMatch) salary = salMatch[0].replace(/\s+/g, ' ').trim();
+  }
+  if (!workMode) {
+    const low = `${location} ${jdText.slice(0, 1500)}`.toLowerCase();
+    workMode = /\bhybrid\b/.test(low)
+      ? 'Hybrid'
+      : /\bremote\b/.test(low)
+        ? 'Remote'
+        : /\bon[- ]site\b/.test(low)
+          ? 'On-site'
+          : 'Unspecified';
+  }
+
+  const fileInputCount = document.querySelectorAll('input[type="file"]').length;
+  const formInputCount = document.querySelectorAll(
+    'form input:not([type="hidden"]), form textarea, form select, input[name*="email" i], input[autocomplete*="email" i], input[type="file"]',
+  ).length;
+
+  return {
+    is_top_frame: isTopFrame,
+    frame_url: href,
+    ats_platform: detectAtsName(href),
+    has_ld_job_posting: Boolean(ldJob),
+    job_title: jobTitle,
+    company_name: companyName,
+    location,
+    salary_indication: salary,
+    work_mode: workMode,
+    job_description: jdText,
+    file_input_count: fileInputCount,
+    form_input_count: formInputCount,
+  };
+}
+
+/**
+ * Multi-Frame & Shadow-DOM Piercing Company Career Website Auto-Filler (runs in world: 'MAIN', allFrames: true).
+ * - Silently attaches Tailored CV PDF & Cover Letter PDF in memory via File + DataTransfer (0 disk downloads, 0 Adobe popups!)
+ * - Fills React/Vue/Angular/Workday/Greenhouse/Lever/Ashby/Workable/Teamtailor/Personio fields
+ * - Respects CAPTCHA / human-verification widgets strictly (never clicks or bypasses CAPTCHAs)
+ */
+function mainWorldCompanySiteAutofill(opts) {
+  const {
+    pdfBase64,
+    pdfFilename,
+    coverLetterPdfBase64,
+    coverLetterFilename,
+    fields,
+    questionAnswers,
+    customQa,
+    profileContext,
+    attemptedQuestionKeys,
+    coverLetter,
+    openFormIfClosed,
+    forceReattachFiles,
+  } = opts || {};
+
+  const isTopFrame = window === window.top;
+
+  function collectRoots(startRoot) {
+    const roots = [];
+    const seen = new Set();
+    function visit(root) {
+      if (!root || seen.has(root)) return;
+      seen.add(root);
+      roots.push(root);
+      let walker;
+      try {
+        walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      } catch {
+        return;
+      }
+      let node = walker.nextNode();
+      while (node) {
+        if (node.shadowRoot) visit(node.shadowRoot);
+        if (node.tagName === 'IFRAME') {
+          try {
+            if (node.contentDocument) visit(node.contentDocument);
+          } catch {
+            // Cross-origin iframe is handled directly by allFrames: true!
+          }
+        }
+        node = walker.nextNode();
+      }
+    }
+    visit(startRoot || document);
+    return roots;
+  }
+
+  function queryAllDeep(selector, startRoot) {
+    const out = [];
+    for (const r of collectRoots(startRoot)) {
+      try {
+        const list = r.querySelectorAll(selector);
+        for (const el of list) out.push(el);
+      } catch {
+        // Ignore
+      }
+    }
+    return out;
+  }
+
+  function isVisible(el) {
+    if (!el) return false;
+    try {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+      const style = window.getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity || '1') > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  // Strict Anti-CAPTCHA Compliance: detect visible CAPTCHA so auto-pilot pauses and lets the human complete it.
+  function detectVisibleCaptcha() {
+    const captchaNodes = queryAllDeep(
+      'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, .cf-turnstile, altcha-widget',
+    );
+    return captchaNodes.some((el) => isVisible(el));
+  }
+
+  function detectSubmissionConfirmation() {
+    const bodyTxt = (document.body?.innerText || '').slice(0, 5000).toLowerCase();
+    if (
+      bodyTxt.includes('thank you for applying') ||
+      bodyTxt.includes('thanks for applying') ||
+      bodyTxt.includes('your application has been submitted') ||
+      bodyTxt.includes('application has been received') ||
+      bodyTxt.includes('we have received your application') ||
+      bodyTxt.includes('application submitted successfully')
+    ) {
+      // Ensure no active unsubmitted email/file input remains visible in the main form
+      const visibleEmail = queryAllDeep('input[type="email"], input[name*="email" i]').some((i) => isVisible(i));
+      if (!visibleEmail) return true;
+    }
+    return false;
+  }
+
+  if (detectSubmissionConfirmation()) {
+    return {
+      state: 'application_sent_confirmed',
+      isTopFrame,
+      hasCaptcha: false,
+      resumeUploaded: false,
+      coverLetterUploaded: false,
+      filledCount: 0,
+      unansweredQuestions: [],
+    };
+  }
+
+  const hasCaptcha = detectVisibleCaptcha();
+
+  function getControlMetaText(ctrl) {
+    if (!ctrl) return { rawLabel: '', fullMeta: '' };
+    const rootNode = ctrl.getRootNode && ctrl.getRootNode();
+    let lblText = '';
+    if (ctrl.id && rootNode && typeof rootNode.querySelector === 'function') {
+      try {
+        lblText = rootNode.querySelector(`label[for="${CSS.escape(ctrl.id)}"]`)?.textContent || '';
+      } catch {
+        // Ignore
+      }
+    }
+    const ariaLabelledBy = ctrl.getAttribute?.('aria-labelledby') || '';
+    if (!lblText && ariaLabelledBy && rootNode && typeof rootNode.querySelector === 'function') {
+      for (const partId of ariaLabelledBy.split(/\s+/).filter(Boolean)) {
+        try {
+          const refEl = rootNode.querySelector(`#${CSS.escape(partId)}`);
+          if (refEl?.textContent) lblText += ' ' + refEl.textContent;
+        } catch {
+          // Ignore
+        }
+      }
+    }
+    const wrapper =
+      ctrl.closest?.('label') ||
+      ctrl.closest?.(
+        '.field, .form-field, .form-group, .application-question, [data-automation-id*="formField"], [data-ui], [class*="field"], [class*="Field"], [class*="question"]',
+      );
+    const wrapperLabel =
+      wrapper?.querySelector?.('label, .label, [class*="label"], [class*="Label"], legend')?.textContent ||
+      (ctrl.closest?.('label')?.textContent || '');
+
+    const rawLabel = (
+      lblText ||
+      wrapperLabel ||
+      ctrl.getAttribute?.('aria-label') ||
+      ctrl.getAttribute?.('placeholder') ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const attrs = [
+      rawLabel,
+      ctrl.getAttribute?.('name') || '',
+      ctrl.id || '',
+      ctrl.getAttribute?.('autocomplete') || '',
+      ctrl.getAttribute?.('placeholder') || '',
+      ctrl.getAttribute?.('aria-label') || '',
+      ctrl.getAttribute?.('data-qa') || '',
+      ctrl.getAttribute?.('data-automation-id') || '',
+      ctrl.getAttribute?.('data-testid') || '',
+      ctrl.getAttribute?.('data-ui') || '',
+    ]
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+
+    return { rawLabel, fullMeta: attrs };
+  }
+
+  // Count form controls in this frame
+  const allFileInputs = queryAllDeep('input[type="file"]');
+  const allTextControls = queryAllDeep(
+    'input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea',
+  );
+  const allSelects = queryAllDeep('select');
+
+  // filter out site-wide header search/newsletter inputs when counting application form inputs
+  const appCandidateControls = allTextControls.filter((c) => {
+    if (c.disabled || c.readOnly) return false;
+    const { fullMeta } = getControlMetaText(c);
+    if (/\b(search|query|newsletter|subscribe|cookie)\b/.test(fullMeta) && !c.closest('form[action*="apply" i], form[id*="app" i]')) {
+      return false;
+    }
+    return isVisible(c);
+  });
+
+  // Step 1: If no form controls or file inputs exist yet, click an on-page "Apply" / "Apply for this job" reveal button/tab
+  if (
+    openFormIfClosed &&
+    allFileInputs.length === 0 &&
+    appCandidateControls.length === 0
+  ) {
+    const hasEmbeddedAtsIframe = Array.from(document.querySelectorAll('iframe')).some((ifr) =>
+      /greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|personio\.|pinpointhq\.com|bamboohr\.com|recruitee\.com/i.test(
+        ifr.src || '',
+      ),
+    );
+    if (!hasEmbeddedAtsIframe) {
+      const clickables = queryAllDeep('button, a[href], [role="tab"], [role="button"]');
+      for (const btn of clickables) {
+        if (!isVisible(btn)) continue;
+        const txt = (btn.innerText || btn.textContent || btn.getAttribute('aria-label') || '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!txt || txt.length > 48) continue;
+        if (/linkedin|indeed|glassdoor|facebook|share|email this|save job|sign in|log in/i.test(txt)) continue;
+        if (
+          /^(?:apply|apply now|apply for this (?:job|role|position)|apply online|start application|submit application|application)$/i.test(
+            txt,
+          )
+        ) {
+          btn.click();
+          return {
+            state: 'opened_apply_form',
+            isTopFrame,
+            hasCaptcha,
+            clickedButtonText: txt,
+            resumeUploaded: false,
+            coverLetterUploaded: false,
+            filledCount: 0,
+            unansweredQuestions: [],
+          };
+        }
+      }
+    }
+  }
+
+  function decodeBase64ToBytes(b64) {
+    const binary = window.atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  // Step 2: Silent In-Memory PDF Attachment (Resume + Cover Letter) via File + DataTransfer — ZERO disk downloads!
+  let resumeUploaded = false;
+  let coverLetterUploaded = false;
+
+  if (allFileInputs.length > 0 && pdfBase64) {
+    const resumeInputs = [];
+    const coverInputs = [];
+
+    for (const fi of allFileInputs) {
+      if (fi.disabled) continue;
+      const accept = (fi.getAttribute('accept') || '').toLowerCase();
+      if (accept.startsWith('image/') && !accept.includes('pdf')) continue;
+      const { fullMeta } = getControlMetaText(fi);
+      const containerTxt = (
+        fi.closest?.(
+          '.field, .form-field, .form-group, [data-qa], [data-ui], [data-testid], [data-automation-id], section, div',
+        )?.textContent || ''
+      )
+        .slice(0, 260)
+        .toLowerCase();
+      const combined = `${fullMeta} ${containerTxt}`;
+      if (/\b(avatar|profile[\s_-]*photo|headshot|logo)\b/.test(combined)) continue;
+
+      const isCover =
+        /\b(cover[\s_-]*letter|motivational|supporting[\s_-]*doc|additional[\s_-]*(?:doc|file|attachment))\b/.test(
+          combined,
+        ) && !/\b(resume|cv|curriculum)\b/.test(fullMeta);
+
+      if (isCover) {
+        coverInputs.push(fi);
+      } else {
+        resumeInputs.push(fi);
+      }
+    }
+
+    const attachPdfToInput = (fileInput, b64, fname) => {
+      if (!fileInput || !b64 || !fname) return false;
+      const sig = `${fname}:${b64.length}`;
+      if (!forceReattachFiles && fileInput.dataset.rcAttachedSig === sig && fileInput.files?.length > 0) {
+        return true;
+      }
+      try {
+        const bytes = decodeBase64ToBytes(b64);
+        const file = new window.File([bytes], fname, {
+          type: 'application/pdf',
+          lastModified: Date.now(),
+        });
+        const dt = new window.DataTransfer();
+        dt.items.add(file);
+        const filesDesc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'files');
+        if (filesDesc && filesDesc.set) {
+          filesDesc.set.call(fileInput, dt.files);
+        } else {
+          fileInput.files = dt.files;
+        }
+        fileInput.dataset.rcAttachedSig = sig;
+        fileInput.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
+        fileInput.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
+        return fileInput.files && fileInput.files.length > 0;
+      } catch {
+        return false;
+      }
+    };
+
+    if (resumeInputs.length > 0) {
+      resumeUploaded = attachPdfToInput(resumeInputs[0], pdfBase64, pdfFilename || 'Tailored_CV.pdf');
+    }
+    if (coverInputs.length > 0 && coverLetterPdfBase64) {
+      coverLetterUploaded = attachPdfToInput(
+        coverInputs[0],
+        coverLetterPdfBase64,
+        coverLetterFilename || 'Tailored_CoverLetter.pdf',
+      );
+    }
+  }
+
+  // Step 3: Fill Text Inputs, Textareas, Selects, Radio Groups & Required Consent Checkboxes
+  const normQuestionKey = (s) =>
+    String(s || '')
+      .replace(/\brequired\b|\*/gi, ' ')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  function findMatchingQaAnswer(rawLabel) {
+    const labelKey = normQuestionKey(rawLabel);
+    if (!labelKey || labelKey.length < 3) return null;
+    const allQa = [
+      ...(Array.isArray(questionAnswers) ? questionAnswers : []),
+      ...(Array.isArray(customQa) ? customQa : []),
+    ];
+    for (const qa of allQa) {
+      if (!qa || qa.answer === undefined || qa.answer === null || String(qa.answer).trim() === '') continue;
+      const qKey = normQuestionKey(qa.question);
+      if (!qKey) continue;
+      if (
+        qKey === labelKey ||
+        (qKey.length >= 6 && (labelKey.includes(qKey) || qKey.includes(labelKey)))
+      ) {
+        return String(qa.answer).trim();
+      }
+      const qTokens = qKey.split(' ').filter((t) => t.length >= 4);
+      if (qTokens.length >= 3) {
+        const hits = qTokens.filter((t) => labelKey.includes(t)).length;
+        if (hits / qTokens.length >= 0.75) {
+          return String(qa.answer).trim();
+        }
+      }
+    }
+    return null;
+  }
+
+  const setNative = (el, val) => {
+    if (!el || val === undefined || val === null || String(val).trim() === '') return false;
+    const strVal = String(val);
+    if (el.value === strVal) return false;
+    const proto =
+      el.tagName === 'TEXTAREA'
+        ? window.HTMLTextAreaElement.prototype
+        : el.tagName === 'SELECT'
+          ? window.HTMLSelectElement.prototype
+          : window.HTMLInputElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    try {
+      el.dispatchEvent(new window.Event('focus', { bubbles: true }));
+    } catch {
+      // Ignore
+    }
+    if (desc && desc.set) desc.set.call(el, strVal);
+    else el.value = strVal;
+    el.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
+    el.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
+    el.dispatchEvent(new window.Event('blur', { bubbles: true, composed: true }));
+    return true;
+  };
+
+  let filledCount = 0;
+  const f = fields || {};
+  const attemptedSet = new Set(Array.isArray(attemptedQuestionKeys) ? attemptedQuestionKeys : []);
+  const unansweredQuestions = [];
+
+  for (const ctrl of allTextControls) {
+    if (ctrl.disabled || ctrl.readOnly) continue;
+    if (!isVisible(ctrl)) continue;
+    const { rawLabel, fullMeta } = getControlMetaText(ctrl);
+    if (/\b(search|query|newsletter|subscribe|promo|coupon)\b/.test(fullMeta) && !ctrl.closest('form')) {
+      continue;
+    }
+
+    const isNumberInput =
+      ctrl.type === 'number' ||
+      ctrl.getAttribute('inputmode') === 'numeric' ||
+      ctrl.getAttribute('inputmode') === 'decimal';
+
+    const curVal = String(ctrl.value || '').trim();
+
+    // Cover letter textarea can always be populated if empty
+    if (
+      ctrl.tagName === 'TEXTAREA' &&
+      /\b(cover[\s_-]*letter|additional[\s_-]*info|comments|note[\s_-]*to[\s_-]*hiring|pitch)\b/.test(fullMeta)
+    ) {
+      if (!curVal && coverLetter && setNative(ctrl, coverLetter)) {
+        filledCount++;
+      }
+      continue;
+    }
+
+    // Check QA bank first
+    const qaAns = findMatchingQaAnswer(rawLabel || fullMeta);
+    if (qaAns && !curVal) {
+      const valToSet = isNumberInput
+        ? (qaAns.replace(/,/g, '').match(/\d+(?:\.\d+)?/) || ['0'])[0]
+        : qaAns;
+      if (setNative(ctrl, valToSet)) filledCount++;
+      continue;
+    }
+
+    if (curVal.length > 0) continue;
+
+    let matchedStandard = false;
+    if (/\b(first[\s_-]*name|given[\s_-]*name|forename|legalnamesection_firstname)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.first_name);
+    } else if (/\b(last[\s_-]*name|family[\s_-]*name|surname|legalnamesection_lastname)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.last_name);
+    } else if (/\b(preferred[\s_-]*name)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.first_name);
+    } else if (
+      (/\b(full[\s_-]*name|your[\s_-]*name|candidate[\s._-]*name)\b/.test(fullMeta) ||
+        normQuestionKey(rawLabel) === 'name' ||
+        ctrl.getAttribute('name') === 'name') &&
+      !/\b(company|employer|organization|org|school|university|reference|referee)\b/.test(fullMeta)
+    ) {
+      matchedStandard = setNative(ctrl, f.full_name || `${f.first_name || ''} ${f.last_name || ''}`.trim());
+    } else if (ctrl.type === 'email' || /\b(email|e-mail)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.email);
+    } else if (ctrl.type === 'tel' || /\b(phone|mobile|telephone|cell)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.phone);
+    } else if (/\b(linkedin)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.linkedin);
+    } else if (/\b(github)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.github || f.portfolio || f.website);
+    } else if (/\b(portfolio|website|personal[\s_-]*url|blog)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.portfolio || f.website || f.linkedin);
+    } else if (
+      /\b(current[\s_-]*company|current[\s_-]*employer|most[\s_-]*recent[\s_-]*(?:company|employer)|organization)\b/.test(
+        fullMeta,
+      ) ||
+      ctrl.getAttribute('name') === 'org'
+    ) {
+      matchedStandard = setNative(ctrl, f.current_company || profileContext?.recentCompany);
+    } else if (
+      /\b(current[\s_-]*(?:title|role|job)|most[\s_-]*recent[\s_-]*(?:title|role)|headline)\b/.test(fullMeta)
+    ) {
+      matchedStandard = setNative(
+        ctrl,
+        f.current_title || profileContext?.recentRoleTitle || f.headline,
+      );
+    } else if (/\b(city|town|location|where[\s_-]*are[\s_-]*you[\s_-]*based|address[\s_-]*line)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, f.location);
+    } else if (normQuestionKey(rawLabel) === 'country') {
+      matchedStandard = setNative(
+        ctrl,
+        /uk|united kingdom|london|england|scotland|wales/i.test(String(f.location || 'United Kingdom'))
+          ? 'United Kingdom'
+          : f.location,
+      );
+    } else if (/\b(salary|compensation|remuneration|desired[\s_-]*pay|expected[\s_-]*pay|ote)\b/.test(fullMeta)) {
+      const rawSal = String(f.salary_expectations || '').trim();
+      const kMatch = rawSal.replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*k\b/i);
+      const salDigits = kMatch
+        ? String(Math.round(parseFloat(kMatch[1]) * 1000))
+        : (rawSal.replace(/,/g, '').match(/\d+/) || [''])[0];
+      const salVal = isNumberInput ? salDigits || '45000' : rawSal || 'Competitive';
+      matchedStandard = setNative(ctrl, salVal);
+    } else if (/\b(notice[\s_-]*period|when[\s_-]*can[\s_-]*you[\s_-]*start|earliest[\s_-]*start|availability)\b/.test(fullMeta)) {
+      const rawNotice = String(f.notice_period || '4 weeks').trim();
+      const noticeVal = isNumberInput ? (rawNotice.match(/\d+/) || ['4'])[0] : rawNotice;
+      matchedStandard = setNative(ctrl, noticeVal);
+    } else if (/\b(how[\s_-]*many[\s_-]*years|years[\s_-]*of[\s_-]*experience)\b/.test(fullMeta)) {
+      const digits = (String(f.years_of_experience || '5').match(/\d+/) || ['5'])[0];
+      matchedStandard = setNative(ctrl, digits);
+    } else if (/\b(how[\s_-]*did[\s_-]*you[\s_-]*hear|referral[\s_-]*source)\b/.test(fullMeta)) {
+      matchedStandard = setNative(ctrl, 'Company Careers Website');
+    }
+
+    if (matchedStandard) {
+      filledCount++;
+      continue;
+    }
+
+    // Queue custom screening question for Master-CV / Gemini AI solver
+    const qLabel = rawLabel || ctrl.getAttribute('placeholder') || '';
+    const qKey = normQuestionKey(qLabel);
+    const isReq =
+      ctrl.required ||
+      ctrl.getAttribute('aria-required') === 'true' ||
+      /\*/.test(rawLabel) ||
+      ctrl.tagName === 'TEXTAREA';
+    if (qKey.length >= 4 && isReq && !attemptedSet.has(qKey)) {
+      unansweredQuestions.push({
+        key: qKey,
+        question: qLabel,
+        kind: isNumberInput ? 'number' : ctrl.tagName === 'TEXTAREA' ? 'textarea' : 'text',
+        options: [],
+      });
+    }
+  }
+
+  // Step 4: Fill <select> Dropdowns
+  for (const sel of allSelects) {
+    if (sel.disabled || !isVisible(sel)) continue;
+    const curVal = String(sel.value || '').trim();
+    const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim().toLowerCase();
+    if (curVal && !/^select\b|^choose\b|^please\b|^--|^none$/i.test(curOptText)) continue;
+
+    const { rawLabel, fullMeta } = getControlMetaText(sel);
+    const optsList = Array.from(sel.options || []).filter(
+      (o) => o.value && !/^select\b|^choose\b|^please\b|^--/i.test((o.textContent || '').trim()),
+    );
+    if (optsList.length === 0) continue;
+
+    let chosen = null;
+    const qaAns = findMatchingQaAnswer(rawLabel || fullMeta);
+    if (qaAns) {
+      const ansKey = normQuestionKey(qaAns);
+      chosen =
+        optsList.find((o) => normQuestionKey(o.textContent) === ansKey || normQuestionKey(o.value) === ansKey) ||
+        optsList.find((o) => {
+          const ok = normQuestionKey(o.textContent);
+          return ok && ansKey && (ok.includes(ansKey) || ansKey.includes(ok));
+        }) ||
+        null;
+    }
+
+    if (!chosen) {
+      if (/\bcountry[\s_-]*code|phone[\s_-]*code\b/.test(fullMeta) && String(f.phone || '').startsWith('+44')) {
+        chosen = optsList.find((o) => /united kingdom|\+44|\buk\b/i.test(o.textContent || '')) || null;
+      } else if (/\bcountry\b/.test(fullMeta)) {
+        chosen = optsList.find((o) => /united kingdom|\buk\b|great britain/i.test(o.textContent || '')) || null;
+      } else if (
+        /\b(sponsorship|require.*visa|visa.*sponsorship)\b/.test(fullMeta) &&
+        /right to work|authorized|citizen|uk|no sponsorship|eligible/i.test(String(f.work_authorization || 'right to work'))
+      ) {
+        chosen = optsList.find((o) => /^no\b/i.test((o.textContent || '').trim())) || null;
+      } else if (/\b(authorized|legally|right to work|eligible to work|work permit)\b/.test(fullMeta)) {
+        chosen =
+          optsList.find((o) => /^yes\b|authorized|citizen|right to work/i.test((o.textContent || '').trim())) || null;
+      } else if (/\b(how did you hear|source)\b/.test(fullMeta)) {
+        chosen =
+          optsList.find((o) => /company website|careers page|direct|website|other/i.test(o.textContent || '')) ||
+          optsList[0];
+      } else if (/\b(english|language|proficiency)\b/.test(fullMeta)) {
+        chosen =
+          optsList.find((o) => /native|fluent|bilingual|professional|^yes\b/i.test(o.textContent || '')) || null;
+      } else if (/\b(hybrid|on-site|onsite|commute|relocate|background check)\b/.test(fullMeta)) {
+        chosen = optsList.find((o) => /^yes\b/i.test((o.textContent || '').trim())) || null;
+      }
+    }
+
+    if (chosen && setNative(sel, chosen.value)) {
+      filledCount++;
+    } else {
+      const qLabel = rawLabel || fullMeta;
+      const qKey = normQuestionKey(qLabel);
+      if (qKey.length >= 4 && !attemptedSet.has(qKey)) {
+        unansweredQuestions.push({
+          key: qKey,
+          question: qLabel,
+          kind: 'select',
+          options: optsList.map((o) => (o.textContent || '').trim()).filter(Boolean).slice(0, 20),
+        });
+      }
+    }
+  }
+
+  // Step 5: Fill Radio Groups (both <fieldset> and name-grouped radios used by Greenhouse/Lever/Ashby)
+  const allRadios = queryAllDeep('input[type="radio"]');
+  const radioGroups = new Map();
+  for (const r of allRadios) {
+    if (r.disabled || !isVisible(r)) continue;
+    const key = r.name || r.closest('fieldset, [role="radiogroup"]')?.id || `rg_${radioGroups.size}`;
+    if (!radioGroups.has(key)) radioGroups.set(key, []);
+    radioGroups.get(key).push(r);
+  }
+
+  for (const [, radios] of radioGroups) {
+    if (radios.length === 0 || radios.some((r) => r.checked)) continue;
+    const container =
+      radios[0].closest('fieldset, [role="radiogroup"], .field, .form-field, .application-question, div') ||
+      radios[0].parentElement;
+    const groupQuestion = (
+      container?.querySelector('legend, label, .label, [class*="question"], [class*="label"]')?.textContent ||
+      container?.textContent ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 240);
+    const qLow = groupQuestion.toLowerCase();
+
+    const getRadioLabel = (r) => {
+      const rootNode = r.getRootNode && r.getRootNode();
+      let lbl = '';
+      if (r.id && rootNode?.querySelector) {
+        try {
+          lbl = rootNode.querySelector(`label[for="${CSS.escape(r.id)}"]`)?.textContent || '';
+        } catch {
+          // Ignore
+        }
+      }
+      return ((lbl || r.closest('label')?.textContent || r.parentElement?.textContent || '') + ' ' + (r.value || ''))
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+
+    let targetRadio = null;
+    const qaAns = findMatchingQaAnswer(groupQuestion);
+    if (qaAns) {
+      const ansKey = normQuestionKey(qaAns);
+      targetRadio =
+        radios.find((r) => normQuestionKey(getRadioLabel(r)) === ansKey || normQuestionKey(r.value) === ansKey) ||
+        radios.find((r) => {
+          const rk = normQuestionKey(getRadioLabel(r));
+          return rk && ansKey && (rk.includes(ansKey) || ansKey.includes(rk));
+        }) ||
+        null;
+    }
+
+    if (!targetRadio) {
+      if (
+        /\b(sponsorship|require.*visa)\b/.test(qLow) &&
+        /right to work|authorized|citizen|uk|no sponsorship/i.test(String(f.work_authorization || 'right to work'))
+      ) {
+        targetRadio = radios.find((r) => /\bno\b/i.test(getRadioLabel(r)));
+      } else if (
+        /\b(authorized|legally|right to work|eligible|commute|hybrid|on-site|onsite|english|background check)\b/.test(
+          qLow,
+        )
+      ) {
+        targetRadio = radios.find((r) => /\byes\b/i.test(getRadioLabel(r)));
+      }
+    }
+
+    if (targetRadio) {
+      targetRadio.click();
+      filledCount++;
+    } else {
+      const qKey = normQuestionKey(groupQuestion);
+      if (qKey.length >= 4 && !attemptedSet.has(qKey)) {
+        unansweredQuestions.push({
+          key: qKey,
+          question: groupQuestion,
+          kind: 'radio',
+          options: radios.map((r) => getRadioLabel(r)).filter(Boolean).slice(0, 12),
+        });
+      }
+    }
+  }
+
+  // Step 6: Required GDPR / Privacy / Accuracy Consent Checkboxes
+  const checkboxes = queryAllDeep('input[type="checkbox"]');
+  for (const chk of checkboxes) {
+    if (chk.disabled || chk.checked || !isVisible(chk)) continue;
+    const { rawLabel, fullMeta } = getControlMetaText(chk);
+    const lblLow = `${rawLabel} ${fullMeta}`.toLowerCase();
+    if (/\b(newsletter|marketing|subscribe|job alerts)\b/.test(lblLow)) continue;
+    const isReq = chk.required || chk.getAttribute('aria-required') === 'true' || /\*/.test(rawLabel);
+    if (
+      (isReq || /\bgdpr|privacy policy|data processing|consent to\b/.test(lblLow)) &&
+      /\b(confirm|agree|acknowledge|consent|privacy|gdpr|data|terms|accurate|truthful|certify|understand)\b/.test(
+        lblLow,
+      )
+    ) {
+      chk.click();
+      filledCount++;
+    }
+  }
+
+  const hasAnyApplicationForm =
+    allFileInputs.length > 0 || appCandidateControls.length >= 2;
+
+  return {
+    state: unansweredQuestions.length > 0
+      ? 'needs_ai_answers'
+      : hasAnyApplicationForm
+        ? 'filled'
+        : 'no_form_in_frame',
+    isTopFrame,
+    frameUrl: window.location.href,
+    hasCaptcha,
+    hasForm: hasAnyApplicationForm,
+    resumeUploaded,
+    coverLetterUploaded,
+    filledCount,
+    unansweredQuestions,
+  };
+}
+
+/**
+ * Clicks the Company Career Website Submit Application button ONLY when no CAPTCHA is present.
+ */
+function mainWorldCompanySiteSubmit() {
+  function isVisible(el) {
+    if (!el) return false;
+    try {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+      const style = window.getComputedStyle(el);
+      return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity || '1') > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  const captchaNodes = document.querySelectorAll(
+    'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, .cf-turnstile, altcha-widget',
+  );
+  if (Array.from(captchaNodes).some((el) => isVisible(el))) {
+    return { state: 'captcha_paused', hasCaptcha: true };
+  }
+
+  // Must have an application form in this frame before clicking submit
+  const hasFormInputs =
+    document.querySelectorAll('input[type="file"], input[type="email"], input[name*="email" i], form textarea').length >
+    0;
+  if (!hasFormInputs) {
+    return { state: 'no_form_in_frame' };
+  }
+
+  const submitCandidates = Array.from(
+    document.querySelectorAll(
+      '#submit_app, [data-qa="btn-submit"], [data-ui="application-form-submit"], button[type="submit"], input[type="submit"], form button',
+    ),
+  );
+
+  for (const btn of submitCandidates) {
+    if (btn.disabled || !isVisible(btn)) continue;
+    const txt = (
+      btn.innerText ||
+      btn.textContent ||
+      btn.value ||
+      btn.getAttribute('aria-label') ||
+      ''
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (/cancel|back|clear|reset|remove|delete|search|sign in|log in|linkedin|indeed/i.test(txt)) continue;
+    if (
+      btn.id === 'submit_app' ||
+      /^(?:submit|submit application|send application|apply|apply now|complete application|finish application)$/i.test(
+        txt,
+      ) ||
+      /\bsubmit\s+application\b/i.test(txt)
+    ) {
+      btn.click();
+      return { state: 'clicked_submit', buttonText: txt || 'Submit Application' };
+    }
+  }
+
+  return { state: 'no_submit_button' };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tabId = sender?.tab?.id;
   if (!tabId) {
     sendResponse({ ok: false, error: 'No sender tab ID' });
     return false;
+  }
+
+  // Strict LinkedIn Account-Safety Boundary (v1.2.1+): NEVER touch LinkedIn non-job pages (/in/* profiles, /feed/*, etc.)
+  const senderUrl = String(sender?.tab?.url || '');
+  if (senderUrl) {
+    try {
+      const parsedSender = new URL(senderUrl);
+      if (
+        /(?:^|\.)linkedin\.com$/i.test(parsedSender.hostname) &&
+        !parsedSender.pathname.startsWith('/jobs')
+      ) {
+        sendResponse({ ok: false, error: 'LinkedIn non-jobs surfaces are strictly excluded' });
+        return false;
+      }
+    } catch {
+      // Ignore malformed URL
+    }
+  }
+
+  if (msg?.action === 'ROLECRAFT_COMPANY_SITE_SCRAPE') {
+    (async () => {
+      try {
+        const res = await chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          world: 'MAIN',
+          func: mainWorldScrapeCompanyCareerPage,
+        });
+        const frames = (res || []).map((e) => e?.result).filter(Boolean);
+        const top = frames.find((f) => f.is_top_frame) || frames[0] || {};
+        // Merge best JD & ATS metadata across top company page + embedded cross-origin ATS iframe!
+        let bestJd = top.job_description || '';
+        let bestTitle = top.job_title || '';
+        let bestCompany = top.company_name || '';
+        let bestLocation = top.location || '';
+        let bestSalary = top.salary_indication || '';
+        let bestWorkMode = top.work_mode || 'Unspecified';
+        let bestAts = top.ats_platform || '';
+        let totalFileInputs = 0;
+        let totalFormInputs = 0;
+        let hasLdJobPosting = Boolean(top.has_ld_job_posting);
+
+        for (const fr of frames) {
+          totalFileInputs += fr.file_input_count || 0;
+          totalFormInputs += fr.form_input_count || 0;
+          if (fr.has_ld_job_posting) hasLdJobPosting = true;
+          if (!bestAts && fr.ats_platform) bestAts = fr.ats_platform;
+          if ((!bestTitle || bestTitle.length < 4) && fr.job_title) bestTitle = fr.job_title;
+          if (!bestCompany && fr.company_name) bestCompany = fr.company_name;
+          if (!bestLocation && fr.location) bestLocation = fr.location;
+          if (!bestSalary && fr.salary_indication) bestSalary = fr.salary_indication;
+          if (bestWorkMode === 'Unspecified' && fr.work_mode && fr.work_mode !== 'Unspecified') {
+            bestWorkMode = fr.work_mode;
+          }
+          if ((fr.job_description || '').length > bestJd.length) {
+            bestJd = fr.job_description;
+          }
+        }
+
+        sendResponse({
+          ok: true,
+          job: {
+            job_title: bestTitle || 'Company Career Role',
+            company_name: bestCompany || 'Hiring Company',
+            location: bestLocation,
+            salary_indication: bestSalary,
+            work_mode: bestWorkMode,
+            job_description: bestJd,
+            ats_platform: bestAts || 'Company Career Site',
+            has_ld_job_posting: hasLdJobPosting,
+            file_input_count: totalFileInputs,
+            form_input_count: totalFormInputs,
+          },
+        });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_COMPANY_SITE_AUTOFILL') {
+    (async () => {
+      if (uploadOperationLock) {
+        sendResponse({ ok: true, result: { state: 'busy' } });
+        return;
+      }
+      uploadOperationLock = true;
+      try {
+        const p = msg.payload || {};
+        const cleanResumeName = sanitizePdfFilename(p.pdfFilename || 'Tailored_CV.pdf');
+        const cleanCoverName = p.coverLetterFilename
+          ? sanitizePdfFilename(p.coverLetterFilename)
+          : '';
+
+        const frameResults = await chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          world: 'MAIN',
+          func: mainWorldCompanySiteAutofill,
+          args: [
+            {
+              pdfBase64: p.pdfBase64 || '',
+              pdfFilename: cleanResumeName,
+              coverLetterPdfBase64: p.coverLetterPdfBase64 || '',
+              coverLetterFilename: cleanCoverName,
+              fields: p.fields || {},
+              questionAnswers: p.questionAnswers || [],
+              customQa: p.customQa || [],
+              profileContext: p.profileContext || {},
+              attemptedQuestionKeys: p.attemptedQuestionKeys || [],
+              coverLetter: p.coverLetter || '',
+              openFormIfClosed: Boolean(p.openFormIfClosed),
+              forceReattachFiles: Boolean(p.forceReattachFiles),
+            },
+          ],
+        });
+
+        const results = (frameResults || []).map((e) => e?.result).filter(Boolean);
+        if (results.some((r) => r.state === 'application_sent_confirmed')) {
+          sendResponse({
+            ok: true,
+            result: {
+              state: 'application_sent_confirmed',
+              filename: cleanResumeName,
+            },
+          });
+          return;
+        }
+
+        const anyCaptcha = results.some((r) => r.hasCaptcha);
+        const anyForm = results.some((r) => r.hasForm);
+        const anyResume = results.some((r) => r.resumeUploaded);
+        const anyCover = results.some((r) => r.coverLetterUploaded);
+        const totalFilled = results.reduce((acc, r) => acc + (r.filledCount || 0), 0);
+        const openedApply = results.find((r) => r.state === 'opened_apply_form');
+        const unanswered = [];
+        const seenQKeys = new Set();
+        for (const r of results) {
+          for (const q of r.unansweredQuestions || []) {
+            if (q?.key && !seenQKeys.has(q.key)) {
+              seenQKeys.add(q.key);
+              unanswered.push(q);
+            }
+          }
+        }
+
+        const aggregateState =
+          openedApply && !anyForm
+            ? 'opened_apply_form'
+            : unanswered.length > 0
+              ? 'needs_ai_answers'
+              : anyForm || anyResume || totalFilled > 0
+                ? 'filled'
+                : 'no_form_found';
+
+        sendResponse({
+          ok: true,
+          result: {
+            state: aggregateState,
+            hasCaptcha: anyCaptcha,
+            hasForm: anyForm,
+            resumeUploaded: anyResume,
+            coverLetterUploaded: anyCover,
+            filledCount: totalFilled,
+            unansweredQuestions: unanswered,
+            filename: cleanResumeName,
+            coverLetterFilename: cleanCoverName,
+          },
+        });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      } finally {
+        uploadOperationLock = false;
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_COMPANY_SITE_SUBMIT') {
+    (async () => {
+      try {
+        const res = await chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          world: 'MAIN',
+          func: mainWorldCompanySiteSubmit,
+        });
+        const frames = (res || []).map((e) => e?.result).filter(Boolean);
+        if (frames.some((f) => f.hasCaptcha || f.state === 'captcha_paused')) {
+          sendResponse({ ok: true, result: { state: 'captcha_paused', hasCaptcha: true } });
+          return;
+        }
+        const clicked = frames.find((f) => f.state === 'clicked_submit');
+        if (clicked) {
+          sendResponse({ ok: true, result: clicked });
+          return;
+        }
+        sendResponse({ ok: true, result: { state: 'no_submit_button' } });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
   }
 
   if (msg?.action === 'ROLECRAFT_DOWNLOAD_AND_UPLOAD_CV') {

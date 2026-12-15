@@ -1,7 +1,8 @@
 (() => {
-  const EXT_VERSION = '1.2.2';
+  const EXT_VERSION = '1.3.0';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
   const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
+  const LIVE_COMPANY_POSTS_KEY = 'rolecraft.live_company_posts.v1';
 
   function normText(s) {
     return String(s || '')
@@ -13,6 +14,21 @@
   function extractJobId(url) {
     const m = String(url || '').match(/\/jobs\/view\/(?:[^/?#]*?-)?(\d{7,15})|[?&]currentJobId=(\d{7,15})/);
     return m ? m[1] || m[2] || '' : '';
+  }
+
+  function normalizeJobUrlKey(url) {
+    try {
+      const u = new URL(String(url || '').trim());
+      u.hash = '';
+      u.searchParams.delete('rc_auto_attach');
+      u.searchParams.delete('rc_company_apply');
+      u.searchParams.delete('utm_source');
+      u.searchParams.delete('utm_medium');
+      u.searchParams.delete('utm_campaign');
+      return `${u.hostname.toLowerCase()}${u.pathname.replace(/\/+$/, '').toLowerCase()}${u.search}`;
+    } catch {
+      return '';
+    }
   }
 
   function syncVaultFromLocalStorage() {
@@ -50,17 +66,38 @@
 
   function syncLivePostsFromExtensionStorage() {
     try {
-      chrome.storage.local.get(['rolecraftLiveLinkedInPosts'], (res) => {
-        if (chrome.runtime.lastError) return;
-        const livePosts = Array.isArray(res?.rolecraftLiveLinkedInPosts)
-          ? res.rolecraftLiveLinkedInPosts
-          : [];
-        if (livePosts.length === 0) return;
-        window.localStorage.setItem(LIVE_POSTS_KEY, JSON.stringify(livePosts.slice(0, 200)));
-        window.dispatchEvent(
-          new CustomEvent('ROLECRAFT_LIVE_POSTS_SYNCED', { detail: { count: livePosts.length } }),
-        );
-      });
+      chrome.storage.local.get(
+        ['rolecraftLiveLinkedInPosts', 'rolecraftLiveCompanyPosts'],
+        (res) => {
+          if (chrome.runtime.lastError) return;
+          const livePosts = Array.isArray(res?.rolecraftLiveLinkedInPosts)
+            ? res.rolecraftLiveLinkedInPosts
+            : [];
+          if (livePosts.length > 0) {
+            window.localStorage.setItem(LIVE_POSTS_KEY, JSON.stringify(livePosts.slice(0, 200)));
+            window.dispatchEvent(
+              new CustomEvent('ROLECRAFT_LIVE_POSTS_SYNCED', {
+                detail: { count: livePosts.length },
+              }),
+            );
+          }
+
+          const companyPosts = Array.isArray(res?.rolecraftLiveCompanyPosts)
+            ? res.rolecraftLiveCompanyPosts
+            : [];
+          if (companyPosts.length > 0) {
+            window.localStorage.setItem(
+              LIVE_COMPANY_POSTS_KEY,
+              JSON.stringify(companyPosts.slice(0, 200)),
+            );
+            window.dispatchEvent(
+              new CustomEvent('ROLECRAFT_COMPANY_POSTS_SYNCED', {
+                detail: { count: companyPosts.length },
+              }),
+            );
+          }
+        },
+      );
     } catch {
       // Ignore
     }
@@ -98,11 +135,14 @@
             const incoming = syncedList[i];
             if (!incoming || !incoming.job_title) continue;
             const inJobId = extractJobId(incoming.job_url);
+            const inUrlKey = normalizeJobUrlKey(incoming.job_url);
             const matchIdx = existingApps.findIndex((a) => {
               if (!a) return false;
               if (a.id && incoming.id && a.id === incoming.id) return true;
               const aJobId = extractJobId(a.job_url);
               if (inJobId && aJobId && inJobId === aJobId) return true;
+              const aUrlKey = normalizeJobUrlKey(a.job_url);
+              if (inUrlKey && aUrlKey && inUrlKey === aUrlKey) return true;
               return (
                 normText(a.company_name) === normText(incoming.company_name) &&
                 normText(a.job_title) === normText(incoming.job_title)
@@ -176,8 +216,8 @@
     document.addEventListener('DOMContentLoaded', markBridgeReady, { once: true });
   }
 
-  if (!window.__rolecraftBridgeListenerAttachedV9) {
-    window.__rolecraftBridgeListenerAttachedV9 = true;
+  if (!window.__rolecraftBridgeListenerAttachedV13) {
+    window.__rolecraftBridgeListenerAttachedV13 = true;
 
     window.addEventListener('focus', () => {
       syncVaultFromLocalStorage();
@@ -191,7 +231,7 @@
         if (changes.rolecraftSyncedApplications) {
           syncApplicationsFromExtensionStorage();
         }
-        if (changes.rolecraftLiveLinkedInPosts) {
+        if (changes.rolecraftLiveLinkedInPosts || changes.rolecraftLiveCompanyPosts) {
           syncLivePostsFromExtensionStorage();
         }
       });
@@ -212,24 +252,32 @@
           ...msg.payload,
           stagedAt: Date.now(),
         };
-        chrome.storage.local.set(
-          {
-            rolecraftPendingDraft: payload,
-            rolecraftLatestDraft: payload,
-          },
-          () => {
-            window.postMessage(
-              {
-                type: 'ROLECRAFT_STAGE_ACK',
-                requestId: payload.requestId || '',
-                version: EXT_VERSION,
-                ok: !chrome.runtime.lastError,
-                error: chrome.runtime.lastError?.message || null,
-              },
-              '*',
-            );
-          },
-        );
+        const isCompanySite =
+          payload.mode === 'company_site' ||
+          (payload.job_url && !/(?:^|\.)linkedin\.com/i.test(String(payload.job_url)));
+
+        const storageUpdate = isCompanySite
+          ? {
+              rolecraftPendingCompanyDraft: payload,
+              rolecraftLatestDraft: payload,
+            }
+          : {
+              rolecraftPendingDraft: payload,
+              rolecraftLatestDraft: payload,
+            };
+
+        chrome.storage.local.set(storageUpdate, () => {
+          window.postMessage(
+            {
+              type: 'ROLECRAFT_STAGE_ACK',
+              requestId: payload.requestId || '',
+              version: EXT_VERSION,
+              ok: !chrome.runtime.lastError,
+              error: chrome.runtime.lastError?.message || null,
+            },
+            '*',
+          );
+        });
         return;
       }
 

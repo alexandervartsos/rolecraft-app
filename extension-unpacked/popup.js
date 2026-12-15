@@ -2,6 +2,7 @@ const LIVE_STUDIO_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
 
 const chk = document.getElementById('handsfree-chk');
 const autoSubmitChk = document.getElementById('autosubmit-chk');
+const companyBtn = document.getElementById('company-autofill-btn');
 
 chrome.storage.local.get(
   [
@@ -10,7 +11,7 @@ chrome.storage.local.get(
     'rolecraftHandsFreeEasyApplyV121',
     'rolecraftAutoSubmitEasyApply',
   ],
-  (res) => {
+  async (res) => {
     const connEl = document.getElementById('conn');
     const prof = res?.rolecraftMasterProfile;
     const handsFree = res?.rolecraftHandsFreeEasyApplyV121 === true;
@@ -24,6 +25,16 @@ chrome.storage.local.get(
     } else {
       connEl.className = 'pill warn';
       connEl.textContent = 'Open RoleCraft Browser Studio once to sync your Master CV';
+    }
+
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tabUrl = String(tab?.url || '');
+      if (/(?:^|\.)linkedin\.com/i.test(tabUrl)) {
+        if (companyBtn) companyBtn.style.display = 'none';
+      }
+    } catch {
+      // Ignore
     }
 
     document.getElementById('open-studio-btn').onclick = () => {
@@ -42,18 +53,35 @@ if (autoSubmitChk) {
   };
 }
 
+async function ensureCompanyScriptAndSend(tab, action) {
+  if (!tab?.id) return;
+  const tabUrl = String(tab.url || '');
+  const isLinkedIn = /(?:^|\.)linkedin\.com/i.test(tabUrl);
+  if (!isLinkedIn && /^https?:\/\//i.test(tabUrl)) {
+    try {
+      await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content.css'] });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['career_site.js'] });
+    } catch {
+      // Script may already be active
+    }
+  }
+  chrome.tabs.sendMessage(tab.id, { action });
+  window.close();
+}
+
+if (companyBtn) {
+  companyBtn.onclick = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await ensureCompanyScriptAndSend(tab, 'ROLECRAFT_ACTIVATE_COMPANY_WIDGET');
+  };
+}
+
 document.getElementById('create-new-cv-btn').onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id) {
-    chrome.tabs.sendMessage(tab.id, { action: 'ROLECRAFT_CREATE_NEW_TAILORED_CV' });
-    window.close();
-  }
+  await ensureCompanyScriptAndSend(tab, 'ROLECRAFT_CREATE_NEW_TAILORED_CV');
 };
 
 document.getElementById('autofill-btn').onclick = async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab?.id) {
-    chrome.tabs.sendMessage(tab.id, { action: 'ROLECRAFT_TRIGGER_AUTOFILL' });
-    window.close();
-  }
+  await ensureCompanyScriptAndSend(tab, 'ROLECRAFT_TRIGGER_AUTOFILL');
 };

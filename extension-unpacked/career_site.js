@@ -1,0 +1,1432 @@
+(() => {
+  // Run widget orchestration only in top frame; background.js pierces all cross-origin ATS iframes via allFrames: true!
+  if (window !== window.top) return;
+  if (window.__rolecraftCareerSiteAgentLoadedV13) return;
+  window.__rolecraftCareerSiteAgentLoadedV13 = true;
+
+  const hostLower = (window.location.hostname || '').toLowerCase();
+  if (
+    /(?:^|\.)linkedin\.com$/i.test(hostLower) ||
+    hostLower === 'alexandervartsos.github.io' ||
+    hostLower === '127.0.0.1' ||
+    hostLower === 'localhost'
+  ) {
+    return;
+  }
+
+  const EXT_VERSION = '1.3.0';
+
+  const ATS_HOST_PATTERNS = [
+    { re: /greenhouse\.io$/i, name: 'Greenhouse' },
+    { re: /lever\.co$/i, name: 'Lever' },
+    { re: /ashbyhq\.com$/i, name: 'Ashby' },
+    { re: /myworkdayjobs\.com$|workday\.com$/i, name: 'Workday' },
+    { re: /workable\.com$/i, name: 'Workable' },
+    { re: /smartrecruiters\.com$/i, name: 'SmartRecruiters' },
+    { re: /teamtailor\.com$/i, name: 'Teamtailor' },
+    { re: /personio\.(?:com|de)$/i, name: 'Personio' },
+    { re: /pinpointhq\.com$/i, name: 'Pinpoint' },
+    { re: /bamboohr\.com$/i, name: 'BambooHR' },
+    { re: /recruitee\.com$/i, name: 'Recruitee' },
+    { re: /rippling\.com$/i, name: 'Rippling' },
+    { re: /icims\.com$/i, name: 'iCIMS' },
+    { re: /taleo\.net$/i, name: 'Taleo' },
+    { re: /successfactors\.(?:com|eu)$/i, name: 'SAP SuccessFactors' },
+    { re: /breezy\.hr$/i, name: 'BreezyHR' },
+    { re: /applytojob\.com$|jazzhr\.com$/i, name: 'JazzHR' },
+    { re: /oleeo\.com$/i, name: 'Oleeo' },
+    { re: /tribepad\.com$/i, name: 'Tribepad' },
+    { re: /jobvite\.com$/i, name: 'Jobvite' },
+    { re: /eightfold\.ai$/i, name: 'Eightfold' },
+    { re: /avature\.net$/i, name: 'Avature' },
+  ];
+
+  const STOP_WORDS = new Set([
+    'the', 'and', 'for', 'with', 'you', 'your', 'our', 'are', 'will', 'this', 'that', 'from', 'have',
+    'has', 'not', 'but', 'all', 'can', 'who', 'what', 'when', 'where', 'why', 'how', 'into', 'within',
+    'across', 'about', 'role', 'team', 'work', 'working', 'company', 'business', 'experience', 'years',
+  ]);
+
+  let manualActivationForced = false;
+  let widgetActive = false;
+  let minimized = false;
+  let busy = false;
+  let showRoleEditor = false;
+  let roleTitleOverride = '';
+  let companyNameOverride = '';
+  let autoSubmitEnabled = true;
+  let syncedCandidateName = '';
+  let activeJobCache = null;
+  let cachedPackage = null;
+  let statusTone = 'ok';
+  let statusText = 'Ready to Tailor CV & Auto-Fill this Company Career Page.';
+  const aiAttemptedQuestionKeys = new Set();
+  const trackerLoggedKeys = new Set();
+  let autoRunExecutedForUrl = '';
+
+  function normStr(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function cleanPageUrl(rawUrl) {
+    try {
+      const u = new URL(String(rawUrl || window.location.href));
+      u.hash = '';
+      u.searchParams.delete('rc_company_apply');
+      u.searchParams.delete('rc_auto_attach');
+      return u.toString();
+    } catch {
+      return String(rawUrl || window.location.href).split('#')[0];
+    }
+  }
+
+  function detectKnownAtsFromHost(h) {
+    for (const entry of ATS_HOST_PATTERNS) {
+      if (entry.re.test(h)) return entry.name;
+    }
+    return '';
+  }
+
+  function hasSchemaOrgJobPosting() {
+    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+    for (const s of scripts) {
+      const txt = s.textContent || '';
+      if (/"@type"\s*:\s*(?:\[\s*)?"JobPosting"/i.test(txt)) return true;
+    }
+    return false;
+  }
+
+  function hasEmbeddedAtsIframe() {
+    const iframes = document.querySelectorAll('iframe[src]');
+    for (const ifr of iframes) {
+      const src = (ifr.getAttribute('src') || '').toLowerCase();
+      if (
+        /greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|myworkdayjobs\.com|smartrecruiters\.com|teamtailor\.com|personio\.|pinpointhq\.com|bamboohr\.com|recruitee\.com|breezy\.hr|applytojob\.com|icims\.com/.test(
+          src,
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function doesPendingCompanyDraftMatchPage(draft) {
+    if (!draft || !draft.pdf_base64) return false;
+    const ageMs = Date.now() - Number(draft.stagedAt || 0);
+    if (ageMs > 15 * 60 * 1000) return false;
+    if (
+      window.location.hash.includes('rc_company_apply=1') ||
+      window.location.search.includes('rc_company_apply=1')
+    ) {
+      return true;
+    }
+    if (draft.job_url) {
+      try {
+        const target = new URL(draft.job_url);
+        if (
+          target.hostname.toLowerCase() === hostLower &&
+          target.pathname.replace(/\/+$/, '') === window.location.pathname.replace(/\/+$/, '')
+        ) {
+          return true;
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    const compSlug = normStr(draft.company_name).replace(/\s+/g, '');
+    if (compSlug.length >= 4 && hostLower.replace(/[^a-z0-9]/g, '').includes(compSlug)) {
+      return true;
+    }
+    return false;
+  }
+
+  function shouldActivateCareerAgent(pendingDraft) {
+    if (manualActivationForced) return true;
+    if (
+      window.location.hash.includes('rc_company_apply=1') ||
+      window.location.search.includes('rc_company_apply=1')
+    ) {
+      return true;
+    }
+    if (doesPendingCompanyDraftMatchPage(pendingDraft)) return true;
+    if (hasSchemaOrgJobPosting()) return true;
+    if (hasEmbeddedAtsIframe()) return true;
+
+    const knownAts = detectKnownAtsFromHost(hostLower);
+    const path = window.location.pathname || '/';
+    if (knownAts && path.length > 1) return true;
+
+    const isCareerDomainOrPath =
+      /^(?:careers?|jobs?|apply|talent|vacancies|join|work)\./i.test(hostLower) ||
+      /\/(?:careers?|jobs?|vacanc(?:y|ies)|openings?|positions?|opportunities|work-with-us|join-us|recruitment|apply)(?:\/|$|-)/i.test(
+        path,
+      );
+
+    if (!isCareerDomainOrPath) return false;
+
+    const hasFileUpload = document.querySelectorAll('input[type="file"]').length > 0;
+    if (hasFileUpload) return true;
+
+    const bodySample = (document.body?.innerText || '').slice(0, 9000).toLowerCase();
+    let jdSignalHits = 0;
+    for (const kw of [
+      'responsibilities',
+      'requirements',
+      'qualifications',
+      'about the role',
+      'what you will do',
+      'what we are looking for',
+      'apply for this',
+      'upload your cv',
+      'upload resume',
+      'attach resume',
+      'submit application',
+    ]) {
+      if (bodySample.includes(kw)) jdSignalHits++;
+    }
+    return jdSignalHits >= 2;
+  }
+
+  function sanitizeFilenameSegment(raw, maxLen = 44) {
+    return String(raw || '')
+      .replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ')
+      .replace(/[^A-Za-z0-9&+'’-]+/g, ' ')
+      .trim()
+      .slice(0, maxLen)
+      .trim();
+  }
+
+  function compactPersonName(fullName) {
+    const tokens = String(fullName || '')
+      .replace(/[^A-Za-z0-9\s'-]+/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (tokens.length === 0) return 'Candidate';
+    return tokens
+      .map((t) => t.charAt(0).toUpperCase() + t.slice(1))
+      .join('')
+      .replace(/[^A-Za-z0-9]/g, '');
+  }
+
+  function buildCompanyUserCvFilename(candidateName, jobTitle, companyName) {
+    const cleanCompany = sanitizeFilenameSegment(companyName, 44);
+    const cleanRole = sanitizeFilenameSegment(jobTitle, 44);
+    const baseLabel =
+      cleanCompany && !/^(?:hiring company|employer|company|unknown)$/i.test(cleanCompany)
+        ? cleanCompany
+        : cleanRole || 'Tailored';
+    const userCompact = compactPersonName(candidateName);
+    return `${baseLabel}_${userCompact}_CV.pdf`;
+  }
+
+  function buildCompanyUserCoverLetterFilename(candidateName, jobTitle, companyName) {
+    return buildCompanyUserCvFilename(candidateName, jobTitle, companyName).replace(
+      /_CV\.pdf$/i,
+      '_CoverLetter.pdf',
+    );
+  }
+
+  // Minimal Pure-JS Multi-Page WinAnsi PDF Compiler (Helvetica + Bold, clean ATS text layer, zero external deps)
+  function compileMarkdownToPdfBase64(markdownText) {
+    const toWinAnsi = (str) =>
+      String(str || '')
+        .replace(/\u2013|\u2014/g, '-')
+        .replace(/\u2018|\u2019/g, "'")
+        .replace(/\u201c|\u201d/g, '"')
+        .replace(/\u2022|\u00b7/g, '-')
+        .replace(/£/g, '\xa3')
+        .replace(/[^\x20-\x7e\xa3]/g, ' ');
+
+    const escPdf = (s) =>
+      toWinAnsi(s)
+        .replace(/\\/g, '\\\\')
+        .replace(/\(/g, '\\(')
+        .replace(/\)/g, '\\)');
+
+    const wrapLine = (text, maxChars) => {
+      const words = text.split(/\s+/).filter(Boolean);
+      if (words.length === 0) return [''];
+      const lines = [];
+      let cur = words[0];
+      for (let i = 1; i < words.length; i++) {
+        if (cur.length + 1 + words[i].length <= maxChars) {
+          cur += ' ' + words[i];
+        } else {
+          lines.push(cur);
+          cur = words[i];
+        }
+      }
+      lines.push(cur);
+      return lines;
+    };
+
+    const rawLines = String(markdownText || '').split(/\r?\n/);
+    const styledLines = [];
+
+    for (const raw of rawLines) {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        styledLines.push({ text: '', font: 'F1', size: 10, leading: 8 });
+        continue;
+      }
+      if (trimmed.startsWith('# ')) {
+        const clean = trimmed.replace(/^#\s+/, '').replace(/\*\*/g, '');
+        for (const wl of wrapLine(clean, 62)) {
+          styledLines.push({ text: wl, font: 'F2', size: 16, leading: 21 });
+        }
+      } else if (trimmed.startsWith('## ')) {
+        styledLines.push({ text: '', font: 'F1', size: 6, leading: 6 });
+        const clean = trimmed.replace(/^##\s+/, '').replace(/\*\*/g, '').toUpperCase();
+        for (const wl of wrapLine(clean, 78)) {
+          styledLines.push({ text: wl, font: 'F2', size: 11, leading: 16 });
+        }
+      } else if (trimmed.startsWith('### ')) {
+        const clean = trimmed.replace(/^###\s+/, '').replace(/\*\*/g, '');
+        for (const wl of wrapLine(clean, 84)) {
+          styledLines.push({ text: wl, font: 'F2', size: 10.5, leading: 14.5 });
+        }
+      } else if (/^[-*•]\s+/.test(trimmed)) {
+        const clean = trimmed.replace(/^[-*•]\s+/, '').replace(/\*\*/g, '');
+        const wrapped = wrapLine(clean, 86);
+        wrapped.forEach((wl, idx) => {
+          styledLines.push({
+            text: idx === 0 ? `- ${wl}` : `  ${wl}`,
+            font: 'F1',
+            size: 10,
+            leading: 13.8,
+          });
+        });
+      } else {
+        const isBoldLine = /^\*\*[^*]+\*\*$/.test(trimmed);
+        const clean = trimmed.replace(/\*\*/g, '');
+        for (const wl of wrapLine(clean, 88)) {
+          styledLines.push({
+            text: wl,
+            font: isBoldLine ? 'F2' : 'F1',
+            size: 10,
+            leading: 13.8,
+          });
+        }
+      }
+    }
+
+    const pages = [];
+    let curPage = [];
+    let y = 792;
+    const bottomMargin = 48;
+
+    for (const item of styledLines) {
+      if (y - item.leading < bottomMargin) {
+        pages.push(curPage);
+        curPage = [];
+        y = 792;
+      }
+      curPage.push({ ...item, y });
+      y -= item.leading;
+    }
+    if (curPage.length > 0 || pages.length === 0) pages.push(curPage);
+
+    const objects = [];
+    objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj');
+    const fontRegularId = 3;
+    const fontBoldId = 4;
+    const firstPageObjId = 5;
+    const pageObjIds = pages.map((_, idx) => firstPageObjId + idx * 2);
+
+    objects.push(
+      `2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pages.length} >>\nendobj`,
+    );
+    objects.push(
+      '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj',
+    );
+    objects.push(
+      '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj',
+    );
+
+    pages.forEach((pLines, idx) => {
+      const pageId = firstPageObjId + idx * 2;
+      const contentId = pageId + 1;
+      const cmds = ['BT'];
+      for (const ln of pLines) {
+        if (!ln.text) continue;
+        cmds.push(`/${ln.font} ${ln.size} Tf`);
+        cmds.push(`1 0 0 1 48 ${ln.y.toFixed(1)} Tm`);
+        cmds.push(`(${escPdf(ln.text)}) Tj`);
+      }
+      cmds.push('ET');
+      const stream = cmds.join('\n');
+      objects.push(
+        `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontRegularId} 0 R /F2 ${fontBoldId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj`,
+      );
+      objects.push(
+        `${contentId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj`,
+      );
+    });
+
+    let pdf = '%PDF-1.4\n';
+    const offsets = [0];
+    for (const obj of objects) {
+      offsets.push(pdf.length);
+      pdf += obj + '\n';
+    }
+    const xrefStart = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i < offsets.length; i++) {
+      pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+    }
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+
+    let binary = '';
+    for (let i = 0; i < pdf.length; i++) {
+      binary += String.fromCharCode(pdf.charCodeAt(i) & 0xff);
+    }
+    return window.btoa(binary);
+  }
+
+  function extractRecentWorkContext(masterCvText, headline) {
+    const lines = String(masterCvText || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    let recentRoleTitle = String(headline || '').split('|')[0].trim();
+    let recentCompany = '';
+    for (const ln of lines) {
+      const pipeMatch = ln.replace(/^#+\s*|\*\*/g, '').match(/^([^|–—-]{3,55})\s+[|–—-]\s+([^|–—-]{2,55})/);
+      if (pipeMatch && /\b(manager|executive|engineer|lead|director|specialist|analyst|consultant|developer|head|officer|coordinator)\b/i.test(pipeMatch[1])) {
+        if (!recentRoleTitle) recentRoleTitle = pipeMatch[1].trim();
+        recentCompany = pipeMatch[2].replace(/\b(?:19|20)\d{2}.*$/, '').trim();
+        if (recentCompany) break;
+      }
+    }
+    return {
+      recentRoleTitle: recentRoleTitle || 'Senior Professional',
+      recentCompany,
+    };
+  }
+
+  function buildTailoredPackageFromProfile(profile, job) {
+    const fullName = String(profile?.full_name || 'Candidate').trim();
+    const parts = fullName.split(/\s+/).filter(Boolean);
+    const firstName = parts[0] || fullName;
+    const lastName = parts.slice(1).join(' ') || parts[0] || '';
+    const jobTitle = roleTitleOverride.trim() || job.job_title || 'Target Role';
+    const companyName = companyNameOverride.trim() || job.company_name || 'Hiring Company';
+    const masterCv = String(profile?.master_cv_text || '').trim();
+    const jdLower = String(job.job_description || '').toLowerCase();
+
+    const profileSkills = Array.isArray(profile?.core_skills) ? profile.core_skills : [];
+    const matchingSkills = profileSkills.filter((sk) => jdLower.includes(String(sk).toLowerCase()));
+    const topSkills = matchingSkills.length > 0 ? matchingSkills : profileSkills.slice(0, 8);
+    const matchScore = Math.min(
+      96,
+      Math.max(72, 70 + Math.min(24, matchingSkills.length * 4)),
+    );
+
+    const contactParts = [
+      profile?.location,
+      profile?.email,
+      profile?.phone,
+      profile?.links?.linkedin,
+      profile?.links?.github || profile?.links?.portfolio,
+    ].filter((x) => x && String(x).trim());
+
+    const recentCtx = extractRecentWorkContext(masterCv, profile?.headline);
+    const execSummary =
+      profile?.summary && profile.summary.trim().length > 40
+        ? profile.summary.trim()
+        : `Results-driven ${recentCtx.recentRoleTitle} bringing proven commercial, operational, and stakeholder delivery experience${
+            topSkills.length > 0 ? ` across ${topSkills.slice(0, 5).join(', ')}` : ''
+          }.`;
+
+    // Strip duplicate top contact header lines from master_cv_text if already rendered cleanly
+    const strippedBody = masterCv
+      .split(/\r?\n/)
+      .filter((ln, idx) => {
+        if (idx < 4 && normStr(ln) === normStr(fullName)) return false;
+        return true;
+      })
+      .join('\n')
+      .trim();
+
+    const cvMarkdown = [
+      `# ${fullName}`,
+      contactParts.join(' | '),
+      '',
+      '## EXECUTIVE SUMMARY',
+      execSummary,
+      '',
+      topSkills.length > 0 ? `## CORE COMPETENCIES\n${topSkills.join(' • ')}\n` : '',
+      strippedBody,
+    ]
+      .filter((s) => s !== '')
+      .join('\n\n');
+
+    const coverLetterText = [
+      `Dear Hiring Team at ${companyName},`,
+      '',
+      `I am writing to apply for the ${jobTitle} position at ${companyName}. ${execSummary}`,
+      '',
+      topSkills.length > 0
+        ? `My background aligns directly with your requirements across ${topSkills.slice(0, 5).join(', ')}, combining disciplined execution, proactive stakeholder communication, and measurable outcomes.`
+        : 'My background combines disciplined execution, proactive stakeholder communication, and measurable commercial outcomes.',
+      '',
+      `Thank you for considering my application. I would welcome the opportunity to discuss how I can contribute to ${companyName}.`,
+      '',
+      'Kind regards,',
+      fullName,
+      [profile?.email, profile?.phone].filter(Boolean).join(' | '),
+    ].join('\n');
+
+    const coverLetterMarkdown = [
+      `# ${fullName}`,
+      contactParts.join(' | '),
+      '',
+      `${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`,
+      '',
+      `**Re: Application for ${jobTitle} — ${companyName}**`,
+      '',
+      coverLetterText,
+    ].join('\n');
+
+    const pdfFilename = buildCompanyUserCvFilename(fullName, jobTitle, companyName);
+    const coverLetterFilename = buildCompanyUserCoverLetterFilename(fullName, jobTitle, companyName);
+
+    return {
+      mode: 'company_site',
+      job_title: jobTitle,
+      company_name: companyName,
+      job_url: cleanPageUrl(window.location.href),
+      job_description: job.job_description || '',
+      ats_platform: job.ats_platform || 'Company Career Site',
+      match_score: matchScore,
+      matching_skills: matchingSkills,
+      missing_keywords: [],
+      executive_summary: execSummary,
+      tailored_cv_markdown: cvMarkdown,
+      cover_letter: coverLetterText,
+      pdf_filename: pdfFilename,
+      pdf_base64: compileMarkdownToPdfBase64(cvMarkdown),
+      cover_letter_filename: coverLetterFilename,
+      cover_letter_pdf_base64: compileMarkdownToPdfBase64(coverLetterMarkdown),
+      profile_context: recentCtx,
+      fields: {
+        full_name: fullName,
+        first_name: firstName,
+        last_name: lastName,
+        email: profile?.email || '',
+        phone: profile?.phone || '',
+        location: profile?.location || 'United Kingdom',
+        headline: profile?.headline || recentCtx.recentRoleTitle,
+        current_company: recentCtx.recentCompany,
+        current_title: recentCtx.recentRoleTitle,
+        linkedin: profile?.links?.linkedin || '',
+        github: profile?.links?.github || '',
+        portfolio: profile?.links?.portfolio || '',
+        website: profile?.links?.website || profile?.links?.other || '',
+        work_authorization:
+          profile?.common_answers?.work_authorization ||
+          'Authorized to work in the United Kingdom without sponsorship',
+        salary_expectations: profile?.common_answers?.salary_expectations || '',
+        notice_period: profile?.common_answers?.notice_period || '4 weeks',
+        years_of_experience: profile?.common_answers?.years_of_experience || '5',
+      },
+      question_answers: [],
+      custom_qa: profile?.common_answers?.custom_qa || [],
+      engine: 'local_ats',
+    };
+  }
+
+  async function tryGeminiTailorUpgrade(profile, job, aiSettings, basePkg) {
+    const apiKey = String(aiSettings?.apiKeyOverride || '').trim();
+    if (!apiKey || !job?.job_description || job.job_description.length < 120) return null;
+    const model = String(aiSettings?.model || 'gemini-2.5-flash').trim();
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 7500);
+      const prompt = `Tailor the candidate's Master CV truthfully for "${basePkg.job_title}" at "${basePkg.company_name}".
+STRICT RULES:
+1. NEVER invent employers, job titles, dates, degrees, metrics, or skills not in the Master CV.
+2. Start CV markdown strictly with "# ${basePkg.fields.full_name}" followed by contact line — do NOT include "Target Role:" in the CV header.
+3. Reorder and sharpen real bullets from the Master CV to highlight evidence matching this Job Description.
+4. Write a concise, natural 3-paragraph cover letter tailored to ${basePkg.company_name}.
+
+Master CV:
+${String(profile?.master_cv_text || '').slice(0, 7500)}
+
+Job Description:
+${String(job.job_description || '').slice(0, 6500)}
+
+Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover_letter": "...", "match_score": 88, "matching_skills": ["..."] }`;
+
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.15, responseMimeType: 'application/json' },
+          }),
+          signal: controller.signal,
+        },
+      );
+      window.clearTimeout(timer);
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      const textPart =
+        (data?.candidates?.[0]?.content?.parts || []).find((p) => !p.thought && p.text)?.text || '';
+      if (!textPart) return null;
+      const parsed = JSON.parse(textPart.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim());
+      if (!parsed?.tailored_cv_markdown || parsed.tailored_cv_markdown.length < 200) return null;
+
+      const coverText = String(parsed.cover_letter || basePkg.cover_letter).trim();
+      const coverMd = `# ${basePkg.fields.full_name}\n${[profile?.location, profile?.email, profile?.phone].filter(Boolean).join(' | ')}\n\n**Re: Application for ${basePkg.job_title} — ${basePkg.company_name}**\n\n${coverText}`;
+
+      return {
+        ...basePkg,
+        executive_summary: String(parsed.executive_summary || basePkg.executive_summary),
+        tailored_cv_markdown: String(parsed.tailored_cv_markdown),
+        cover_letter: coverText,
+        match_score: Number(parsed.match_score) || basePkg.match_score,
+        matching_skills: Array.isArray(parsed.matching_skills)
+          ? parsed.matching_skills
+          : basePkg.matching_skills,
+        pdf_base64: compileMarkdownToPdfBase64(parsed.tailored_cv_markdown),
+        cover_letter_pdf_base64: compileMarkdownToPdfBase64(coverMd),
+        engine: 'gemini',
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async function solveCustomCompanyQuestions(unansweredQuestions, pkg) {
+    if (!Array.isArray(unansweredQuestions) || unansweredQuestions.length === 0 || !pkg) return [];
+    for (const q of unansweredQuestions) {
+      if (q?.key) aiAttemptedQuestionKeys.add(q.key);
+    }
+
+    const stored = await new Promise((resolve) =>
+      chrome.storage.local.get(['rolecraftMasterProfile', 'rolecraftAiSettings'], resolve),
+    );
+    const profile = stored?.rolecraftMasterProfile || {};
+    const aiSettings = stored?.rolecraftAiSettings || {};
+    const apiKey = String(aiSettings?.apiKeyOverride || '').trim();
+    const model = String(aiSettings?.model || 'gemini-2.5-flash').trim();
+    const masterCv = String(profile.master_cv_text || '');
+    const corpusLower = [
+      profile.headline || '',
+      profile.summary || '',
+      (profile.core_skills || []).join(' '),
+      masterCv,
+      pkg.executive_summary || '',
+    ]
+      .join('\n')
+      .toLowerCase();
+
+    const defaultYears =
+      (String(profile.common_answers?.years_of_experience || '5').match(/\d+/) || ['5'])[0];
+    const recentRole = pkg.profile_context?.recentRoleTitle || profile.headline || 'Specialist';
+
+    const aiAnswerByKey = new Map();
+    if (apiKey) {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 6000);
+        const prompt = `Answer these company job application questions truthfully on behalf of ${pkg.fields?.full_name || 'the candidate'} applying for "${pkg.job_title}" at "${pkg.company_name}".
+RULES:
+1. Be 100% truthful to the Master CV below. Never fabricate employers, degrees, or unverified claims.
+2. For kind="select" or kind="radio", "answer" MUST match one option in "options".
+3. For kind="number", "answer" MUST be digits only.
+4. For kind="text" or kind="textarea", write a concise 1-2 sentence factual answer grounded in the candidate's real achievements.
+
+Profile:
+- Location: ${pkg.fields?.location || 'United Kingdom'}
+- Work Authorization: ${pkg.fields?.work_authorization}
+- Salary Expectations: ${pkg.fields?.salary_expectations || 'Competitive'}
+- Notice Period: ${pkg.fields?.notice_period || '4 weeks'}
+- Master CV:
+${masterCv.slice(0, 6000)}
+
+Questions:
+${JSON.stringify(unansweredQuestions)}
+
+Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
+
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+            }),
+            signal: controller.signal,
+          },
+        );
+        window.clearTimeout(timer);
+        if (resp.ok) {
+          const data = await resp.json();
+          const textPart =
+            (data?.candidates?.[0]?.content?.parts || []).find((p) => !p.thought && p.text)?.text || '';
+          if (textPart) {
+            const parsed = JSON.parse(textPart.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim());
+            for (const item of parsed?.answers || []) {
+              if (item?.key && String(item.answer || '').trim()) {
+                aiAnswerByKey.set(String(item.key), String(item.answer).trim());
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback to deterministic Master-CV solver below
+      }
+    }
+
+    const solved = [];
+    for (const q of unansweredQuestions) {
+      if (!q?.question) continue;
+      let answer = aiAnswerByKey.get(q.key) || '';
+      const qLow = q.question.toLowerCase();
+      const opts = Array.isArray(q.options) ? q.options : [];
+
+      if (q.kind === 'select' || q.kind === 'radio') {
+        if (answer && opts.length > 0) {
+          answer =
+            opts.find((o) => normStr(o) === normStr(answer)) ||
+            opts.find((o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o))) ||
+            '';
+        }
+        if (!answer && opts.length > 0) {
+          const isNegGood = /\b(sponsorship|require.*visa|criminal|convict|sanction|conflict of interest)\b/i.test(qLow);
+          if (isNegGood) {
+            answer = opts.find((o) => /^no\b/i.test(o.trim())) || opts[0];
+          } else {
+            answer =
+              opts.find((o) => /^yes\b|authorized|fluent|native|company website|direct/i.test(o.trim())) ||
+              opts.find((o) => {
+                const toks = o.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 4 && !STOP_WORDS.has(t));
+                return toks.some((tk) => corpusLower.includes(tk));
+              }) ||
+              opts[0];
+          }
+        }
+      } else if (q.kind === 'number') {
+        answer = (answer.replace(/,/g, '').match(/\d+/) || [''])[0];
+        if (!answer) {
+          if (/salary|compensation|pay|ote/i.test(qLow)) {
+            const rawSal = String(pkg.fields?.salary_expectations || '45000').replace(/,/g, '');
+            const km = rawSal.match(/(\d+(?:\.\d+)?)\s*k\b/i);
+            answer = km ? String(Math.round(parseFloat(km[1]) * 1000)) : (rawSal.match(/\d+/) || ['45000'])[0];
+          } else if (/notice/i.test(qLow)) {
+            answer = (String(pkg.fields?.notice_period || '4').match(/\d+/) || ['4'])[0];
+          } else {
+            answer = defaultYears;
+          }
+        }
+      } else if (!answer) {
+        if (/why|motivat|interest|attract|join/i.test(qLow)) {
+          answer = `The ${pkg.job_title} role at ${pkg.company_name} aligns directly with my track record as a ${recentRole}, combining structured stakeholder management, commercial ownership, and reliable operational delivery.`;
+        } else if (/right to work|visa|eligib|authori/i.test(qLow)) {
+          answer = pkg.fields?.work_authorization || 'Authorized to work in the United Kingdom without sponsorship.';
+        } else if (/location|commute|hybrid|remote|relocat/i.test(qLow)) {
+          answer = `Based in ${pkg.fields?.location || 'the United Kingdom'} with full right to work and flexibility for hybrid, remote, or on-site collaboration.`;
+        } else {
+          answer = pkg.executive_summary || `Experienced ${recentRole} with ${defaultYears}+ years of commercial and operational delivery.`;
+        }
+      }
+
+      if (answer) {
+        solved.push({
+          question: q.question,
+          answer,
+          rationale: aiAnswerByKey.has(q.key) ? 'Gemini 2.5 Flash (Master CV Grounded)' : 'Master CV Context Solver',
+        });
+      }
+    }
+
+    if (solved.length > 0) {
+      const merged = [...(Array.isArray(pkg.question_answers) ? pkg.question_answers : [])];
+      for (const item of solved) {
+        const idx = merged.findIndex((x) => normStr(x.question) === normStr(item.question));
+        if (idx >= 0) merged[idx] = item;
+        else merged.push(item);
+      }
+      pkg.question_answers = merged;
+    }
+    return solved;
+  }
+
+  async function scrapeCompanyJobMultiFrame() {
+    try {
+      const resp = await chrome.runtime.sendMessage({ action: 'ROLECRAFT_COMPANY_SITE_SCRAPE' });
+      if (resp?.ok && resp.job) {
+        activeJobCache = {
+          ...resp.job,
+          job_url: cleanPageUrl(window.location.href),
+        };
+        void syncLiveCompanyPostToStorage(activeJobCache);
+        return activeJobCache;
+      }
+    } catch {
+      // Fallback to local top-frame scrape
+    }
+    const fallbackTitle =
+      document.querySelector('h1')?.textContent?.replace(/\s+/g, ' ').trim() ||
+      document.title.split(/[|\-–—]/)[0]?.trim() ||
+      'Company Career Role';
+    const cleanHost = hostLower.replace(/^(?:www|careers|jobs|apply|talent)\./i, '').split('.')[0];
+    const fallbackCompany = cleanHost
+      ? cleanHost.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+      : 'Hiring Company';
+    activeJobCache = {
+      job_title: fallbackTitle,
+      company_name: fallbackCompany,
+      location: '',
+      salary_indication: '',
+      work_mode: 'Unspecified',
+      ats_platform: detectKnownAtsFromHost(hostLower) || 'Company Career Site',
+      job_url: cleanPageUrl(window.location.href),
+      job_description: (document.body?.innerText || '').slice(0, 10000),
+    };
+    return activeJobCache;
+  }
+
+  async function syncLiveCompanyPostToStorage(job) {
+    if (!job || !job.job_title || (job.job_description || '').length < 160) return;
+    if (/^(?:company career role|careers|jobs)$/i.test(job.job_title)) return;
+    try {
+      const stored = await new Promise((resolve) =>
+        chrome.storage.local.get(['rolecraftLiveCompanyPosts'], resolve),
+      );
+      const prev = Array.isArray(stored?.rolecraftLiveCompanyPosts)
+        ? stored.rolecraftLiveCompanyPosts
+        : [];
+      const urlKey = cleanPageUrl(job.job_url || window.location.href);
+      const record = {
+        job_id: `company-live-${normStr(job.company_name).replace(/\s+/g, '-')}-${normStr(job.job_title).replace(/\s+/g, '-').slice(0, 32)}`,
+        job_title: job.job_title,
+        company_name: job.company_name,
+        location: job.location || 'United Kingdom',
+        salary_indication: job.salary_indication || '',
+        work_mode: job.work_mode || 'Unspecified',
+        ats_platform: job.ats_platform || 'Company Career Site',
+        posted_at: 'Live company page',
+        job_url: urlKey,
+        job_description: String(job.job_description || '').slice(0, 10000),
+        captured_at: new Date().toISOString(),
+      };
+      const next = [record, ...prev.filter((p) => p && cleanPageUrl(p.job_url) !== urlKey)].slice(0, 120);
+      chrome.storage.local.set({ rolecraftLiveCompanyPosts: next });
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  async function recordCompanyApplicationToStudio(pkg, job) {
+    if (!pkg) return;
+    const urlKey = cleanPageUrl(pkg.job_url || window.location.href);
+    const dedupKey = `${normStr(pkg.company_name)}::${normStr(pkg.job_title)}::${urlKey}`;
+    if (trackerLoggedKeys.has(dedupKey)) return;
+    trackerLoggedKeys.add(dedupKey);
+
+    try {
+      const stored = await new Promise((resolve) =>
+        chrome.storage.local.get(['rolecraftSyncedApplications', 'rolecraftMasterProfile'], resolve),
+      );
+      const profile = stored?.rolecraftMasterProfile || null;
+      const nowIso = new Date().toISOString();
+      const jobTitle = pkg.job_title || job?.job_title || 'Company Role';
+      const companyName = pkg.company_name || job?.company_name || 'Hiring Company';
+      const atsName = job?.ats_platform || pkg.ats_platform || 'Company Career Website';
+      const matchScore = Number(pkg.match_score) || 88;
+      const matchingSkills = Array.isArray(pkg.matching_skills) ? pkg.matching_skills : [];
+      const answeredQs = Array.isArray(pkg.question_answers) ? pkg.question_answers : [];
+
+      const trackedRecord = {
+        id: `app-company-${Date.now()}`,
+        profile_id: profile?.id || 'prof-primary-master',
+        profile_name: profile?.name || profile?.full_name || 'Primary Master CV',
+        job_title: jobTitle,
+        company_name: companyName,
+        job_url: urlKey,
+        location: job?.location || pkg.fields?.location || 'United Kingdom',
+        work_mode: job?.work_mode || 'Unspecified',
+        salary_range: job?.salary_indication || '',
+        status: 'applied',
+        outcome: 'pending',
+        match_score: matchScore,
+        job_description_raw: job?.job_description || pkg.job_description || `${jobTitle} at ${companyName}`,
+        analysis: {
+          job_title: jobTitle,
+          company_name: companyName,
+          location: job?.location || pkg.fields?.location || 'United Kingdom',
+          work_mode: job?.work_mode || 'Unspecified',
+          seniority: /\b(head|director|vp|chief|lead|principal|senior)\b/i.test(jobTitle)
+            ? 'Senior'
+            : 'Mid-Senior',
+          salary_indication: job?.salary_indication || 'Not specified',
+          role_summary: (pkg.executive_summary || '').slice(0, 260),
+          key_requirements: matchingSkills.slice(0, 6),
+          hard_skills: matchingSkills,
+          soft_skills: ['Stakeholder Management', 'Commercial Delivery'],
+          ats_keywords: matchingSkills,
+          match_score: matchScore,
+          matching_skills: matchingSkills,
+          missing_keywords: [],
+          strength_highlights: [
+            `Submitted tailored CV (${pkg.pdf_filename}) directly on ${companyName} Career Website (${atsName}).`,
+          ],
+          gap_recommendations: [],
+          engine: pkg.engine === 'gemini' ? 'gemini' : 'local_ats',
+        },
+        tailored: {
+          executive_summary: pkg.executive_summary || '',
+          tailored_cv_markdown: pkg.tailored_cv_markdown || '',
+          cover_letter: pkg.cover_letter || '',
+          screening_questions: answeredQs,
+          optimization_notes: {
+            reordered_highlights: ['Tailored directly to Company Career Website JD'],
+            woven_keywords: matchingSkills,
+            unclaimed_gaps: [],
+          },
+          engine: pkg.engine === 'gemini' ? 'gemini' : 'local_ats',
+        },
+        notes: `Submitted on ${companyName} Career Website (${atsName}) via RoleCraft Auto-Pilot v${EXT_VERSION} (${pkg.pdf_filename}).`,
+        applied_at: nowIso,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+
+      const prevList = Array.isArray(stored?.rolecraftSyncedApplications)
+        ? stored.rolecraftSyncedApplications
+        : [];
+      const existingIdx = prevList.findIndex(
+        (a) =>
+          a &&
+          (cleanPageUrl(a.job_url) === urlKey ||
+            (normStr(a.company_name) === normStr(companyName) &&
+              normStr(a.job_title) === normStr(jobTitle))),
+      );
+      const nextList = [...prevList];
+      if (existingIdx >= 0) {
+        nextList[existingIdx] = {
+          ...nextList[existingIdx],
+          ...trackedRecord,
+          id: nextList[existingIdx].id || trackedRecord.id,
+          created_at: nextList[existingIdx].created_at || nowIso,
+        };
+      } else {
+        nextList.unshift(trackedRecord);
+      }
+
+      await new Promise((resolve) =>
+        chrome.storage.local.set({ rolecraftSyncedApplications: nextList.slice(0, 250) }, resolve),
+      );
+    } catch {
+      // Non-blocking
+    }
+  }
+
+  async function prepareCompanyApplicationPackage(forceFresh = false) {
+    const job = await scrapeCompanyJobMultiFrame();
+    const stored = await new Promise((resolve) =>
+      chrome.storage.local.get(
+        ['rolecraftPendingCompanyDraft', 'rolecraftMasterProfile', 'rolecraftAiSettings'],
+        resolve,
+      ),
+    );
+    const profile = stored?.rolecraftMasterProfile;
+    const pending = stored?.rolecraftPendingCompanyDraft;
+
+    if (
+      !forceFresh &&
+      !roleTitleOverride.trim() &&
+      !companyNameOverride.trim() &&
+      doesPendingCompanyDraftMatchPage(pending)
+    ) {
+      const candName = pending.fields?.full_name || profile?.full_name || 'Candidate';
+      const resolvedCompany =
+        pending.company_name && pending.company_name !== 'Target Company'
+          ? pending.company_name
+          : job.company_name;
+      const resolvedTitle =
+        pending.job_title && pending.job_title !== 'Company Career Posting'
+          ? pending.job_title
+          : job.job_title;
+      const cvFilename = buildCompanyUserCvFilename(candName, resolvedTitle, resolvedCompany);
+      const clFilename = buildCompanyUserCoverLetterFilename(candName, resolvedTitle, resolvedCompany);
+      const recentCtx = extractRecentWorkContext(profile?.master_cv_text, profile?.headline);
+
+      let clBase64 = pending.cover_letter_pdf_base64 || '';
+      if (!clBase64 && pending.cover_letter) {
+        clBase64 = compileMarkdownToPdfBase64(
+          `# ${candName}\n\n**Re: Application for ${resolvedTitle} — ${resolvedCompany}**\n\n${pending.cover_letter}`,
+        );
+      }
+
+      return {
+        ...pending,
+        job_title: resolvedTitle,
+        company_name: resolvedCompany,
+        job_url: cleanPageUrl(window.location.href),
+        job_description: job.job_description || pending.job_description || '',
+        ats_platform: job.ats_platform || 'Company Career Site',
+        pdf_filename: cvFilename,
+        cover_letter_filename: clFilename,
+        cover_letter_pdf_base64: clBase64,
+        profile_context: pending.profile_context || recentCtx,
+        fields: {
+          ...(pending.fields || {}),
+          current_company: pending.fields?.current_company || recentCtx.recentCompany,
+          current_title: pending.fields?.current_title || recentCtx.recentRoleTitle,
+        },
+      };
+    }
+
+    if (!profile?.master_cv_text && !profile?.full_name) {
+      throw new Error(
+        'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Auto-Fill!',
+      );
+    }
+
+    const basePkg = buildTailoredPackageFromProfile(profile, job);
+    const aiPkg = await tryGeminiTailorUpgrade(profile, job, stored?.rolecraftAiSettings, basePkg);
+    return aiPkg || basePkg;
+  }
+
+  async function runCompanySiteAutofillFlow({ forceFreshCv = false, allowAutoSubmit = false } = {}) {
+    if (busy) return;
+    busy = true;
+    statusTone = 'ok';
+    statusText = forceFreshCv
+      ? 'Scanning full Company JD & creating fresh Tailored CV in memory…'
+      : 'Scanning Company Career Page & attaching Tailored CV silently in memory…';
+    renderWidget();
+
+    try {
+      const pkg = await prepareCompanyApplicationPackage(forceFreshCv);
+      cachedPackage = pkg;
+
+      const sendAutofillPass = async (openFormIfClosed, forceReattachFiles) => {
+        const resp = await chrome.runtime.sendMessage({
+          action: 'ROLECRAFT_COMPANY_SITE_AUTOFILL',
+          payload: {
+            pdfBase64: pkg.pdf_base64,
+            pdfFilename: pkg.pdf_filename,
+            coverLetterPdfBase64: pkg.cover_letter_pdf_base64 || '',
+            coverLetterFilename: pkg.cover_letter_filename || '',
+            fields: pkg.fields || {},
+            questionAnswers: pkg.question_answers || [],
+            customQa: pkg.custom_qa || [],
+            profileContext: pkg.profile_context || {},
+            attemptedQuestionKeys: Array.from(aiAttemptedQuestionKeys),
+            coverLetter: pkg.cover_letter || '',
+            openFormIfClosed,
+            forceReattachFiles,
+          },
+        });
+        return resp?.ok ? resp.result : null;
+      };
+
+      let res = await sendAutofillPass(true, forceFreshCv);
+
+      // If Pass 1 clicked an "Apply for this job" reveal button/tab, wait for form/iframe mount and run Pass 2
+      if (res?.state === 'opened_apply_form') {
+        statusText = 'Opened application form — attaching Tailored CV & filling fields…';
+        renderWidget();
+        await new Promise((r) => window.setTimeout(r, 750));
+        res = await sendAutofillPass(false, true);
+      }
+
+      // If custom screening questions were discovered, solve them from Master CV (+ Gemini) and fill them!
+      if (res?.unansweredQuestions?.length > 0) {
+        statusText = `Solving ${res.unansweredQuestions.length} screening question(s) from Master CV…`;
+        renderWidget();
+        const solved = await solveCustomCompanyQuestions(res.unansweredQuestions, pkg);
+        if (solved.length > 0) {
+          const followUp = await sendAutofillPass(false, false);
+          if (followUp) {
+            res = {
+              ...followUp,
+              resumeUploaded: res.resumeUploaded || followUp.resumeUploaded,
+              coverLetterUploaded: res.coverLetterUploaded || followUp.coverLetterUploaded,
+              filledCount: (res.filledCount || 0) + (followUp.filledCount || 0),
+            };
+          }
+        }
+      }
+
+      if (res?.state === 'application_sent_confirmed') {
+        chrome.storage.local.remove('rolecraftPendingCompanyDraft');
+        await recordCompanyApplicationToStudio(pkg, activeJobCache);
+        statusTone = 'ok';
+        statusText = `✓ Application confirmed & synced to RoleCraft Studio Tracker ("${pkg.pdf_filename}")!`;
+        return;
+      }
+
+      if (res?.hasCaptcha) {
+        statusTone = 'warn';
+        statusText = `✓ Attached "${pkg.pdf_filename}" & filled fields! Please complete the human verification (CAPTCHA) and click Submit.`;
+        return;
+      }
+
+      if (allowAutoSubmit && autoSubmitEnabled && (res?.hasForm || res?.resumeUploaded || (res?.filledCount || 0) > 0)) {
+        const subResp = await chrome.runtime.sendMessage({ action: 'ROLECRAFT_COMPANY_SITE_SUBMIT' });
+        const subRes = subResp?.ok ? subResp.result : null;
+        if (subRes?.state === 'captcha_paused') {
+          statusTone = 'warn';
+          statusText = `✓ Attached "${pkg.pdf_filename}" & filled form! Complete human verification (CAPTCHA) & click Submit.`;
+          return;
+        }
+        if (subRes?.state === 'clicked_submit') {
+          chrome.storage.local.remove('rolecraftPendingCompanyDraft');
+          await recordCompanyApplicationToStudio(pkg, activeJobCache);
+          statusTone = 'ok';
+          statusText = `✓ Submitted "${pkg.pdf_filename}" on ${pkg.company_name} Career Site & logged to RoleCraft Tracker!`;
+          return;
+        }
+      }
+
+      if (res?.resumeUploaded || (res?.filledCount || 0) > 0) {
+        statusTone = 'ok';
+        statusText = `✓ Silently attached "${pkg.pdf_filename}"${
+          res.coverLetterUploaded ? ' + Cover Letter' : ''
+        } (${res.filledCount || 0} fields filled — zero Adobe popups)! Review & Submit.`;
+      } else {
+        statusTone = 'warn';
+        statusText = 'Click "Apply" on the page to open the application form, then click Auto-Fill Now.';
+      }
+    } catch (err) {
+      statusTone = 'err';
+      statusText = err instanceof Error ? err.message : String(err);
+    } finally {
+      busy = false;
+      renderWidget();
+    }
+  }
+
+  function downloadOptionalPdfCopy() {
+    if (!cachedPackage?.pdf_base64) return;
+    const bin = window.atob(cachedPackage.pdf_base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = cachedPackage.pdf_filename || 'Tailored_CV.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function renderWidget() {
+    if (!widgetActive) return;
+    let root = document.getElementById('rolecraft-ext-root');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'rolecraft-ext-root';
+      document.body.appendChild(root);
+    }
+
+    if (showRoleEditor && root.contains(document.activeElement)) {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    }
+
+    if (minimized) {
+      root.innerHTML = `
+        <button id="rc-expand-btn" class="rc-ext-pill-collapsed" type="button">
+          <span class="rc-ext-badge">RC</span>
+          <span>RoleCraft Company Auto-Pilot</span>
+        </button>
+      `;
+      document.getElementById('rc-expand-btn').onclick = () => {
+        minimized = false;
+        renderWidget();
+      };
+      return;
+    }
+
+    const job = activeJobCache || {
+      job_title: 'Company Career Role',
+      company_name: 'Hiring Company',
+      ats_platform: detectKnownAtsFromHost(hostLower) || 'Company Career Site',
+      job_description: '',
+    };
+
+    const shownTitle = roleTitleOverride || cachedPackage?.job_title || job.job_title;
+    const shownCompany = companyNameOverride || cachedPackage?.company_name || job.company_name;
+    const previewFilename =
+      cachedPackage?.pdf_filename ||
+      buildCompanyUserCvFilename(syncedCandidateName, shownTitle, shownCompany);
+    const jdLen = (job.job_description || '').length;
+
+    const esc = (s) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    root.innerHTML = `
+      <div class="rc-ext-card">
+        <div class="rc-ext-header">
+          <div class="rc-ext-brand">
+            <span class="rc-ext-badge">RC</span>
+            <span>RoleCraft Company Auto-Pilot v${EXT_VERSION}</span>
+          </div>
+          <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
+        </div>
+        <div class="rc-ext-body">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <div class="rc-ext-role" style="flex:1;" title="${esc(shownTitle)} · ${esc(shownCompany)}">
+              ${esc(shownTitle)} · ${esc(shownCompany)}
+            </div>
+            <button id="rc-edit-role-btn" type="button" style="background:none;border:1px solid #d0d7de;border-radius:4px;padding:2px 6px;font-size:10.5px;font-weight:600;color:#495869;cursor:pointer;flex-shrink:0;">
+              ${showRoleEditor ? 'Close' : '✎ Edit'}
+            </button>
+          </div>
+
+          <div style="font-size:10.5px;color:#3730a3;font-weight:700;margin:-2px 0 2px 0;">
+            🌐 ${esc(job.ats_platform || 'Company Career Website')}${job.location ? ` · ${esc(job.location)}` : ''}${job.salary_indication ? ` · ${esc(job.salary_indication)}` : ''}
+          </div>
+
+          ${
+            showRoleEditor
+              ? `
+            <div style="display:flex;flex-direction:column;gap:5px;background:#f7f8fa;border:1px solid #dfe4ea;border-radius:6px;padding:7px 8px;">
+              <input id="rc-role-input" type="text" value="${esc(shownTitle)}" placeholder="Target Job Title" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
+              <input id="rc-comp-input" type="text" value="${esc(shownCompany)}" placeholder="Company Name" style="width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cdd6;border-radius:4px;font-size:11.5px;" />
+            </div>
+          `
+              : ''
+          }
+
+          <div style="font-size:11px;color:#0f7043;font-weight:600;margin:-2px 0 4px 0;word-break:break-all;">
+            ✓ ${jdLen > 100 ? `JD Read (${jdLen.toLocaleString()} chars)` : 'Ready'}${cachedPackage?.match_score ? ` · ${cachedPackage.match_score}% ATS` : ''} · ${esc(previewFilename)}
+          </div>
+
+          <label style="display:flex;align-items:center;justify-content:space-between;background:#eef6ff;border:1px solid #bfd8f6;border-radius:6px;padding:5px 9px;margin-bottom:2px;font-size:11.5px;font-weight:600;color:#0a4b94;cursor:pointer;">
+            <span>🚀 Auto-Submit When Form Complete</span>
+            <input id="rc-company-autosubmit-toggle" type="checkbox" ${autoSubmitEnabled ? 'checked' : ''} />
+          </label>
+
+          <button id="rc-company-fresh-cv-btn" class="rc-ext-btn rc-ext-btn-success" type="button" ${busy ? 'disabled' : ''}>
+            ${busy ? 'Tailoring & Uploading…' : '✨ Tailor Fresh CV & Auto-Fill Form'}
+          </button>
+
+          <button id="rc-company-autofill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy ? 'disabled' : ''}>
+            ${
+              busy
+                ? 'Auto-Filling Company Form…'
+                : autoSubmitEnabled
+                  ? '🌐 Auto-Fill CV + Fields → Submit Application'
+                  : '🌐 Auto-Fill Tailored CV + All Fields'
+            }
+          </button>
+
+          ${
+            cachedPackage
+              ? `
+            <div class="rc-ext-row">
+              <button id="rc-company-log-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" title="Log this Company Website application to RoleCraft Studio's Application Tracker">
+                ✓ Mark Applied in Studio
+              </button>
+              <button id="rc-company-dl-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button">
+                Save .PDF Copy
+              </button>
+            </div>
+          `
+              : ''
+          }
+
+          <div class="rc-ext-status ${statusTone}">${esc(statusText)}</div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('rc-min-btn').onclick = () => {
+      minimized = true;
+      renderWidget();
+    };
+
+    document.getElementById('rc-edit-role-btn').onclick = () => {
+      showRoleEditor = !showRoleEditor;
+      renderWidget();
+    };
+
+    const roleInp = document.getElementById('rc-role-input');
+    if (roleInp) {
+      roleInp.oninput = () => {
+        roleTitleOverride = roleInp.value;
+      };
+    }
+    const compInp = document.getElementById('rc-comp-input');
+    if (compInp) {
+      compInp.oninput = () => {
+        companyNameOverride = compInp.value;
+      };
+    }
+
+    const asToggle = document.getElementById('rc-company-autosubmit-toggle');
+    if (asToggle) {
+      asToggle.onchange = () => {
+        autoSubmitEnabled = Boolean(asToggle.checked);
+        chrome.storage.local.set({ rolecraftAutoSubmitEasyApply: autoSubmitEnabled });
+        renderWidget();
+      };
+    }
+
+    document.getElementById('rc-company-fresh-cv-btn').onclick = () => {
+      const rEl = document.getElementById('rc-role-input');
+      const cEl = document.getElementById('rc-comp-input');
+      if (rEl?.value.trim()) roleTitleOverride = rEl.value.trim();
+      if (cEl?.value.trim()) companyNameOverride = cEl.value.trim();
+      showRoleEditor = false;
+      void runCompanySiteAutofillFlow({ forceFreshCv: true, allowAutoSubmit: false });
+    };
+
+    document.getElementById('rc-company-autofill-btn').onclick = () => {
+      const rEl = document.getElementById('rc-role-input');
+      const cEl = document.getElementById('rc-comp-input');
+      if (rEl?.value.trim()) roleTitleOverride = rEl.value.trim();
+      if (cEl?.value.trim()) companyNameOverride = cEl.value.trim();
+      showRoleEditor = false;
+      void runCompanySiteAutofillFlow({ forceFreshCv: false, allowAutoSubmit: autoSubmitEnabled });
+    };
+
+    const logBtn = document.getElementById('rc-company-log-btn');
+    if (logBtn) {
+      logBtn.onclick = async () => {
+        if (!cachedPackage) return;
+        await recordCompanyApplicationToStudio(cachedPackage, activeJobCache);
+        statusTone = 'ok';
+        statusText = `✓ Logged "${cachedPackage.job_title}" at ${cachedPackage.company_name} to RoleCraft Applications Tracker!`;
+        renderWidget();
+      };
+    }
+
+    const dlBtn = document.getElementById('rc-company-dl-btn');
+    if (dlBtn) dlBtn.onclick = downloadOptionalPdfCopy;
+  }
+
+  // Listen for native manual form submissions so manual Submit clicks (e.g. after completing a CAPTCHA) also log to Studio Tracker!
+  document.addEventListener(
+    'submit',
+    () => {
+      if (cachedPackage) {
+        void recordCompanyApplicationToStudio(cachedPackage, activeJobCache);
+      }
+    },
+    true,
+  );
+
+  async function initCareerSiteAgent() {
+    const stored = await new Promise((resolve) =>
+      chrome.storage.local.get(
+        [
+          'rolecraftPendingCompanyDraft',
+          'rolecraftMasterProfile',
+          'rolecraftAutoSubmitEasyApply',
+        ],
+        resolve,
+      ),
+    );
+    if (stored?.rolecraftMasterProfile?.full_name) {
+      syncedCandidateName = String(stored.rolecraftMasterProfile.full_name).trim();
+    }
+    if (stored?.rolecraftAutoSubmitEasyApply !== undefined) {
+      autoSubmitEnabled = stored.rolecraftAutoSubmitEasyApply !== false;
+    }
+
+    const pending = stored?.rolecraftPendingCompanyDraft;
+    if (!shouldActivateCareerAgent(pending)) {
+      return;
+    }
+
+    widgetActive = true;
+    await scrapeCompanyJobMultiFrame();
+    renderWidget();
+
+    const launchedWithHashFlag =
+      window.location.hash.includes('rc_company_apply=1') ||
+      window.location.search.includes('rc_company_apply=1');
+    const hasMatchingStagedDraft = doesPendingCompanyDraftMatchPage(pending);
+
+    if (
+      (launchedWithHashFlag || hasMatchingStagedDraft) &&
+      autoRunExecutedForUrl !== window.location.href
+    ) {
+      autoRunExecutedForUrl = window.location.href;
+      // Give embedded cross-origin ATS iframes (e.g. Greenhouse/Workable/Ashby embed) a moment to finish mounting
+      window.setTimeout(() => {
+        void runCompanySiteAutofillFlow({
+          forceFreshCv: false,
+          allowAutoSubmit: launchedWithHashFlag && autoSubmitEnabled,
+        });
+      }, 450);
+    }
+  }
+
+  if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (
+        msg?.action === 'ROLECRAFT_ACTIVATE_COMPANY_WIDGET' ||
+        msg?.action === 'ROLECRAFT_TRIGGER_AUTOFILL'
+      ) {
+        manualActivationForced = true;
+        widgetActive = true;
+        minimized = false;
+        scrapeCompanyJobMultiFrame()
+          .then(() =>
+            runCompanySiteAutofillFlow({
+              forceFreshCv: false,
+              allowAutoSubmit: autoSubmitEnabled,
+            }),
+          )
+          .then(() => sendResponse({ ok: true }));
+        return true;
+      }
+      if (msg?.action === 'ROLECRAFT_CREATE_NEW_TAILORED_CV') {
+        manualActivationForced = true;
+        widgetActive = true;
+        minimized = false;
+        scrapeCompanyJobMultiFrame()
+          .then(() =>
+            runCompanySiteAutofillFlow({
+              forceFreshCv: true,
+              allowAutoSubmit: false,
+            }),
+          )
+          .then(() => sendResponse({ ok: true }));
+        return true;
+      }
+      return false;
+    });
+  }
+
+  // Watch for SPA route transitions on modern React/Next.js company career portals (Workday, Ashby, Rippling, bespoke SPAs)
+  let lastHref = window.location.href;
+  window.setInterval(() => {
+    if (document.hidden) return;
+    if (window.location.href !== lastHref) {
+      lastHref = window.location.href;
+      roleTitleOverride = '';
+      companyNameOverride = '';
+      cachedPackage = null;
+      aiAttemptedQuestionKeys.clear();
+      void initCareerSiteAgent();
+    }
+  }, 1500);
+
+  void initCareerSiteAgent();
+})();
