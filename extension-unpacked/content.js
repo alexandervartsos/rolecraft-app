@@ -1,8 +1,8 @@
 (() => {
-  if (window.__rolecraftContentLoadedV17) return;
-  window.__rolecraftContentLoadedV17 = true;
+  if (window.__rolecraftContentLoadedV18) return;
+  window.__rolecraftContentLoadedV18 = true;
 
-  // Clean up any older v0.3-v1.2.1 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v1.4.1 widget DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
@@ -18,7 +18,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Verified Delivery v1.4.1: click Apply ↗ or Easy Apply to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
+    'Mission Control v1.5.0: click Apply ↗, Easy Apply, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -47,6 +47,25 @@
   const trackerLoggedJobKeys = new Set();
   const liveSyncedPostSigs = new Set();
   const recentAutoSubmitTimestamps = [];
+
+  function emitAgentProgress(step, detail, tone = 'info', pills = [], clearPrevious = false) {
+    try {
+      chrome.runtime
+        .sendMessage({
+          action: 'ROLECRAFT_AGENT_PROGRESS_EVENT',
+          clearPrevious,
+          entry: {
+            step,
+            detail,
+            tone,
+            pills: Array.isArray(pills) ? pills.filter(Boolean).slice(0, 8) : [],
+          },
+        })
+        .catch(() => {});
+    } catch {
+      // Non-blocking
+    }
+  }
 
   const STOP_WORDS = new Set([
     'the', 'and', 'for', 'with', 'that', 'this', 'from', 'your', 'you', 'will', 'are', 'our',
@@ -2281,13 +2300,24 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.4.0 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.5.0 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
         created_at: nowIso,
         updated_at: nowIso,
       };
+
+      emitAgentProgress(
+        '✓ CV Receipt Verified',
+        `Confirmed LinkedIn Easy Apply delivery of "${pkg.pdf_filename}" to ${companyName} (${deliveryReceipt.confirmation_signal}).`,
+        'ok',
+        [
+          pkg.pdf_filename,
+          cvBytes ? `${Math.max(1, Math.round(cvBytes / 1024))} KB` : '',
+          'LinkedIn Easy Apply',
+        ],
+      );
 
       const prevList = Array.isArray(stored?.rolecraftSyncedApplications)
         ? stored.rolecraftSyncedApplications
@@ -2662,6 +2692,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         }
         statusTone = 'ok';
         if (launched) {
+          emitAgentProgress(
+            'LinkedIn Apply ↗ Handoff',
+            `Tailored "${pkg.pdf_filename}" (${pkg.match_score}% ATS) & clicked Apply ↗ — handing off to ${pkg.company_name} Career Wizard!`,
+            'info',
+            [pkg.company_name, pkg.pdf_filename],
+          );
           statusText = `✓ Tailored "${pkg.pdf_filename}" (${pkg.match_score}% ATS) & clicked Apply ↗ — uploading CV & answering questions on ${pkg.company_name} site!`;
         } else {
           statusText = `✓ Staged "${pkg.pdf_filename}" (${pkg.match_score}% ATS) in memory! Click LinkedIn's "Apply ↗" button to auto-fill the Company Website.`;
@@ -2682,6 +2718,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         return;
       }
 
+      emitAgentProgress(
+        `LinkedIn Easy Apply (${pkg.match_score}% ATS)`,
+        `Full JD scanned — attaching "${pkg.pdf_filename}" silently in memory & solving screening Qs.`,
+        'info',
+        [pkg.company_name, pkg.pdf_filename],
+      );
       autoOpenArmed = true;
       autoOpenAttempts = 0;
       autoAdvanceAttempts = 0;
@@ -3216,9 +3258,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.4.1 · Company Sites &amp; LinkedIn</span>
+            <span>RoleCraft Auto-Pilot v1.5.0 · Company Sites &amp; LinkedIn</span>
           </div>
-          <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
+            <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
+          </div>
         </div>
         <div class="rc-ext-body">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -3336,6 +3381,13 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         </div>
       </div>
     `;
+
+    const openPanelBtn = document.getElementById('rc-open-panel-btn');
+    if (openPanelBtn) {
+      openPanelBtn.onclick = () => {
+        chrome.runtime.sendMessage({ action: 'ROLECRAFT_OPEN_SIDE_PANEL' }).catch(() => {});
+      };
+    }
 
     document.getElementById('rc-min-btn').onclick = () => {
       minimized = true;

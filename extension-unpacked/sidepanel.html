@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RoleCraft Side Panel · AI Form Agent</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="sp-header">
+      <div class="sp-brand-row">
+        <div class="sp-brand">
+          <span class="sp-logo">RC</span>
+          <div>
+            <div class="sp-title">RoleCraft Mission Control</div>
+            <div class="sp-subtitle">v1.5.0 · AI Accessibility-Tree Form Agent</div>
+          </div>
+        </div>
+        <button id="open-studio-btn" class="sp-ghost-btn" type="button" title="Open RoleCraft Studio">
+          Studio ↗
+        </button>
+      </div>
+
+      <div class="sp-pills-row">
+        <span id="profile-pill" class="sp-pill warn">Sync Master CV in Studio</span>
+        <span id="engine-pill" class="sp-pill info">A11y + Master-CV Agent</span>
+      </div>
+
+      <label class="sp-autosubmit-bar">
+        <span>🚀 Auto-Submit Final Wizard Step</span>
+        <input id="autosubmit-toggle" type="checkbox" checked />
+      </label>
+    </header>
+
+    <nav class="sp-tabs" role="tablist">
+      <button class="sp-tab active" data-tab="agent" role="tab" aria-selected="true" type="button">
+        🤖 AI Form Agent
+      </button>
+      <button class="sp-tab" data-tab="queue" role="tab" aria-selected="false" type="button">
+        📋 Job Queue <span id="queue-count-badge" class="sp-tab-badge">0</span>
+      </button>
+      <button class="sp-tab" data-tab="receipts" role="tab" aria-selected="false" type="button">
+        ✓ Receipts <span id="receipts-count-badge" class="sp-tab-badge">0</span>
+      </button>
+    </nav>
+
+    <main class="sp-main">
+      <!-- TAB 1: AI STEP-BY-STEP FORM AGENT -->
+      <section id="tab-agent" class="sp-panel active" role="tabpanel">
+        <div class="sp-card">
+          <div class="sp-card-head">
+            <span id="surface-badge" class="sp-surface-badge neutral">Inspecting Active Tab…</span>
+            <button id="refresh-tab-btn" class="sp-mini-btn" type="button" title="Re-inspect active tab">
+              ↻ Inspect
+            </button>
+          </div>
+          <div id="inspector-role" class="sp-role-title">Open a LinkedIn Job or Company Career Page</div>
+          <div id="inspector-company" class="sp-role-meta">Waiting for job target…</div>
+          <div id="inspector-cv" class="sp-cv-chip">Tailored CV: —</div>
+          <div id="inspector-a11y" class="sp-a11y-summary">
+            Accessibility Tree: 0 form fields · 0 wizard buttons
+          </div>
+        </div>
+
+        <div class="sp-actions-stack">
+          <button id="run-agent-btn" class="sp-btn sp-btn-primary" type="button">
+            🤖 Run AI Step-by-Step Form Agent
+          </button>
+          <div class="sp-actions-row">
+            <button id="fresh-cv-btn" class="sp-btn sp-btn-success" type="button">
+              ✨ Re-Tailor Fresh CV
+            </button>
+            <button id="stop-agent-btn" class="sp-btn sp-btn-danger" type="button" disabled>
+              ⏹ Stop Agent
+            </button>
+          </div>
+        </div>
+
+        <div id="agent-status-banner" class="sp-status-banner info">
+          Ready — open any multi-step Company Career Wizard or LinkedIn Job and click Run AI Step-by-Step Form Agent.
+        </div>
+
+        <div class="sp-section-header">
+          <span>Live Step-by-Step Reasoning &amp; Action Trace</span>
+          <button id="clear-trace-btn" class="sp-mini-btn" type="button">Clear</button>
+        </div>
+
+        <div id="agent-timeline" class="sp-timeline">
+          <div class="sp-empty">
+            No agent steps recorded yet. Every wizard step, custom ARIA dropdown, silent in-memory PDF upload, UK Right-to-Work answer, and verified CV receipt will appear here live.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LINKEDIN HUMAN-PACED JOB QUEUE -->
+      <section id="tab-queue" class="sp-panel" role="tabpanel">
+        <div class="sp-card">
+          <div class="sp-card-head">
+            <span class="sp-surface-badge linkedin">Human-Paced Queue</span>
+            <span class="sp-velocity-note">4.5s cooldown · Max 8 / 10m</span>
+          </div>
+          <p class="sp-help-text">
+            Import visible roles from an open <strong>linkedin.com/jobs</strong> search tab, review your shortlist, and step through applications safely one role at a time.
+          </p>
+          <div class="sp-actions-stack" style="margin-top: 8px">
+            <button id="import-queue-btn" class="sp-btn sp-btn-secondary" type="button">
+              📥 Import Jobs from Active LinkedIn Tab
+            </button>
+            <div class="sp-actions-row">
+              <button id="run-queue-btn" class="sp-btn sp-btn-primary" type="button">
+                ▶ Run Queue
+              </button>
+              <button id="stop-queue-btn" class="sp-btn sp-btn-danger" type="button" disabled>
+                ⏹ Pause
+              </button>
+              <button id="clear-queue-btn" class="sp-btn sp-btn-secondary" type="button">
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="queue-status-banner" class="sp-status-banner info">
+          Queue idle — import roles from LinkedIn Jobs to begin.
+        </div>
+
+        <div id="queue-list" class="sp-list">
+          <div class="sp-empty">Your job queue is empty.</div>
+        </div>
+      </section>
+
+      <!-- TAB 3: VERIFIED CV DELIVERY RECEIPTS -->
+      <section id="tab-receipts" class="sp-panel" role="tabpanel">
+        <div class="sp-section-header" style="margin-top: 0">
+          <span>Verified Employer CV Delivery Receipts</span>
+        </div>
+        <div id="receipts-list" class="sp-list">
+          <div class="sp-empty">
+            No verified CV delivery receipts yet. Completed LinkedIn Easy Apply and Company Career Website submissions appear here automatically.
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

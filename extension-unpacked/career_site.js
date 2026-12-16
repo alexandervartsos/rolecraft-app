@@ -1,8 +1,8 @@
 (() => {
   // Run widget orchestration only in top frame; background.js pierces all cross-origin ATS iframes via allFrames: true!
   if (window !== window.top) return;
-  if (window.__rolecraftCareerSiteAgentLoadedV13) return;
-  window.__rolecraftCareerSiteAgentLoadedV13 = true;
+  if (window.__rolecraftCareerSiteAgentLoadedV15) return;
+  window.__rolecraftCareerSiteAgentLoadedV15 = true;
 
   const hostLower = (window.location.hostname || '').toLowerCase();
   if (
@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.4.1';
+  const EXT_VERSION = '1.5.0';
 
   const ATS_HOST_PATTERNS = [
     { re: /greenhouse\.io$/i, name: 'Greenhouse' },
@@ -66,6 +66,25 @@
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
+
+  function emitAgentProgress(step, detail, tone = 'info', pills = [], clearPrevious = false) {
+    try {
+      chrome.runtime
+        .sendMessage({
+          action: 'ROLECRAFT_AGENT_PROGRESS_EVENT',
+          clearPrevious,
+          entry: {
+            step,
+            detail,
+            tone,
+            pills: Array.isArray(pills) ? pills.filter(Boolean).slice(0, 8) : [],
+          },
+        })
+        .catch(() => {});
+    } catch {
+      // Non-blocking
+    }
+  }
 
   function normStr(s) {
     return String(s || '')
@@ -1078,6 +1097,14 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       const pkg = await prepareCompanyApplicationPackage(forceFreshCv);
       cachedPackage = pkg;
 
+      emitAgentProgress(
+        `Prepared Tailored CV (${pkg.match_score}% ATS)`,
+        `Compiled "${pkg.pdf_filename}" + "${pkg.cover_letter_filename}" in memory for ${pkg.company_name} (0 disk downloads · 0 Adobe popups).`,
+        'ok',
+        [pkg.company_name, pkg.ats_platform || 'Company Career Site'],
+        true,
+      );
+
       const sendAutofillPass = async (openFormIfClosed, forceReattachFiles) => {
         const resp = await chrome.runtime.sendMessage({
           action: 'ROLECRAFT_COMPANY_SITE_AUTOFILL',
@@ -1099,61 +1126,225 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         return resp?.ok ? resp.result : null;
       };
 
-      let res = await sendAutofillPass(true, forceFreshCv);
+      const hasUkRightToWork =
+        !pkg.fields?.work_authorization ||
+        /right to work|authorized|citizen|uk|united kingdom|no sponsorship|without sponsorship|eligible/i.test(
+          String(pkg.fields?.work_authorization),
+        );
 
-      // If Pass 1 clicked an "Apply for this job" reveal button/tab, wait for form/iframe mount and run Pass 2
-      if (res?.state === 'opened_apply_form') {
-        statusText = 'Opened application form — attaching Tailored CV & filling fields…';
-        renderWidget();
-        await new Promise((r) => window.setTimeout(r, 750));
-        res = await sendAutofillPass(false, true);
-      }
+      let res = null;
+      let cumulativeFilledCount = 0;
+      let anyResumeUploaded = false;
+      let anyCoverUploaded = false;
+      const clickedWizardNodeIds = new Set();
 
-      if (res?.cvByteSize) lastVerifiedCvByteSize = res.cvByteSize;
-      if (res?.pdfHeaderVerified) lastPdfHeaderVerified = true;
-      if (res?.coverLetterUploaded) lastCoverLetterUploaded = true;
+      // Multi-Step Accessibility-Tree Wizard Loop (up to 8 wizard pages: Step 1 -> Save & Continue -> Step 2 -> ... -> Submit)
+      for (let wizardStep = 1; wizardStep <= 8; wizardStep++) {
+        let stepRes = await sendAutofillPass(
+          wizardStep === 1,
+          forceFreshCv && wizardStep === 1,
+        );
 
-      // If custom screening questions were discovered, solve them from Master CV (+ Gemini) and fill them!
-      if (res?.unansweredQuestions?.length > 0) {
-        statusText = `Solving ${res.unansweredQuestions.length} screening question(s) from Master CV…`;
-        renderWidget();
-        const solved = await solveCustomCompanyQuestions(res.unansweredQuestions, pkg);
-        if (solved.length > 0) {
-          const followUp = await sendAutofillPass(false, false);
-          if (followUp) {
-            if (followUp.cvByteSize) lastVerifiedCvByteSize = followUp.cvByteSize;
-            if (followUp.pdfHeaderVerified) lastPdfHeaderVerified = true;
-            if (followUp.coverLetterUploaded) lastCoverLetterUploaded = true;
-            res = {
-              ...followUp,
-              resumeUploaded: res.resumeUploaded || followUp.resumeUploaded,
-              coverLetterUploaded: res.coverLetterUploaded || followUp.coverLetterUploaded,
-              cvByteSize: Math.max(res.cvByteSize || 0, followUp.cvByteSize || 0),
-              pdfHeaderVerified: Boolean(res.pdfHeaderVerified || followUp.pdfHeaderVerified),
-              filledCount: (res.filledCount || 0) + (followUp.filledCount || 0),
-            };
+        if (stepRes?.state === 'opened_apply_form') {
+          statusText = 'Opened application form — attaching Tailored CV & filling fields…';
+          renderWidget();
+          emitAgentProgress(
+            `Step ${wizardStep}: Opened Application Form`,
+            `Revealed employer application form on ${pkg.company_name}.`,
+            'info',
+          );
+          await new Promise((r) => window.setTimeout(r, 750));
+          stepRes = await sendAutofillPass(false, wizardStep === 1);
+        }
+
+        if (stepRes?.cvByteSize) lastVerifiedCvByteSize = stepRes.cvByteSize;
+        if (stepRes?.pdfHeaderVerified) lastPdfHeaderVerified = true;
+        if (stepRes?.resumeUploaded) anyResumeUploaded = true;
+        if (stepRes?.coverLetterUploaded) {
+          lastCoverLetterUploaded = true;
+          anyCoverUploaded = true;
+        }
+        cumulativeFilledCount += stepRes?.filledCount || 0;
+
+        // Solve bespoke employer screening questions discovered on this wizard step
+        if (stepRes?.unansweredQuestions?.length > 0) {
+          statusText = `Step ${wizardStep}: Solving ${stepRes.unansweredQuestions.length} screening question(s) from Master CV…`;
+          renderWidget();
+          const solved = await solveCustomCompanyQuestions(stepRes.unansweredQuestions, pkg);
+          if (solved.length > 0) {
+            const followUp = await sendAutofillPass(false, false);
+            if (followUp) {
+              if (followUp.cvByteSize) lastVerifiedCvByteSize = followUp.cvByteSize;
+              if (followUp.pdfHeaderVerified) lastPdfHeaderVerified = true;
+              if (followUp.resumeUploaded) anyResumeUploaded = true;
+              if (followUp.coverLetterUploaded) {
+                lastCoverLetterUploaded = true;
+                anyCoverUploaded = true;
+              }
+              cumulativeFilledCount += followUp.filledCount || 0;
+              stepRes = {
+                ...followUp,
+                resumeUploaded: anyResumeUploaded,
+                coverLetterUploaded: anyCoverUploaded,
+                cvByteSize: lastVerifiedCvByteSize,
+                pdfHeaderVerified: lastPdfHeaderVerified,
+                filledCount: cumulativeFilledCount,
+              };
+            }
           }
         }
-      }
 
-      if (res?.state === 'application_sent_confirmed') {
-        chrome.storage.local.remove('rolecraftPendingCompanyDraft');
-        await recordCompanyApplicationToStudio(pkg, activeJobCache, {
-          deliveryVerified: true,
+        res = {
+          ...(stepRes || {}),
+          resumeUploaded: anyResumeUploaded || Boolean(stepRes?.resumeUploaded),
+          coverLetterUploaded: anyCoverUploaded || Boolean(stepRes?.coverLetterUploaded),
           cvByteSize: lastVerifiedCvByteSize,
           pdfHeaderVerified: lastPdfHeaderVerified,
-          coverLetterSent: lastCoverLetterUploaded,
-          confirmationSignal: 'ATS Confirmation screen detected',
-        });
-        statusTone = 'ok';
-        statusText = `✓ CV Receipt Verified & synced to RoleCraft Studio Tracker ("${pkg.pdf_filename}")!`;
-        return;
-      }
+          filledCount: cumulativeFilledCount,
+        };
 
-      if (res?.hasCaptcha) {
-        statusTone = 'warn';
-        statusText = `✓ Attached "${pkg.pdf_filename}" & filled fields! Please complete the human verification (CAPTCHA) and click Submit.`;
-        return;
+        // Inspect Accessibility-Tree snapshot for custom ARIA [role="combobox"] controls, async upload spinners, and multi-step wizard buttons!
+        let snapResp = await chrome.runtime.sendMessage({
+          action: 'ROLECRAFT_CAPTURE_A11Y_FORM_SNAPSHOT',
+        });
+        let snapshot = snapResp?.ok ? snapResp.snapshot : null;
+
+        if (snapshot && Array.isArray(snapshot.nodes)) {
+          const ariaActions = [];
+          for (const nd of snapshot.nodes) {
+            if (nd.kind === 'aria_combobox' && !nd.currentValue) {
+              const lLow = String(nd.label || '').toLowerCase();
+              const isNeg = /\b(sponsorship|require.*visa|criminal|convict|conflict)\b/i.test(lLow);
+              let desired = 'Yes';
+              if (isNeg) {
+                desired = hasUkRightToWork ? 'No' : 'Yes';
+              } else if (/\b(country|residence)\b/i.test(lLow)) {
+                desired = 'United Kingdom';
+              } else if (/\b(hear|source|find)\b/i.test(lLow)) {
+                desired = 'LinkedIn';
+              } else if (/\b(location|city)\b/i.test(lLow)) {
+                desired = pkg.fields?.location || 'London';
+              }
+              ariaActions.push({
+                nodeId: nd.id,
+                op: 'select_aria',
+                value: desired,
+                preferNegative: isNeg && hasUkRightToWork,
+                label: nd.label,
+              });
+            }
+          }
+
+          if (ariaActions.length > 0) {
+            const ariaResp = await chrome.runtime.sendMessage({
+              action: 'ROLECRAFT_EXECUTE_A11Y_FORM_ACTIONS',
+              payload: { actions: ariaActions },
+            });
+            const executedCount = ariaResp?.result?.executed?.length || 0;
+            cumulativeFilledCount += executedCount;
+            res.filledCount = cumulativeFilledCount;
+          }
+        }
+
+        // Wait out any active async resume/file upload progressbar BEFORE advancing to the next wizard step!
+        for (let spin = 0; spin < 8 && snapshot?.uploadInProgress; spin++) {
+          statusTone = 'ok';
+          statusText = `⏳ Step ${wizardStep}: Waiting for employer ATS upload spinner to finish…`;
+          renderWidget();
+          await new Promise((r) => window.setTimeout(r, 450));
+          snapResp = await chrome.runtime.sendMessage({
+            action: 'ROLECRAFT_CAPTURE_A11Y_FORM_SNAPSHOT',
+          });
+          snapshot = snapResp?.ok ? snapResp.snapshot : snapshot;
+        }
+
+        const stepName = snapshot?.stepTitle || `Wizard Step ${wizardStep}`;
+        emitAgentProgress(
+          `Step ${wizardStep}: ${stepName}`,
+          `Filled form controls${anyResumeUploaded ? ` & silently attached "${pkg.pdf_filename}"` : ''}${
+            anyCoverUploaded ? ` + "${pkg.cover_letter_filename}"` : ''
+          }.`,
+          'ok',
+          [
+            anyResumeUploaded ? pkg.pdf_filename : '',
+            `${cumulativeFilledCount} fields`,
+            pkg.question_answers?.length ? `${pkg.question_answers.length} Qs solved` : '',
+          ],
+        );
+
+        if (res?.state === 'application_sent_confirmed' || snapshot?.confirmed) {
+          chrome.storage.local.remove('rolecraftPendingCompanyDraft');
+          await recordCompanyApplicationToStudio(pkg, activeJobCache, {
+            deliveryVerified: true,
+            cvByteSize: lastVerifiedCvByteSize,
+            pdfHeaderVerified: lastPdfHeaderVerified,
+            coverLetterSent: lastCoverLetterUploaded,
+            confirmationSignal: snapshot?.confirmationSignal || 'ATS Confirmation screen detected',
+          });
+          emitAgentProgress(
+            '✓ CV Receipt Verified',
+            `Verified delivery of "${pkg.pdf_filename}" on ${pkg.company_name}.`,
+            'ok',
+            [pkg.pdf_filename],
+          );
+          statusTone = 'ok';
+          statusText = `✓ CV Receipt Verified & synced to RoleCraft Studio Tracker ("${pkg.pdf_filename}")!`;
+          return;
+        }
+
+        if (res?.hasCaptcha || snapshot?.hasCaptcha) {
+          emitAgentProgress(
+            '🛡 Human Verification Required',
+            `Attached "${pkg.pdf_filename}" & filled fields. Complete CAPTCHA on page to submit.`,
+            'warn',
+          );
+          statusTone = 'warn';
+          statusText = `✓ Attached "${pkg.pdf_filename}" & filled fields! Please complete the human verification (CAPTCHA) and click Submit.`;
+          return;
+        }
+
+        // Check if this is an intermediate wizard step with a "Next" / "Save and Continue" / "Review" button
+        const navButtons = (snapshot?.nodes || []).filter((n) => n.kind === 'button');
+        const nextOrReviewBtn =
+          navButtons.find(
+            (b) =>
+              b.buttonRole === 'next_step' && !clickedWizardNodeIds.has(`${wizardStep}:${b.id}`),
+          ) ||
+          navButtons.find(
+            (b) =>
+              b.buttonRole === 'review_step' && !clickedWizardNodeIds.has(`${wizardStep}:${b.id}`),
+          );
+
+        if (nextOrReviewBtn) {
+          clickedWizardNodeIds.add(`${wizardStep}:${nextOrReviewBtn.id}`);
+          statusTone = 'ok';
+          statusText = `Step ${wizardStep} complete — clicking "${nextOrReviewBtn.label}"…`;
+          renderWidget();
+          await chrome.runtime.sendMessage({
+            action: 'ROLECRAFT_EXECUTE_A11Y_FORM_ACTIONS',
+            payload: {
+              actions: [
+                {
+                  nodeId: nextOrReviewBtn.id,
+                  op: 'click',
+                  buttonRole: nextOrReviewBtn.buttonRole,
+                  label: nextOrReviewBtn.label,
+                },
+              ],
+            },
+          });
+          emitAgentProgress(
+            `Step ${wizardStep} → Advancing Wizard`,
+            `Clicked "${nextOrReviewBtn.label}" to open Step ${wizardStep + 1}.`,
+            'info',
+            [nextOrReviewBtn.label],
+          );
+          await new Promise((r) => window.setTimeout(r, 550));
+          continue;
+        }
+
+        // Reached the final wizard step (no more Next / Save & Continue buttons)
+        break;
       }
 
       if (
@@ -1178,12 +1369,22 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         }
 
         if (subRes?.state === 'captcha_paused') {
+          emitAgentProgress(
+            '🛡 Human Verification Required',
+            `Attached "${pkg.pdf_filename}" & filled form! Complete CAPTCHA & click Submit.`,
+            'warn',
+          );
           statusTone = 'warn';
           statusText = `✓ Attached "${pkg.pdf_filename}" & filled form! Complete human verification (CAPTCHA) & click Submit.`;
           return;
         }
 
         if (subRes?.state === 'validation_blocked') {
+          emitAgentProgress(
+            '⚠ Paused Before Submit',
+            `Required field needs input (${subRes.blockingField || 'check form'}).`,
+            'warn',
+          );
           statusTone = 'warn';
           statusText = `⚠ Paused before Submit — required field needs input (${subRes.blockingField || 'check form'}).`;
           return;
@@ -1214,6 +1415,18 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
                 coverLetterSent: lastCoverLetterUploaded,
                 confirmationSignal: verRes.confirmationSignal,
               });
+              emitAgentProgress(
+                '✓ CV Receipt Verified',
+                `Confirmed delivery of "${pkg.pdf_filename}" to ${pkg.company_name} (${verRes.confirmationSignal}).`,
+                'ok',
+                [
+                  pkg.pdf_filename,
+                  lastVerifiedCvByteSize
+                    ? `${Math.max(1, Math.round(lastVerifiedCvByteSize / 1024))} KB`
+                    : '',
+                  pkg.ats_platform || 'Employer ATS',
+                ],
+              );
               statusTone = 'ok';
               statusText = `✓ CV Receipt Verified & logged to RoleCraft Tracker ("${pkg.pdf_filename}")!`;
               return;
@@ -1317,7 +1530,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             <span class="rc-ext-badge">RC</span>
             <span>RoleCraft Company Auto-Pilot v${EXT_VERSION}</span>
           </div>
-          <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
+            <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
+          </div>
         </div>
         <div class="rc-ext-body">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -1386,6 +1602,13 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         </div>
       </div>
     `;
+
+    const openPanelBtn = document.getElementById('rc-open-panel-btn');
+    if (openPanelBtn) {
+      openPanelBtn.onclick = () => {
+        chrome.runtime.sendMessage({ action: 'ROLECRAFT_OPEN_SIDE_PANEL' }).catch(() => {});
+      };
+    }
 
     document.getElementById('rc-min-btn').onclick = () => {
       minimized = true;

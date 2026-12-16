@@ -3535,33 +3535,101 @@ function mainWorldCompanySiteVerifyConfirmation() {
   };
 }
 
+function isDisallowedLinkedInUrl(rawUrl) {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(String(rawUrl));
+    return (
+      /(?:^|\.)linkedin\.com$/i.test(parsed.hostname) &&
+      !parsed.pathname.startsWith('/jobs')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function assertSafeTargetTab(tabId, senderTabUrl) {
+  if (senderTabUrl) {
+    if (isDisallowedLinkedInUrl(senderTabUrl)) {
+      throw new Error('LinkedIn non-jobs surfaces are strictly excluded');
+    }
+    return;
+  }
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (isDisallowedLinkedInUrl(tab?.url || '')) {
+      throw new Error('LinkedIn non-jobs surfaces are strictly excluded');
+    }
+  } catch (err) {
+    if (String(err).includes('strictly excluded')) throw err;
+  }
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  const tabId = sender?.tab?.id;
+  if (msg?.action === 'ROLECRAFT_OPEN_SIDE_PANEL') {
+    (async () => {
+      try {
+        const tId = sender?.tab?.id || Number(msg?.tabId || 0);
+        const wId = sender?.tab?.windowId || Number(msg?.windowId || 0);
+        if (chrome.sidePanel?.open) {
+          if (wId) {
+            await chrome.sidePanel.open({ windowId: wId });
+          } else if (tId) {
+            await chrome.sidePanel.open({ tabId: tId });
+          }
+          sendResponse({ ok: true, mode: 'native_side_panel' });
+          return;
+        }
+        await chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel.html') });
+        sendResponse({ ok: true, mode: 'tab_fallback' });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_AGENT_PROGRESS_EVENT') {
+    (async () => {
+      try {
+        const entry = {
+          ...(msg.entry || {}),
+          id: `trace-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          timestamp: new Date().toISOString(),
+          tabId: sender?.tab?.id || msg?.tabId || null,
+        };
+        const stored = await chrome.storage.local.get(['rolecraftSidePanelAgentTrace']);
+        const prev = Array.isArray(stored?.rolecraftSidePanelAgentTrace)
+          ? stored.rolecraftSidePanelAgentTrace
+          : [];
+        const next = msg.clearPrevious ? [entry] : [...prev.slice(-59), entry];
+        await chrome.storage.local.set({ rolecraftSidePanelAgentTrace: next });
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  const explicitTabId = Number(msg?.tabId || 0);
+  const tabId = explicitTabId > 0 ? explicitTabId : sender?.tab?.id;
   if (!tabId) {
-    sendResponse({ ok: false, error: 'No sender tab ID' });
+    sendResponse({ ok: false, error: 'No target tab ID' });
     return false;
   }
 
   // Strict LinkedIn Account-Safety Boundary (v1.2.1+): NEVER touch LinkedIn non-job pages (/in/* profiles, /feed/*, etc.)
-  const senderUrl = String(sender?.tab?.url || '');
-  if (senderUrl) {
-    try {
-      const parsedSender = new URL(senderUrl);
-      if (
-        /(?:^|\.)linkedin\.com$/i.test(parsedSender.hostname) &&
-        !parsedSender.pathname.startsWith('/jobs')
-      ) {
-        sendResponse({ ok: false, error: 'LinkedIn non-jobs surfaces are strictly excluded' });
-        return false;
-      }
-    } catch {
-      // Ignore malformed URL
-    }
+  const senderUrl = explicitTabId > 0 ? '' : String(sender?.tab?.url || '');
+  if (isDisallowedLinkedInUrl(senderUrl)) {
+    sendResponse({ ok: false, error: 'LinkedIn non-jobs surfaces are strictly excluded' });
+    return false;
   }
 
   if (msg?.action === 'ROLECRAFT_COMPANY_SITE_SCRAPE') {
     (async () => {
       try {
+        await assertSafeTargetTab(tabId, senderUrl);
         const res = await chrome.scripting.executeScript({
           target: { tabId, allFrames: true },
           world: 'MAIN',
@@ -3628,6 +3696,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       uploadOperationLock = true;
       try {
+        await assertSafeTargetTab(tabId, senderUrl);
         const p = msg.payload || {};
         const cleanResumeName = sanitizePdfFilename(p.pdfFilename || 'Tailored_CV.pdf');
         const cleanCoverName = p.coverLetterFilename
@@ -3738,6 +3807,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.action === 'ROLECRAFT_COMPANY_SITE_SUBMIT') {
     (async () => {
       try {
+        await assertSafeTargetTab(tabId, senderUrl);
         const res = await chrome.scripting.executeScript({
           target: { tabId, allFrames: true },
           world: 'MAIN',
@@ -3774,6 +3844,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.action === 'ROLECRAFT_COMPANY_SITE_VERIFY_CONFIRMATION') {
     (async () => {
       try {
+        await assertSafeTargetTab(tabId, senderUrl);
         const res = await chrome.scripting.executeScript({
           target: { tabId, allFrames: true },
           world: 'MAIN',
@@ -3818,6 +3889,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       uploadOperationLock = true;
       try {
+        await assertSafeTargetTab(tabId, senderUrl);
         const p = msg.payload || {};
         const cleanResumeName = sanitizePdfFilename(p.pdfFilename || 'Tailored_CV.pdf');
         const cleanCoverName = p.coverLetterFilename
@@ -3959,6 +4031,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.action === 'ROLECRAFT_CLICK_EXTERNAL_APPLY') {
     (async () => {
       try {
+        await assertSafeTargetTab(tabId, senderUrl);
         const locateInMainWorld = (opts) => {
           const { doFallbackClick = false, readOnlyCaptured = false } = opts || {};
           if (readOnlyCaptured) {
@@ -4217,6 +4290,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.action === 'ROLECRAFT_SCRAPE_JOB_MAIN_WORLD') {
     (async () => {
       try {
+        await assertSafeTargetTab(tabId, senderUrl);
         const ensureExpanded = Boolean(msg?.ensureExpanded);
         const pickBestJob = (results) =>
           (results || [])
@@ -4250,6 +4324,1182 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         }
 
         sendResponse({ ok: true, job: picked });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_CAPTURE_A11Y_FORM_SNAPSHOT') {
+    (async () => {
+      try {
+        await assertSafeTargetTab(tabId, senderUrl);
+        const captureSnapshotInMainWorld = () => {
+          const isTopFrame = window === window.top;
+          if (!window.__rcFrameA11yPrefix) {
+            window.__rcFrameA11yPrefix =
+              (isTopFrame ? 'top' : 'frm') + Math.random().toString(36).slice(2, 6);
+          }
+          if (!window.__rcFrameA11ySeq) {
+            window.__rcFrameA11ySeq = 1;
+          }
+
+          const ensureNodeId = (el) => {
+            if (!el) return '';
+            if (!el.dataset.rcA11yId) {
+              el.dataset.rcA11yId = `${window.__rcFrameA11yPrefix}-${window.__rcFrameA11ySeq++}`;
+            }
+            return el.dataset.rcA11yId;
+          };
+
+          const collectRoots = (start) => {
+            const roots = [];
+            const seen = new Set();
+            const visit = (r) => {
+              if (!r || seen.has(r)) return;
+              seen.add(r);
+              roots.push(r);
+              try {
+                const w = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT);
+                let n = w.nextNode();
+                while (n) {
+                  if (n.shadowRoot) visit(n.shadowRoot);
+                  n = w.nextNode();
+                }
+              } catch {
+                // Ignore
+              }
+            };
+            visit(start || document);
+            return roots;
+          };
+
+          const queryAllDeep = (sel, root) => {
+            const out = [];
+            for (const r of collectRoots(root)) {
+              try {
+                for (const el of r.querySelectorAll(sel)) out.push(el);
+              } catch {
+                // Ignore
+              }
+            }
+            return out;
+          };
+
+          const isVisible = (el) => {
+            if (!el) return false;
+            try {
+              if (el.closest?.('#rolecraft-ext-root')) return false;
+              const rect = el.getBoundingClientRect();
+              if (rect.width === 0 && rect.height === 0) return false;
+              const style = window.getComputedStyle(el);
+              return (
+                style.visibility !== 'hidden' &&
+                style.display !== 'none' &&
+                Number(style.opacity || '1') > 0
+              );
+            } catch {
+              return true;
+            }
+          };
+
+          const getLabelForControl = (ctrl) => {
+            if (!ctrl) return '';
+            const rootNode = ctrl.getRootNode?.() || document;
+            let lbl = '';
+            const ariaLabelledBy = ctrl.getAttribute('aria-labelledby');
+            if (ariaLabelledBy) {
+              lbl = ariaLabelledBy
+                .split(/\s+/)
+                .map((id) => {
+                  try {
+                    return rootNode.querySelector?.(`#${CSS.escape(id)}`)?.textContent || '';
+                  } catch {
+                    return '';
+                  }
+                })
+                .join(' ')
+                .trim();
+            }
+            if (!lbl && ctrl.id && rootNode.querySelector) {
+              try {
+                lbl = rootNode.querySelector(`label[for="${CSS.escape(ctrl.id)}"]`)?.textContent || '';
+              } catch {
+                // Ignore
+              }
+            }
+            if (!lbl) {
+              lbl =
+                ctrl.closest?.('label')?.textContent ||
+                ctrl
+                  .closest?.(
+                    '.field, .form-field, .form-group, [data-qa], [data-ui], [data-testid], [data-automation-id*="formField"]',
+                  )
+                  ?.querySelector?.('label, legend, [data-automation-id="formLabel"], .label')
+                  ?.textContent ||
+                ctrl.getAttribute('aria-label') ||
+                ctrl.getAttribute('placeholder') ||
+                ctrl.getAttribute('name') ||
+                ctrl.id ||
+                '';
+            }
+            return String(lbl).replace(/\s+/g, ' ').trim().slice(0, 180);
+          };
+
+          // 1. Hard CAPTCHA detection (strictly pause — never attempt to bypass!)
+          const captchaNodes = queryAllDeep(
+            'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, .cf-turnstile, altcha-widget',
+          );
+          const hasCaptcha = captchaNodes.some((el) => isVisible(el));
+
+          // 2. Async upload progressbar / spinner detection
+          const spinnerNodes = queryAllDeep(
+            '[role="progressbar"], progress:not([value="100"]), [aria-busy="true"], .uploading, [class*="uploading" i], [data-uploading="true"]',
+          );
+          let uploadInProgress = spinnerNodes.some((el) => isVisible(el));
+          if (!uploadInProgress) {
+            for (const fi of queryAllDeep('input[type="file"]')) {
+              const box = fi.closest?.(
+                '.field, .form-field, .form-group, [data-qa], [data-testid], section, div',
+              );
+              if (box && isVisible(box)) {
+                const visTxt = (box.innerText || '').replace(/\s+/g, ' ').trim();
+                if (/\buploading\b.*(?:\.\.\.|…|%|\bresume\b|\bcv\b|\bfile\b)/i.test(visTxt)) {
+                  uploadInProgress = true;
+                  break;
+                }
+              }
+            }
+          }
+
+          // 3. Post-submit confirmation detection
+          let confirmed = false;
+          let confirmationSignal = '';
+          const pathAndQuery = (window.location.pathname || '') + (window.location.search || '');
+          if (
+            /\/(?:thank[-_]?you|thanks|confirmation|confirmed|applied|application[-_]?submitted|application[-_]?received)(?:\/|$|\?)/i.test(
+              pathAndQuery,
+            ) ||
+            /[?&](?:submitted|applied|confirmation)=(?:1|true)\b/i.test(window.location.href || '')
+          ) {
+            confirmed = true;
+            confirmationSignal = `Confirmation URL (${window.location.pathname})`;
+          } else {
+            const bodyText = (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 10000);
+            for (const re of [
+              /thank(?:s|\s+you)\s+for\s+(?:applying|your\s+application|submitting)[^.!\n]{0,60}/i,
+              /your\s+application\s+(?:has\s+been|was)\s+(?:submitted|received|sent)[^.!\n]{0,60}/i,
+              /we(?:'ve|\s+have)\s+received\s+your\s+application[^.!\n]{0,60}/i,
+              /application\s+(?:successfully\s+)?(?:submitted|received|confirmed)[^.!\n]{0,45}/i,
+            ]) {
+              const m = bodyText.match(re);
+              if (m && m[0]) {
+                confirmed = true;
+                confirmationSignal = `ATS Confirmation: "${m[0].trim().slice(0, 90)}"`;
+                break;
+              }
+            }
+          }
+
+          // 4. Visible validation errors
+          const validationErrors = [];
+          for (const errEl of queryAllDeep(
+            '[aria-invalid="true"], .field-error, .error-message, .invalid-feedback, [data-automation-id="errorBanner"], [role="alert"]',
+          )) {
+            if (!isVisible(errEl)) continue;
+            if (errEl.matches?.('[aria-invalid="true"]')) {
+              const l = getLabelForControl(errEl);
+              if (l) validationErrors.push(`Invalid/Required: ${l}`);
+              continue;
+            }
+            const t = (errEl.innerText || errEl.textContent || '').replace(/\s+/g, ' ').trim();
+            if (
+              t.length >= 3 &&
+              !/thank you|thanks for applying|application submitted|application received/i.test(t)
+            ) {
+              validationErrors.push(t.slice(0, 120));
+            }
+          }
+
+          // 5. Active Wizard Step Title
+          let stepTitle = '';
+          for (const sel of [
+            '[aria-current="step"]',
+            '[data-automation-id="progressBarActiveStep"]',
+            '.step-active, .active-step, .wizard-step.active',
+            'form h2, form h3',
+            'h2, h1',
+          ]) {
+            const el = queryAllDeep(sel).find((e) => isVisible(e));
+            const txt = (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+            if (txt && txt.length >= 3 && txt.length <= 90) {
+              stepTitle = txt;
+              break;
+            }
+          }
+
+          const nodes = [];
+
+          // A. File upload inputs (note: <input type="file"> itself is frequently display:none behind custom buttons/dropzones,
+          //    so verify its wrapper or associated <label for="..."> is on the currently visible wizard step!)
+          for (const fi of queryAllDeep('input[type="file"]')) {
+            if (fi.disabled || fi.closest?.('#rolecraft-ext-root')) continue;
+            let onVisibleStep = isVisible(fi) || (fi.parentElement && isVisible(fi.parentElement));
+            if (!onVisibleStep && fi.id) {
+              try {
+                const assocLbl = (fi.getRootNode?.() || document).querySelector?.(
+                  `label[for="${CSS.escape(fi.id)}"]`,
+                );
+                if (assocLbl && isVisible(assocLbl)) onVisibleStep = true;
+              } catch {
+                // Ignore
+              }
+            }
+            if (!onVisibleStep) continue;
+            const accept = (fi.getAttribute('accept') || '').toLowerCase();
+            if (accept.startsWith('image/') && !accept.includes('pdf')) continue;
+            const lbl = getLabelForControl(fi);
+            const boxTxt = (
+              fi.closest?.(
+                '.field, .form-field, .form-group, [data-qa], [data-ui], [data-testid], [data-automation-id], section, div',
+              )?.innerText || ''
+            )
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 240);
+            const combined = `${lbl} ${fi.name || ''} ${fi.id || ''} ${boxTxt}`.toLowerCase();
+            if (/\b(avatar|profile[\s_-]*photo|headshot|logo)\b/.test(combined)) continue;
+            const isCover =
+              /\b(cover[\s_-]*letter|motivational|supporting[\s_-]*doc|additional[\s_-]*(?:doc|file|attachment))\b/.test(
+                combined,
+              ) && !/\b(resume|cv|curriculum)\b/.test(`${lbl} ${fi.name || ''} ${fi.id || ''}`.toLowerCase());
+            const attachedFile = fi.files && fi.files[0] ? fi.files[0].name : '';
+            const shownPdfMatch = boxTxt.match(/([A-Za-z0-9_.\- ]+\.(?:pdf|docx?))\b/i);
+            const attachedName = attachedFile || (shownPdfMatch ? shownPdfMatch[1].trim() : '');
+            nodes.push({
+              id: ensureNodeId(fi),
+              kind: 'file',
+              docRole: isCover ? 'cover_letter' : 'resume',
+              label: lbl || (isCover ? 'Cover Letter Upload' : 'Resume / CV Upload'),
+              required:
+                fi.required ||
+                fi.getAttribute('aria-required') === 'true' ||
+                /\*/.test(lbl) ||
+                (!isCover && /\*\s*$/.test(lbl)),
+              hasFile: Boolean((fi.files && fi.files.length > 0) || attachedName),
+              attachedName,
+            });
+          }
+
+          // B. Text, Email, Tel, URL, Number & Textarea inputs
+          for (const inp of queryAllDeep(
+            'input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="reset"]), textarea',
+          )) {
+            if (inp.disabled || inp.readOnly || !isVisible(inp)) continue;
+            if (inp.getAttribute('role') === 'combobox') continue; // Handled in ARIA combobox pass below
+            const lbl = getLabelForControl(inp);
+            const meta = `${lbl} ${inp.name || ''} ${inp.id || ''} ${inp.placeholder || ''}`.toLowerCase();
+            if (
+              /\b(search|query|keyword|newsletter|subscribe|cookie)\b/.test(meta) &&
+              !inp.closest?.('form[action*="apply" i], form[id*="app" i], [data-automation-id]')
+            ) {
+              continue;
+            }
+            const rawType = (inp.getAttribute('type') || '').toLowerCase();
+            const kind =
+              inp.tagName === 'TEXTAREA'
+                ? 'textarea'
+                : rawType === 'number'
+                  ? 'number'
+                  : rawType === 'email'
+                    ? 'email'
+                    : rawType === 'tel'
+                      ? 'tel'
+                      : rawType === 'url'
+                        ? 'url'
+                        : 'text';
+            nodes.push({
+              id: ensureNodeId(inp),
+              kind,
+              label: lbl || inp.placeholder || inp.name || inp.id || 'Input field',
+              nameAttr: inp.name || inp.id || '',
+              placeholder: inp.placeholder || '',
+              required:
+                inp.required || inp.getAttribute('aria-required') === 'true' || /\*/.test(lbl),
+              currentValue: String(inp.value || '').trim(),
+              ariaInvalid: inp.getAttribute('aria-invalid') === 'true',
+            });
+          }
+
+          // C. Native <select> dropdowns
+          for (const sel of queryAllDeep('select')) {
+            if (sel.disabled || !isVisible(sel)) continue;
+            const lbl = getLabelForControl(sel);
+            const options = [];
+            let selectedLabel = '';
+            for (const opt of Array.from(sel.options || [])) {
+              const t = (opt.textContent || '').replace(/\s+/g, ' ').trim();
+              const isPlaceholder =
+                !opt.value ||
+                /^(?:select|please select|choose|--|none|select an option)/i.test(t);
+              if (!isPlaceholder && t) {
+                options.push(t);
+              }
+              if (opt.selected && !isPlaceholder) {
+                selectedLabel = t;
+              }
+            }
+            nodes.push({
+              id: ensureNodeId(sel),
+              kind: 'select',
+              label: lbl || sel.name || sel.id || 'Dropdown',
+              nameAttr: sel.name || sel.id || '',
+              required:
+                sel.required || sel.getAttribute('aria-required') === 'true' || /\*/.test(lbl),
+              currentValue: selectedLabel,
+              options: options.slice(0, 40),
+            });
+          }
+
+          // D. Custom ARIA Comboboxes / Listbox Triggers (Workday, Ashby, Greenhouse React v2, Radix, HeadlessUI)
+          for (const cb of queryAllDeep(
+            '[role="combobox"], button[aria-haspopup="listbox"], [data-automation-id*="selectWidget"]',
+          )) {
+            if (cb.tagName === 'SELECT' || cb.disabled || cb.getAttribute('aria-disabled') === 'true') {
+              continue;
+            }
+            if (!isVisible(cb)) continue;
+            if (cb.closest?.('header, nav')) continue;
+            const lbl = getLabelForControl(cb);
+            if (/\b(search|language switcher|country selector)\b/i.test(lbl) && !cb.closest?.('form')) {
+              continue;
+            }
+            const rawVal = (
+              cb.value !== undefined && cb.tagName === 'INPUT'
+                ? cb.value
+                : cb.innerText || cb.textContent || ''
+            )
+              .replace(/\s+/g, ' ')
+              .trim();
+            const isPlaceholder =
+              !rawVal ||
+              /^(?:select|select one|please select|choose|--|search)/i.test(rawVal) ||
+              rawVal === lbl;
+            nodes.push({
+              id: ensureNodeId(cb),
+              kind: 'aria_combobox',
+              label: lbl || 'Custom Dropdown',
+              required:
+                cb.getAttribute('aria-required') === 'true' ||
+                cb.required ||
+                /\*/.test(lbl),
+              currentValue: isPlaceholder ? '' : rawVal,
+              options: [],
+            });
+          }
+
+          // E. Radio Groups (native <input type="radio"> fieldsets/names + ARIA [role="radiogroup"])
+          const seenRadios = new Set();
+          for (const fs of queryAllDeep('fieldset, [role="radiogroup"]')) {
+            if (!isVisible(fs)) continue;
+            const nativeRadios = queryAllDeep('input[type="radio"]', fs).filter((r) => !r.disabled);
+            const ariaRadios =
+              nativeRadios.length === 0
+                ? queryAllDeep('[role="radio"]', fs).filter(
+                    (r) => r.getAttribute('aria-disabled') !== 'true',
+                  )
+                : [];
+            if (nativeRadios.length === 0 && ariaRadios.length === 0) continue;
+            for (const r of nativeRadios) seenRadios.add(r);
+
+            const groupLabel = (
+              fs.querySelector?.('legend')?.textContent ||
+              getLabelForControl(fs) ||
+              ''
+            )
+              .replace(/\s+/g, ' ')
+              .trim();
+
+            const options = [];
+            let currentValue = '';
+            if (nativeRadios.length > 0) {
+              for (const r of nativeRadios) {
+                const rl = (getLabelForControl(r) || r.value || '').replace(/\s+/g, ' ').trim();
+                if (rl) options.push(rl);
+                if (r.checked) currentValue = rl || r.value || 'checked';
+              }
+            } else {
+              for (const r of ariaRadios) {
+                const rl = (r.innerText || r.textContent || r.getAttribute('aria-label') || '')
+                  .replace(/\s+/g, ' ')
+                  .trim();
+                if (rl) options.push(rl);
+                if (r.getAttribute('aria-checked') === 'true') currentValue = rl;
+              }
+            }
+            if (options.length > 0) {
+              nodes.push({
+                id: ensureNodeId(fs),
+                kind: 'radio_group',
+                label: groupLabel || 'Multiple choice question',
+                required:
+                  fs.getAttribute('aria-required') === 'true' ||
+                  /\*/.test(groupLabel) ||
+                  nativeRadios.some((r) => r.required),
+                currentValue,
+                options: options.slice(0, 20),
+              });
+            }
+          }
+
+          // Standalone radio inputs not wrapped in a <fieldset>
+          const standaloneByName = new Map();
+          for (const r of queryAllDeep('input[type="radio"]')) {
+            if (seenRadios.has(r) || r.disabled) continue;
+            const key = r.name || r.id || '';
+            if (!key) continue;
+            if (!standaloneByName.has(key)) standaloneByName.set(key, []);
+            standaloneByName.get(key).push(r);
+          }
+          for (const [nameKey, group] of standaloneByName.entries()) {
+            const container =
+              group[0].closest?.('.field, .form-field, .form-group, [data-qa], [data-testid], div') ||
+              group[0];
+            if (!isVisible(container)) continue;
+            const options = [];
+            let currentValue = '';
+            for (const r of group) {
+              const rl = (getLabelForControl(r) || r.value || '').replace(/\s+/g, ' ').trim();
+              if (rl) options.push(rl);
+              if (r.checked) currentValue = rl || r.value || 'checked';
+            }
+            const groupLbl = getLabelForControl(container) || nameKey;
+            nodes.push({
+              id: ensureNodeId(container),
+              kind: 'radio_group',
+              radioName: nameKey,
+              label: groupLbl,
+              required: group.some((r) => r.required) || /\*/.test(groupLbl),
+              currentValue,
+              options: options.slice(0, 20),
+            });
+          }
+
+          // F. Checkboxes
+          for (const chk of queryAllDeep('input[type="checkbox"]')) {
+            if (chk.disabled) continue;
+            const wrap = chk.closest?.('label, .field, .form-field, div') || chk;
+            if (!isVisible(wrap)) continue;
+            const lbl = getLabelForControl(chk);
+            nodes.push({
+              id: ensureNodeId(chk),
+              kind: 'checkbox',
+              label: lbl || chk.name || 'Checkbox',
+              required:
+                chk.required || chk.getAttribute('aria-required') === 'true' || /\*/.test(lbl),
+              checked: Boolean(chk.checked),
+            });
+          }
+
+          const formFieldCount = nodes.length;
+
+          // G. Wizard Navigation, Section Expanders & Submit Action Buttons
+          for (const btn of queryAllDeep(
+            'button, input[type="submit"], input[type="button"], a[href], [role="button"], [role="tab"]',
+          )) {
+            if (btn.disabled || btn.getAttribute('aria-disabled') === 'true' || !isVisible(btn)) {
+              continue;
+            }
+            if (btn.closest?.('header, nav, footer:not(form footer)')) {
+              // Allow buttons inside form/modal footers, skip global site nav/footer links
+              if (!btn.closest?.('form, [role="dialog"], [data-automation-id]')) continue;
+            }
+            const txt = (
+              btn.innerText ||
+              btn.textContent ||
+              btn.value ||
+              btn.getAttribute('aria-label') ||
+              ''
+            )
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (!txt || txt.length > 64) continue;
+            if (
+              /\b(cancel|back|previous|withdraw|delete|remove|sign\s+in|log\s+in|apply\s+with\s+linkedin|apply\s+with\s+indeed|share|cookie|reject|decline)\b/i.test(
+                txt,
+              )
+            ) {
+              continue;
+            }
+
+            let buttonRole = '';
+            const autoId = (btn.getAttribute('data-automation-id') || '').toLowerCase();
+            if (
+              btn.id === 'submit_app' ||
+              /^(?:submit|submit\s+application|send\s+application|complete\s+application|finish\s+application|confirm\s+(?:and|&)\s+submit)$/i.test(
+                txt,
+              ) ||
+              (formFieldCount > 0 &&
+                (btn.type === 'submit' || autoId.includes('submit')) &&
+                /\b(submit|apply|send|finish|complete)\b/i.test(txt) &&
+                !/\b(next|continue|review)\b/i.test(txt))
+            ) {
+              buttonRole = 'submit';
+            } else if (/^(?:review|review\s+application|continue\s+to\s+review)$/i.test(txt)) {
+              buttonRole = 'review_step';
+            } else if (
+              autoId === 'bottom-navigation-next-button' ||
+              /^(?:next|continue|save\s+(?:and|&)\s+continue|save\s+(?:and|&)\s+next|next\s+step|proceed)$/i.test(
+                txt,
+              )
+            ) {
+              buttonRole = 'next_step';
+            } else if (
+              formFieldCount === 0 &&
+              /^(?:apply|apply\s+now|apply\s+for\s+this\s+(?:job|role|position)|apply\s+online|start\s+application|application)$/i.test(
+                txt,
+              )
+            ) {
+              buttonRole = 'open_apply';
+            } else if (
+              btn.getAttribute('aria-expanded') === 'false' &&
+              /\b(?:add|expand)\s+(?:work\s+experience|resume|cv|questions|additional|details)\b/i.test(
+                txt,
+              )
+            ) {
+              buttonRole = 'expand_section';
+            }
+
+            if (buttonRole) {
+              nodes.push({
+                id: ensureNodeId(btn),
+                kind: 'button',
+                buttonRole,
+                label: txt,
+              });
+            }
+          }
+
+          return {
+            isTopFrame,
+            frameUrl: window.location.href,
+            pageTitle: document.title || '',
+            stepTitle,
+            hasCaptcha,
+            uploadInProgress,
+            confirmed,
+            confirmationSignal,
+            validationErrors: Array.from(new Set(validationErrors)).slice(0, 8),
+            formFieldCount,
+            nodes: nodes.slice(0, 65),
+          };
+        };
+
+        const frameRes = await chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          world: 'MAIN',
+          func: captureSnapshotInMainWorld,
+        });
+        const frames = (frameRes || []).map((e) => e?.result).filter(Boolean);
+        const top = frames.find((f) => f.isTopFrame) || frames[0] || {};
+        const mergedNodes = [];
+        const mergedErrors = [];
+        let anyCaptcha = false;
+        let anyUploading = false;
+        let confirmedFrame = null;
+        let totalFields = 0;
+        let bestStepTitle = '';
+
+        for (const fr of frames) {
+          if (fr.hasCaptcha) anyCaptcha = true;
+          if (fr.uploadInProgress) anyUploading = true;
+          if (fr.confirmed && !confirmedFrame) confirmedFrame = fr;
+          totalFields += fr.formFieldCount || 0;
+          if (!bestStepTitle && fr.stepTitle && !fr.isTopFrame) bestStepTitle = fr.stepTitle;
+          for (const err of fr.validationErrors || []) {
+            if (!mergedErrors.includes(err)) mergedErrors.push(err);
+          }
+          for (const nd of fr.nodes || []) {
+            mergedNodes.push({ ...nd, isTopFrame: fr.isTopFrame });
+          }
+        }
+        if (!bestStepTitle) bestStepTitle = top.stepTitle || top.pageTitle || 'Application Step';
+
+        sendResponse({
+          ok: true,
+          snapshot: {
+            url: top.frameUrl || '',
+            pageTitle: top.pageTitle || '',
+            stepTitle: bestStepTitle,
+            hasCaptcha: anyCaptcha,
+            uploadInProgress: anyUploading,
+            confirmed: Boolean(confirmedFrame),
+            confirmationSignal: confirmedFrame?.confirmationSignal || '',
+            validationErrors: mergedErrors,
+            formFieldCount: totalFields,
+            nodes: mergedNodes,
+          },
+        });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_EXECUTE_A11Y_FORM_ACTIONS') {
+    (async () => {
+      if (uploadOperationLock) {
+        sendResponse({ ok: true, result: { state: 'busy' } });
+        return;
+      }
+      uploadOperationLock = true;
+      try {
+        await assertSafeTargetTab(tabId, senderUrl);
+        const p = msg.payload || {};
+        const cleanResumeName = sanitizePdfFilename(p.pdfFilename || 'Tailored_CV.pdf');
+        const cleanCoverName = p.coverLetterFilename
+          ? sanitizePdfFilename(p.coverLetterFilename)
+          : '';
+        if (p.pdfBase64) {
+          const pdfCheck = verifyPdfBase64Integrity(p.pdfBase64);
+          if (!pdfCheck.valid) {
+            sendResponse({
+              ok: false,
+              error: 'Compiled CV PDF failed pre-upload binary integrity check (%PDF-1. / %%EOF).',
+            });
+            return;
+          }
+        }
+
+        const executeActionsInMainWorld = async (opts) => {
+          const {
+            actions = [],
+            pdfBase64 = '',
+            pdfFilename = 'Tailored_CV.pdf',
+            coverLetterPdfBase64 = '',
+            coverLetterFilename = 'Tailored_CoverLetter.pdf',
+          } = opts || {};
+
+          const collectRoots = (start) => {
+            const roots = [];
+            const seen = new Set();
+            const visit = (r) => {
+              if (!r || seen.has(r)) return;
+              seen.add(r);
+              roots.push(r);
+              try {
+                const w = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT);
+                let n = w.nextNode();
+                while (n) {
+                  if (n.shadowRoot) visit(n.shadowRoot);
+                  n = w.nextNode();
+                }
+              } catch {
+                // Ignore
+              }
+            };
+            visit(start || document);
+            return roots;
+          };
+
+          const findByNodeId = (nodeId) => {
+            if (!nodeId) return null;
+            for (const r of collectRoots(document)) {
+              try {
+                const found = r.querySelector(`[data-rc-a11y-id="${CSS.escape(nodeId)}"]`);
+                if (found) return found;
+              } catch {
+                // Ignore
+              }
+            }
+            return null;
+          };
+
+          const norm = (s) =>
+            String(s || '')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, ' ')
+              .trim();
+
+          const setNativeValue = (el, val) => {
+            const strVal = String(val ?? '');
+            if (el.value === strVal) return true;
+            const proto =
+              el.tagName === 'TEXTAREA'
+                ? window.HTMLTextAreaElement.prototype
+                : el.tagName === 'SELECT'
+                  ? window.HTMLSelectElement.prototype
+                  : window.HTMLInputElement.prototype;
+            const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+            try {
+              el.dispatchEvent(new window.Event('focus', { bubbles: true }));
+            } catch {
+              // Ignore
+            }
+            if (desc && desc.set) desc.set.call(el, strVal);
+            else el.value = strVal;
+            el.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
+            el.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
+            el.dispatchEvent(new window.Event('blur', { bubbles: true, composed: true }));
+            return true;
+          };
+
+          const attachInMemoryPdf = (fileInput, b64, fname) => {
+            if (!fileInput || !b64 || !fname) {
+              return { attached: false, byteSize: 0, headerVerified: false };
+            }
+            const bin = window.atob(b64);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const hdr = String.fromCharCode(...bytes.slice(0, 7));
+            const trl = String.fromCharCode(...bytes.slice(Math.max(0, bytes.length - 48)));
+            const headerOk = bytes.length >= 900 && hdr === '%PDF-1.' && trl.includes('%%EOF');
+            if (!headerOk) return { attached: false, byteSize: bytes.length, headerVerified: false };
+
+            const file = new window.File([bytes], fname, {
+              type: 'application/pdf',
+              lastModified: Date.now(),
+            });
+            const dt = new window.DataTransfer();
+            dt.items.add(file);
+            if (fileInput._valueTracker && typeof fileInput._valueTracker.setValue === 'function') {
+              try {
+                fileInput._valueTracker.setValue('');
+              } catch {
+                // Ignore
+              }
+            }
+            const desc = Object.getOwnPropertyDescriptor(
+              window.HTMLInputElement.prototype,
+              'files',
+            );
+            if (desc && desc.set) desc.set.call(fileInput, dt.files);
+            else fileInput.files = dt.files;
+
+            fileInput.dispatchEvent(new window.Event('input', { bubbles: true, composed: true }));
+            fileInput.dispatchEvent(new window.Event('change', { bubbles: true, composed: true }));
+
+            let ok =
+              Boolean(fileInput.files) &&
+              fileInput.files.length >= 1 &&
+              fileInput.files[0].size === bytes.length;
+
+            const dropzone = fileInput.closest?.(
+              '[data-testid*="dropzone" i], [data-qa*="dropzone" i], [class*="dropzone" i], [class*="file-drop" i]',
+            );
+            if (!ok && dropzone) {
+              try {
+                dropzone.dispatchEvent(
+                  new window.DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }),
+                );
+                ok = true;
+              } catch {
+                // Ignore
+              }
+            }
+            return { attached: ok, byteSize: bytes.length, headerVerified: headerOk };
+          };
+
+          const executed = [];
+          let resumeUploaded = false;
+          let coverLetterUploaded = false;
+          let cvByteSize = 0;
+          let pdfHeaderVerified = false;
+
+          for (const act of actions) {
+            if (!act || !act.nodeId || !act.op) continue;
+            const el = findByNodeId(act.nodeId);
+            if (!el) continue;
+
+            if (act.op === 'attach_pdf') {
+              const isCover = act.docRole === 'cover_letter';
+              const b64 = isCover ? coverLetterPdfBase64 : pdfBase64;
+              const fname = isCover ? coverLetterFilename : pdfFilename;
+              if (!b64) continue;
+              const res = attachInMemoryPdf(el, b64, fname);
+              if (res.attached) {
+                if (isCover) {
+                  coverLetterUploaded = true;
+                } else {
+                  resumeUploaded = true;
+                  cvByteSize = res.byteSize;
+                  pdfHeaderVerified = res.headerVerified;
+                }
+                executed.push({
+                  nodeId: act.nodeId,
+                  op: act.op,
+                  label: act.label || fname,
+                  appliedValue: fname,
+                });
+              }
+            } else if (act.op === 'fill') {
+              if (act.value !== undefined && String(act.value).trim() !== '') {
+                setNativeValue(el, act.value);
+                executed.push({
+                  nodeId: act.nodeId,
+                  op: act.op,
+                  label: act.label || '',
+                  appliedValue: String(act.value),
+                });
+              }
+            } else if (act.op === 'select') {
+              const want = norm(act.value);
+              const opts = Array.from(el.options || []).filter((o) => o.value !== '');
+              const matched =
+                opts.find((o) => norm(o.textContent) === want || norm(o.value) === want) ||
+                opts.find(
+                  (o) =>
+                    want &&
+                    (norm(o.textContent).includes(want) || want.includes(norm(o.textContent))),
+                ) ||
+                null;
+              if (matched) {
+                setNativeValue(el, matched.value);
+                executed.push({
+                  nodeId: act.nodeId,
+                  op: act.op,
+                  label: act.label || '',
+                  appliedValue: (matched.textContent || matched.value || '').trim(),
+                });
+              }
+            } else if (act.op === 'select_aria') {
+              const want = norm(act.value);
+              const queryVisibleOptions = () => {
+                const found = [];
+                for (const r of collectRoots(document)) {
+                  try {
+                    for (const o of r.querySelectorAll(
+                      '[role="option"], [data-automation-id="promptOption"], li[role="menuitem"], [cmdk-item]',
+                    )) {
+                      const rc = o.getBoundingClientRect();
+                      if (rc.width > 0 && rc.height > 0) found.push(o);
+                    }
+                  } catch {
+                    // Ignore
+                  }
+                }
+                return found;
+              };
+              try {
+                el.focus?.();
+                el.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }));
+                el.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }));
+                el.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true }));
+                el.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true }));
+                el.click();
+              } catch {
+                // Ignore
+              }
+              await new Promise((r) => window.setTimeout(r, 110));
+              let optionEls = queryVisibleOptions();
+              if (optionEls.length === 0) {
+                try {
+                  el.dispatchEvent(
+                    new window.KeyboardEvent('keydown', {
+                      key: 'ArrowDown',
+                      code: 'ArrowDown',
+                      bubbles: true,
+                    }),
+                  );
+                } catch {
+                  // Ignore
+                }
+                await new Promise((r) => window.setTimeout(r, 90));
+                optionEls = queryVisibleOptions();
+              }
+              const pick =
+                optionEls.find((o) => norm(o.textContent) === want) ||
+                optionEls.find(
+                  (o) =>
+                    want &&
+                    (norm(o.textContent).includes(want) || want.includes(norm(o.textContent))),
+                ) ||
+                (act.preferNegative
+                  ? optionEls.find((o) => /^no\b/i.test((o.textContent || '').trim()))
+                  : optionEls.find((o) =>
+                      /^yes\b|united kingdom|authorized|fluent|native/i.test(
+                        (o.textContent || '').trim(),
+                      ),
+                    )) ||
+                optionEls[0] ||
+                null;
+              if (pick) {
+                const chosenTxt = (pick.innerText || pick.textContent || '').replace(/\s+/g, ' ').trim();
+                pick.click();
+                executed.push({
+                  nodeId: act.nodeId,
+                  op: act.op,
+                  label: act.label || '',
+                  appliedValue: chosenTxt,
+                });
+              }
+            } else if (act.op === 'click_radio') {
+              const want = norm(act.value);
+              const radios = Array.from(el.querySelectorAll('input[type="radio"]')).filter(
+                (r) => !r.disabled,
+              );
+              if (radios.length > 0) {
+                const getRLbl = (r) => {
+                  let t = '';
+                  if (r.id) {
+                    try {
+                      t =
+                        document.querySelector(`label[for="${CSS.escape(r.id)}"]`)?.textContent ||
+                        '';
+                    } catch {
+                      // Ignore
+                    }
+                  }
+                  return ((t || r.closest?.('label')?.textContent || '') + ' ' + (r.value || ''))
+                    .replace(/\s+/g, ' ')
+                    .trim();
+                };
+                const targetR =
+                  radios.find((r) => norm(getRLbl(r)) === want || norm(r.value) === want) ||
+                  radios.find((r) => {
+                    const rl = norm(getRLbl(r));
+                    return want && rl && (rl.includes(want) || want.includes(rl));
+                  }) ||
+                  null;
+                if (targetR) {
+                  targetR.click();
+                  if (!targetR.checked && targetR.id) {
+                    try {
+                      document.querySelector(`label[for="${CSS.escape(targetR.id)}"]`)?.click();
+                    } catch {
+                      // Ignore
+                    }
+                  }
+                  executed.push({
+                    nodeId: act.nodeId,
+                    op: act.op,
+                    label: act.label || '',
+                    appliedValue: getRLbl(targetR),
+                  });
+                }
+              } else {
+                const ariaRadios = Array.from(el.querySelectorAll('[role="radio"]'));
+                const targetAria =
+                  ariaRadios.find((r) => norm(r.textContent) === want) ||
+                  ariaRadios.find(
+                    (r) => want && norm(r.textContent).includes(want),
+                  ) ||
+                  null;
+                if (targetAria) {
+                  targetAria.click();
+                  executed.push({
+                    nodeId: act.nodeId,
+                    op: act.op,
+                    label: act.label || '',
+                    appliedValue: (targetAria.textContent || '').trim(),
+                  });
+                }
+              }
+            } else if (act.op === 'check') {
+              if (!el.checked) {
+                el.click();
+                executed.push({
+                  nodeId: act.nodeId,
+                  op: act.op,
+                  label: act.label || '',
+                  appliedValue: 'Checked',
+                });
+              }
+            } else if (act.op === 'click') {
+              // Hard CAPTCHA safety stop right before clicking any button
+              const hasCap = Array.from(
+                document.querySelectorAll(
+                  'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha, .h-captcha, .cf-turnstile, altcha-widget',
+                ),
+              ).some((c) => {
+                const rc = c.getBoundingClientRect();
+                return rc.width > 0 && rc.height > 0;
+              });
+              if (hasCap) {
+                return {
+                  captchaBlocked: true,
+                  executed,
+                  resumeUploaded,
+                  coverLetterUploaded,
+                  cvByteSize,
+                  pdfHeaderVerified,
+                };
+              }
+              el.click();
+              executed.push({
+                nodeId: act.nodeId,
+                op: 'click',
+                buttonRole: act.buttonRole || '',
+                label: act.label || (el.innerText || el.textContent || '').trim(),
+                appliedValue: 'Clicked',
+              });
+            }
+          }
+
+          return {
+            captchaBlocked: false,
+            executed,
+            resumeUploaded,
+            coverLetterUploaded,
+            cvByteSize,
+            pdfHeaderVerified,
+          };
+        };
+
+        const execRes = await chrome.scripting.executeScript({
+          target: { tabId, allFrames: true },
+          world: 'MAIN',
+          func: executeActionsInMainWorld,
+          args: [
+            {
+              actions: Array.isArray(p.actions) ? p.actions : [],
+              pdfBase64: p.pdfBase64 || '',
+              pdfFilename: cleanResumeName,
+              coverLetterPdfBase64: p.coverLetterPdfBase64 || '',
+              coverLetterFilename: cleanCoverName,
+            },
+          ],
+        });
+
+        const frames = (execRes || []).map((e) => e?.result).filter(Boolean);
+        const allExecuted = [];
+        let anyResume = false;
+        let anyCover = false;
+        let maxBytes = 0;
+        let headerOk = false;
+        let captchaBlocked = false;
+
+        for (const fr of frames) {
+          if (fr.captchaBlocked) captchaBlocked = true;
+          if (fr.resumeUploaded) anyResume = true;
+          if (fr.coverLetterUploaded) anyCover = true;
+          if (fr.cvByteSize > maxBytes) maxBytes = fr.cvByteSize;
+          if (fr.pdfHeaderVerified) headerOk = true;
+          for (const ex of fr.executed || []) allExecuted.push(ex);
+        }
+
+        sendResponse({
+          ok: true,
+          result: {
+            captchaBlocked,
+            executed: allExecuted,
+            resumeUploaded: anyResume,
+            coverLetterUploaded: anyCover,
+            cvByteSize: maxBytes,
+            pdfHeaderVerified: headerOk,
+          },
+        });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      } finally {
+        uploadOperationLock = false;
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_LIST_LINKEDIN_JOBS_IN_TAB') {
+    (async () => {
+      try {
+        await assertSafeTargetTab(tabId, senderUrl);
+        const selectJobId = String(msg?.selectJobId || '').trim();
+        const inspectLinkedInJobList = (opts) => {
+          const { targetSelectId = '' } = opts || {};
+          if (
+            !/(?:^|\.)linkedin\.com$/i.test(window.location.hostname || '') ||
+            !window.location.pathname.startsWith('/jobs')
+          ) {
+            return { onJobsPage: false, jobs: [], selected: false };
+          }
+
+          const cardNodes = Array.from(
+            document.querySelectorAll(
+              '[data-job-id], [data-occludable-job-id], li.jobs-search-results__list-item, .job-card-container',
+            ),
+          );
+
+          const seenIds = new Set();
+          const jobs = [];
+          let selected = false;
+
+          for (const card of cardNodes) {
+            const link = card.querySelector('a[href*="/jobs/view/"]');
+            const hrefId = (link?.getAttribute('href') || '').match(
+              /\/jobs\/view\/(?:[^/?#]*?-)?(\d{7,15})/,
+            )?.[1];
+            const jobId =
+              card.getAttribute('data-job-id') ||
+              card.getAttribute('data-occludable-job-id') ||
+              hrefId ||
+              '';
+            if (!jobId || seenIds.has(jobId)) continue;
+            seenIds.add(jobId);
+
+            if (targetSelectId && jobId === targetSelectId) {
+              try {
+                card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+              } catch {
+                // Ignore
+              }
+              (link || card).click();
+              selected = true;
+            }
+
+            const titleRaw = (
+              (link?.querySelector('strong') ||
+                card.querySelector('.job-card-list__title, .artdeco-entity-lockup__title') ||
+                link)?.innerText || ''
+            )
+              .split('\n')[0]
+              .replace(/\s+with\s+verification$/i, '')
+              .replace(/\s+/g, ' ')
+              .trim();
+            const compRaw = (
+              card.querySelector(
+                '.artdeco-entity-lockup__subtitle, .job-card-container__primary-description',
+              )?.innerText || ''
+            )
+              .split('\n')[0]
+              .replace(/\s+/g, ' ')
+              .trim();
+            const locRaw = (
+              card.querySelector('.artdeco-entity-lockup__caption, .job-card-container__metadata-item')
+                ?.innerText || ''
+            )
+              .split('\n')[0]
+              .replace(/\s+/g, ' ')
+              .trim();
+            const fullCardTxt = (card.innerText || '').toLowerCase();
+
+            if (titleRaw) {
+              jobs.push({
+                job_id: jobId,
+                job_title: titleRaw,
+                company_name: compRaw || 'Employer',
+                location: locRaw || 'United Kingdom',
+                is_easy_apply: fullCardTxt.includes('easy apply'),
+                is_applied: /\bapplied\b/.test(fullCardTxt),
+                job_url: `https://www.linkedin.com/jobs/view/${jobId}/`,
+              });
+            }
+          }
+
+          return {
+            onJobsPage: true,
+            selected,
+            jobs: jobs.slice(0, 30),
+          };
+        };
+
+        const res = await chrome.scripting.executeScript({
+          target: { tabId },
+          world: 'MAIN',
+          func: inspectLinkedInJobList,
+          args: [{ targetSelectId: selectJobId }],
+        });
+        sendResponse({ ok: true, ...(res?.[0]?.result || { onJobsPage: false, jobs: [] }) });
       } catch (err) {
         sendResponse({ ok: false, error: String(err) });
       }

@@ -86,12 +86,19 @@
       border-color: #c4cdd6;
       color: #16202c;
     }
+    .sidepanel-btn {
+      background: #0a66c2;
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 2px 8px rgba(10, 102, 194, 0.25);
+    }
   </style>
 </head>
 <body>
-  <div class="title">RoleCraft Auto-Pilot v1.4.1 · Verified ATS Delivery</div>
-  <div class="sub"><strong>Verified CV Delivery &amp; Silent Upload:</strong> validates PDF 1.4 text layer, waits for async ATS upload completion &amp; logs <strong>✓ CV Receipt Verified</strong> — <strong>zero Adobe popups</strong>.</div>
+  <div class="title">RoleCraft v1.5.0 · Side Panel &amp; AI Form Agent</div>
+  <div class="sub"><strong>Side Panel + AI Step-by-Step Form Agent:</strong> navigates multi-step Workday/Greenhouse/Company wizards &amp; LinkedIn in real time — <strong>zero Adobe popups</strong>.</div>
   <div id="conn" class="pill ok">✓ Checking synced Master CV…</div>
+  <button id="open-sidepanel-btn" class="sidepanel-btn" type="button">🧭 Open Side Panel Mission Control</button>
   <label class="toggle-row" for="handsfree-chk" style="margin-bottom:6px;">
     <span>🤖 Auto-Click LinkedIn Easy Apply on View</span>
     <input id="handsfree-chk" type="checkbox" />
@@ -100,7 +107,7 @@
     <span>🚀 Auto-Submit When All Fields Ready</span>
     <input id="autosubmit-chk" type="checkbox" checked />
   </label>
-  <button id="company-autofill-btn" class="indigo" type="button">🌐 Activate &amp; Auto-Fill This Company Page</button>
+  <button id="company-autofill-btn" class="indigo" type="button">🌐 Run AI Form Agent on This Page</button>
   <button id="create-new-cv-btn" class="emerald" type="button">✨ Create New Tailored CV for This Role</button>
   <button id="autofill-btn" class="primary" type="button">⚡ Tailor CV → Auto-Fill &amp; Apply Now</button>
   <button id="open-studio-btn" class="secondary" type="button">Open RoleCraft Browser Studio</button>

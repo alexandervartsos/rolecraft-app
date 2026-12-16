@@ -69,6 +69,24 @@ async function ensureCompanyScriptAndSend(tab, action) {
   window.close();
 }
 
+const openSidePanelBtn = document.getElementById('open-sidepanel-btn');
+if (openSidePanelBtn) {
+  openSidePanelBtn.onclick = async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (chrome.sidePanel?.open && tab?.windowId) {
+        await chrome.sidePanel.open({ windowId: tab.windowId });
+        window.close();
+        return;
+      }
+    } catch {
+      // Fallback to opening sidepanel.html in a tab if browser doesn't support sidePanel API
+    }
+    chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel.html') });
+    window.close();
+  };
+}
+
 if (companyBtn) {
   companyBtn.onclick = async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
