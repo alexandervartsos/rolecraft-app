@@ -1,8 +1,32 @@
 const LIVE_STUDIO_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
+const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
 
 const chk = document.getElementById('handsfree-chk');
 const autoSubmitChk = document.getElementById('autosubmit-chk');
 const companyBtn = document.getElementById('company-autofill-btn');
+const licenseConnEl = document.getElementById('license-conn');
+const unlockLicenseBtn = document.getElementById('unlock-license-btn');
+
+async function probePopupDaemonLicense() {
+  for (const base of LOCAL_DAEMON_CANDIDATES) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 1400);
+      const resp = await fetch(`${base}/api/auth/status`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (resp.ok) {
+        const status = await resp.json();
+        chrome.storage.local.set({
+          rolecraftLicenseStatus: { ...status, daemonBaseUrl: base, syncedAt: Date.now() },
+        });
+        return { base, status };
+      }
+    } catch {
+      // Try next candidate
+    }
+  }
+  return { base: null, status: null };
+}
 
 chrome.storage.local.get(
   [
@@ -24,7 +48,39 @@ chrome.storage.local.get(
       connEl.textContent = `✓ Master CV Synced: ${prof.full_name || 'Ready'}`;
     } else {
       connEl.className = 'pill warn';
-      connEl.textContent = 'Open RoleCraft Browser Studio once to sync your Master CV';
+      connEl.textContent = 'Open RoleCraft Studio once to sync your Master CV';
+    }
+
+    const { base, status } = await probePopupDaemonLicense();
+    const targetStudioBase = base || res?.rolecraftStudioUrl || LIVE_STUDIO_URL;
+
+    if (licenseConnEl) {
+      if (status?.licensed_for_tailoring) {
+        const planLabel = status.user?.plan_label || '7-Day Free Trial';
+        licenseConnEl.className = 'pill ok';
+        licenseConnEl.textContent = `✓ Licensed (${planLabel}) · ${status.user?.email || 'Local Engine Ready'}`;
+        if (unlockLicenseBtn) unlockLicenseBtn.style.display = 'none';
+      } else if (base && status) {
+        licenseConnEl.className = 'pill warn';
+        licenseConnEl.textContent = `🔐 Local Engine Online · Sign In Required (Free ATS Score Only)`;
+        if (unlockLicenseBtn) {
+          unlockLicenseBtn.style.display = 'block';
+          unlockLicenseBtn.onclick = () => {
+            chrome.tabs.create({ url: `${base}/?open_license=1` });
+          };
+        }
+      } else {
+        licenseConnEl.className = 'pill warn';
+        licenseConnEl.textContent =
+          '⬇ Local RoleCraft Engine Offline (127.0.0.1:8080) · Free ATS Score Only';
+        if (unlockLicenseBtn) {
+          unlockLicenseBtn.style.display = 'block';
+          unlockLicenseBtn.textContent = '⬇ Launch / Install Local RoleCraft Engine';
+          unlockLicenseBtn.onclick = () => {
+            chrome.tabs.create({ url: `${LIVE_STUDIO_URL}?open_license=1` });
+          };
+        }
+      }
     }
 
     try {
@@ -38,7 +94,7 @@ chrome.storage.local.get(
     }
 
     document.getElementById('open-studio-btn').onclick = () => {
-      chrome.tabs.create({ url: res?.rolecraftStudioUrl || LIVE_STUDIO_URL });
+      chrome.tabs.create({ url: targetStudioBase });
     };
   },
 );

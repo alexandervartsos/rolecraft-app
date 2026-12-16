@@ -1,8 +1,9 @@
 (() => {
-  const EXT_VERSION = '1.5.2';
+  const EXT_VERSION = '1.6.0';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
   const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
   const LIVE_COMPANY_POSTS_KEY = 'rolecraft.live_company_posts.v1';
+  const LICENSE_STATUS_KEY = 'rolecraft.license_status.v1';
 
   function normText(s) {
     return String(s || '')
@@ -55,6 +56,16 @@
           updates.rolecraftAiSettings = {
             apiKeyOverride: String(ai.apiKeyOverride || '').trim(),
             model: String(ai.model || 'gemini-2.5-flash').trim(),
+          };
+        }
+      }
+      const rawLic = window.localStorage.getItem(LICENSE_STATUS_KEY);
+      if (rawLic) {
+        const lic = JSON.parse(rawLic);
+        if (lic && typeof lic === 'object') {
+          updates.rolecraftLicenseStatus = {
+            ...lic,
+            syncedAt: Date.now(),
           };
         }
       }
@@ -316,6 +327,16 @@
         chrome.storage.local.set({
           rolecraftMasterProfile: msg.profile,
           rolecraftStudioUrl: window.location.origin + window.location.pathname,
+        });
+        return;
+      }
+
+      if (msg.type === 'ROLECRAFT_LICENSE_SYNC' && msg.licenseStatus) {
+        chrome.storage.local.set({
+          rolecraftLicenseStatus: {
+            ...msg.licenseStatus,
+            syncedAt: Date.now(),
+          },
         });
       }
     });

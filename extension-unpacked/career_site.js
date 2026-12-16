@@ -14,7 +14,9 @@
     return;
   }
 
-  const EXT_VERSION = '1.5.2';
+  const EXT_VERSION = '1.6.0';
+  const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
+  const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
 
   const DEI_DECLINE_OPTION_RE =
     /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
@@ -69,14 +71,90 @@
   let syncedCandidateName = '';
   let activeJobCache = null;
   let cachedPackage = null;
+  let latestCompanyLicenseGate = null;
   let lastVerifiedCvByteSize = 0;
   let lastPdfHeaderVerified = false;
   let lastCoverLetterUploaded = false;
   let statusTone = 'ok';
-  let statusText = 'Ready to Tailor CV & Auto-Fill this Company Career Page.';
+  let statusText = 'Ready (Local Licensed Rust Engine v1.6.0) — Tailor CV & Auto-Fill this Company Career Page.';
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
+
+  async function callLocalDaemonRpc(path, opts = {}) {
+    try {
+      return await chrome.runtime.sendMessage({
+        action: 'ROLECRAFT_LOCAL_DAEMON_RPC',
+        path,
+        baseUrl: opts.baseUrl || undefined,
+        method: opts.method || 'GET',
+        headers: opts.headers || {},
+        body: opts.body,
+        timeoutMs: opts.timeoutMs || 12000,
+      });
+    } catch {
+      return { ok: false, offline: true, baseUrl: null, status: 0, httpOk: false, json: null };
+    }
+  }
+
+  async function probeLocalDaemonLicense() {
+    const res = await callLocalDaemonRpc('/api/auth/status', { timeoutMs: 2200 });
+    if (res?.httpOk && res?.json && res?.baseUrl) {
+      chrome.storage.local.set({
+        rolecraftLicenseStatus: {
+          ...res.json,
+          daemonBaseUrl: res.baseUrl,
+          syncedAt: Date.now(),
+        },
+      });
+      return { baseUrl: res.baseUrl, authStatus: res.json };
+    }
+    return {
+      baseUrl: null,
+      authStatus: {
+        licensed_for_tailoring: false,
+        status_code: 'local_daemon_offline',
+        message:
+          'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn.',
+      },
+    };
+  }
+
+  async function computeFreeCompanyAtsPreviewScore(baseUrl, profile, job) {
+    if (baseUrl) {
+      const res = await callLocalDaemonRpc('/api/extension/preview-ats-score', {
+        baseUrl,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: {
+          inline_profile: profile || undefined,
+          job_title: job.job_title || 'Company Career Role',
+          company_name: job.company_name || 'Hiring Company',
+          location: job.location || '',
+          job_url: window.location.href,
+          job_description: job.job_description || '',
+        },
+        timeoutMs: 3000,
+      });
+      if (res?.httpOk && res?.json) {
+        return { match_score: Number(res.json.match_score || 0) };
+      }
+    }
+    const skills = Array.isArray(profile?.core_skills) ? profile.core_skills : [];
+    const cvLower = `${profile?.headline || ''} ${profile?.summary || ''} ${profile?.master_cv_text || ''} ${skills.join(' ')}`.toLowerCase();
+    const jdWords = String(job?.job_description || '')
+      .toLowerCase()
+      .match(/[a-z][a-z0-9+#.-]{2,}/g) || [];
+    const uniqueJd = Array.from(new Set(jdWords)).slice(0, 80);
+    const hits = uniqueJd.filter((w) => w.length >= 4 && cvLower.includes(w));
+    const score = uniqueJd.length > 0 ? Math.min(96, Math.max(48, Math.round(48 + (hits.length / Math.max(10, uniqueJd.length)) * 55))) : 72;
+    return { match_score: score };
+  }
+
+  function openLocalLicenseSignInPage(baseUrl) {
+    const target = baseUrl ? `${baseUrl}/?open_license=1` : `${LIVE_STUDIO_FALLBACK_URL}?open_license=1`;
+    window.open(target, '_blank', 'noopener,noreferrer');
+  }
 
   function emitAgentProgress(step, detail, tone = 'info', pills = [], clearPrevious = false) {
     try {
@@ -1019,14 +1097,13 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         chrome.storage.local.set({ rolecraftSyncedApplications: nextList.slice(0, 250) }, resolve),
       );
 
-      const studioUrl = String(stored?.rolecraftStudioUrl || '');
-      if (studioUrl.startsWith('http://127.0.0.1') || studioUrl.startsWith('http://localhost')) {
-        fetch('http://127.0.0.1:8080/api/applications', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(trackedRecord),
-        }).catch(() => {});
-      }
+      callLocalDaemonRpc('/api/applications', {
+        baseUrl: latestCompanyLicenseGate?.baseUrl || undefined,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: trackedRecord,
+        timeoutMs: 3000,
+      }).catch(() => {});
     } catch {
       // Non-blocking
     }
@@ -1047,6 +1124,25 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       );
       const profile = stored?.rolecraftMasterProfile;
       const pending = stored?.rolecraftPendingCompanyDraft;
+
+      const { baseUrl, authStatus } = await probeLocalDaemonLicense();
+      if (!baseUrl || !authStatus?.licensed_for_tailoring) {
+        const freePreview = await computeFreeCompanyAtsPreviewScore(baseUrl, profile, job);
+        latestCompanyLicenseGate = {
+          baseUrl,
+          authStatus,
+          freeAtsScore: freePreview.match_score,
+        };
+        cachedPackage = null;
+        const gateReason = !baseUrl
+          ? 'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn'
+          : authStatus?.message || 'Sign in with Google, Apple, or LinkedIn on Local RoleCraft';
+        throw new Error(
+          `Free ATS Preview: ${freePreview.match_score}% Match · ${gateReason} to unlock Tailored CV, Preview & Auto-Fill.`,
+        );
+      }
+
+      latestCompanyLicenseGate = { baseUrl, authStatus, freeAtsScore: null };
 
       if (
         !forceFresh &&
@@ -1103,15 +1199,72 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         };
       }
 
-      if (!profile?.master_cv_text && !profile?.full_name) {
-        throw new Error(
-          'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Preview or Auto-Fill!',
-        );
+      const targetTitle = roleTitleOverride.trim() || job.job_title || 'Company Career Role';
+      const targetCompany = companyNameOverride.trim() || job.company_name || 'Hiring Company';
+      const reqHeaders = { 'Content-Type': 'application/json' };
+      const aiKey = String(stored?.rolecraftAiSettings?.apiKeyOverride || '').trim();
+      const aiModel = String(stored?.rolecraftAiSettings?.model || '').trim();
+      if (aiKey) reqHeaders['X-Gemini-Api-Key'] = aiKey;
+      if (aiModel) reqHeaders['X-Gemini-Model'] = aiModel;
+
+      const rpcRes = await callLocalDaemonRpc('/api/extension/prepare-easy-apply', {
+        baseUrl,
+        method: 'POST',
+        headers: reqHeaders,
+        body: {
+          inline_profile: profile || undefined,
+          job_title: targetTitle,
+          company_name: targetCompany,
+          location: job.location || '',
+          job_url: cleanPageUrl(window.location.href),
+          job_description: job.job_description || '',
+          form_questions: [],
+        },
+        timeoutMs: 14000,
+      });
+
+      if (!rpcRes?.httpOk || !rpcRes?.json) {
+        const errMsg =
+          rpcRes?.json?.error?.message ||
+          `Local RoleCraft Engine returned HTTP ${rpcRes?.status || 0}.`;
+        throw new Error(errMsg);
       }
 
-      const basePkg = buildTailoredPackageFromProfile(profile, job);
-      const aiPkg = await tryGeminiTailorUpgrade(profile, job, stored?.rolecraftAiSettings, basePkg);
-      return aiPkg || basePkg;
+      const serverPkg = rpcRes.json;
+      const candName = serverPkg.fields?.full_name || profile?.full_name || 'Candidate';
+      const recentCtx = extractRecentWorkContext(profile?.master_cv_text, profile?.headline);
+      const cvFilename = buildCompanyUserCvFilename(candName, targetTitle, targetCompany);
+      const clFilename = buildCompanyUserCoverLetterFilename(candName, targetTitle, targetCompany);
+
+      return {
+        ...serverPkg,
+        mode: 'company_site',
+        job_title: targetTitle,
+        company_name: targetCompany,
+        job_url: cleanPageUrl(window.location.href),
+        job_description: job.job_description || '',
+        ats_platform: job.ats_platform || 'Company Career Site',
+        pdf_filename: cvFilename,
+        cover_letter_filename: clFilename,
+        cover_letter_pdf_base64:
+          serverPkg.cover_letter_pdf_base64 ||
+          compileMarkdownToPdfBase64(
+            `# ${candName}\n\n**Re: Application for ${targetTitle} — ${targetCompany}**\n\n${serverPkg.cover_letter || ''}`,
+          ),
+        profile_context: recentCtx,
+        fields: {
+          ...(serverPkg.fields || {}),
+          headline: profile?.headline || recentCtx.recentRoleTitle,
+          current_company: recentCtx.recentCompany,
+          current_title: serverPkg.fields?.current_title || recentCtx.recentRoleTitle,
+          salary_expectations:
+            serverPkg.fields?.salary_expectations ||
+            profile?.common_answers?.salary_expectations ||
+            '45000',
+        },
+        custom_qa: profile?.common_answers?.custom_qa || [],
+        engine: aiKey ? 'gemini' : 'local_rust',
+      };
     })();
 
     inFlightCompanyBuildPromise = buildTask;
@@ -1815,7 +1968,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     if (rEl?.value.trim()) roleTitleOverride = rEl.value.trim();
     if (cEl?.value.trim()) companyNameOverride = cEl.value.trim();
 
-    if (cachedPackage?.tailored_cv_markdown) {
+    if (
+      latestCompanyLicenseGate?.authStatus?.licensed_for_tailoring &&
+      cachedPackage?.tailored_cv_markdown
+    ) {
       mountCompanyCvPreviewModalDom(cachedPackage);
       return;
     }
@@ -1980,10 +2136,31 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
               : ''
           }
 
+          ${
+            latestCompanyLicenseGate && !latestCompanyLicenseGate.authStatus?.licensed_for_tailoring
+              ? `
+            <button id="rc-company-unlock-license-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" style="background:#1e3a8a;border-color:#1e40af;">
+              ${
+                latestCompanyLicenseGate.baseUrl
+                  ? '🔐 Sign In (Google / Apple / LinkedIn) · Unlock Auto-Apply'
+                  : '⬇ Launch Local RoleCraft Engine · Sign In'
+              }
+            </button>
+          `
+              : ''
+          }
+
           <div class="rc-ext-status ${statusTone}">${esc(statusText)}</div>
         </div>
       </div>
     `;
+
+    const unlockBtn = document.getElementById('rc-company-unlock-license-btn');
+    if (unlockBtn) {
+      unlockBtn.onclick = () => {
+        openLocalLicenseSignInPage(latestCompanyLicenseGate?.baseUrl || null);
+      };
+    }
 
     const openPanelBtn = document.getElementById('rc-open-panel-btn');
     if (openPanelBtn) {

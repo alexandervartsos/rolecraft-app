@@ -3687,7 +3687,59 @@ async function assertSafeTargetTab(tabId, senderTabUrl) {
   }
 }
 
+let offscreenDaemonCreating = null;
+
+async function ensureOffscreenDaemonBridge() {
+  if (!chrome.offscreen?.createDocument) return;
+  try {
+    if (chrome.runtime.getContexts) {
+      const existing = await chrome.runtime.getContexts({
+        contextTypes: ['OFFSCREEN_DOCUMENT'],
+        documentUrls: [chrome.runtime.getURL('daemon_bridge.html')],
+      });
+      if (existing && existing.length > 0) return;
+    }
+  } catch {
+    // Fall through to createDocument
+  }
+  if (offscreenDaemonCreating) {
+    await offscreenDaemonCreating;
+    return;
+  }
+  offscreenDaemonCreating = chrome.offscreen
+    .createDocument({
+      url: 'daemon_bridge.html',
+      reasons: ['DOM_SCRAPING'],
+      justification: 'Loopback IPC bridge to local RoleCraft Rust desktop engine on 127.0.0.1:8080',
+    })
+    .catch((err) => {
+      if (!String(err).includes('Only a single offscreen')) {
+        throw err;
+      }
+    })
+    .finally(() => {
+      offscreenDaemonCreating = null;
+    });
+  await offscreenDaemonCreating;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.action === 'ROLECRAFT_LOCAL_DAEMON_RPC') {
+    (async () => {
+      try {
+        await ensureOffscreenDaemonBridge();
+        const res = await chrome.runtime.sendMessage({
+          ...msg,
+          action: 'ROLECRAFT_OFFSCREEN_DAEMON_FETCH',
+        });
+        sendResponse(res || { ok: false, offline: true });
+      } catch (err) {
+        sendResponse({ ok: false, offline: true, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
   if (msg?.action === 'ROLECRAFT_OPEN_SIDE_PANEL') {
     (async () => {
       try {

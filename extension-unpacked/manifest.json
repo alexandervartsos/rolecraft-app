@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "RoleCraft — Chrome Side Panel, AI Step-by-Step Form Agent & Verified ATS Delivery",
-  "version": "1.5.2",
-  "description": "Chrome Side Panel Mission Control + AI Step-by-Step Accessibility-Tree Form Agent across multi-step Company Career Websites (Workday, Greenhouse, Lever, Ashby) & LinkedIn /jobs/* — live A4 CV Preview, zero Adobe popups & verified CV receipts.",
-  "permissions": ["activeTab", "tabs", "sidePanel", "storage", "scripting", "debugger"],
+  "version": "1.6.0",
+  "description": "Chrome Side Panel Mission Control + AI Step-by-Step Accessibility-Tree Form Agent powered by your Local Licensed RoleCraft Rust Engine — live A4 CV Preview, zero Adobe popups & verified CV receipts.",
+  "permissions": ["activeTab", "tabs", "sidePanel", "storage", "scripting", "debugger", "offscreen"],
   "host_permissions": [
     "https://*/*",
     "http://*/*"
@@ -15,7 +15,7 @@
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "RoleCraft v1.5.2 — Side Panel, CV Preview & AI Step-by-Step Form Agent",
+    "default_title": "RoleCraft v1.6.0 — Local Licensed Engine, Side Panel & AI Form Agent",
     "default_popup": "popup.html"
   },
   "content_scripts": [
