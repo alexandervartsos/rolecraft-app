@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.5.1';
+  const EXT_VERSION = '1.5.2';
 
   const DEI_DECLINE_OPTION_RE =
     /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
@@ -60,6 +60,8 @@
   let widgetActive = false;
   let minimized = false;
   let busy = false;
+  let previewBuildInFlight = false;
+  let inFlightCompanyBuildPromise = null;
   let showRoleEditor = false;
   let roleTitleOverride = '';
   let companyNameOverride = '';
@@ -1031,80 +1033,95 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
   }
 
   async function prepareCompanyApplicationPackage(forceFresh = false) {
-    const job = await scrapeCompanyJobMultiFrame();
-    const stored = await new Promise((resolve) =>
-      chrome.storage.local.get(
-        ['rolecraftPendingCompanyDraft', 'rolecraftMasterProfile', 'rolecraftAiSettings'],
-        resolve,
-      ),
-    );
-    const profile = stored?.rolecraftMasterProfile;
-    const pending = stored?.rolecraftPendingCompanyDraft;
+    if (!forceFresh && inFlightCompanyBuildPromise) {
+      return inFlightCompanyBuildPromise;
+    }
 
-    if (
-      !forceFresh &&
-      !roleTitleOverride.trim() &&
-      !companyNameOverride.trim() &&
-      doesPendingCompanyDraftMatchPage(pending)
-    ) {
-      const candName = pending.fields?.full_name || profile?.full_name || 'Candidate';
-      const pendingCompIsPlaceholder = /^(?:target company|hiring company|employer|company|unknown)$/i.test(
-        String(pending.company_name || '').trim(),
+    const buildTask = (async () => {
+      const job = await scrapeCompanyJobMultiFrame();
+      const stored = await new Promise((resolve) =>
+        chrome.storage.local.get(
+          ['rolecraftPendingCompanyDraft', 'rolecraftMasterProfile', 'rolecraftAiSettings'],
+          resolve,
+        ),
       );
-      const resolvedCompany =
-        pending.company_name && !pendingCompIsPlaceholder
-          ? pending.company_name
-          : job.company_name;
-      const resolvedTitle =
-        pending.job_title &&
-        !/^(?:company career posting|company career role|linkedin role)$/i.test(
-          String(pending.job_title || '').trim(),
-        )
-          ? pending.job_title
-          : job.job_title;
-      const cvFilename = buildCompanyUserCvFilename(candName, resolvedTitle, resolvedCompany);
-      const clFilename = buildCompanyUserCoverLetterFilename(candName, resolvedTitle, resolvedCompany);
-      const recentCtx = extractRecentWorkContext(profile?.master_cv_text, profile?.headline);
+      const profile = stored?.rolecraftMasterProfile;
+      const pending = stored?.rolecraftPendingCompanyDraft;
 
-      let clBase64 = pending.cover_letter_pdf_base64 || '';
-      if ((!clBase64 || pendingCompIsPlaceholder) && pending.cover_letter) {
-        const cleanCoverBody = String(pending.cover_letter).replace(
-          /Hiring Company/gi,
-          resolvedCompany || 'the Hiring Team',
+      if (
+        !forceFresh &&
+        !roleTitleOverride.trim() &&
+        !companyNameOverride.trim() &&
+        doesPendingCompanyDraftMatchPage(pending)
+      ) {
+        const candName = pending.fields?.full_name || profile?.full_name || 'Candidate';
+        const pendingCompIsPlaceholder = /^(?:target company|hiring company|employer|company|unknown)$/i.test(
+          String(pending.company_name || '').trim(),
         );
-        clBase64 = compileMarkdownToPdfBase64(
-          `# ${candName}\n\n**Re: Application for ${resolvedTitle} — ${resolvedCompany}**\n\n${cleanCoverBody}`,
+        const resolvedCompany =
+          pending.company_name && !pendingCompIsPlaceholder
+            ? pending.company_name
+            : job.company_name;
+        const resolvedTitle =
+          pending.job_title &&
+          !/^(?:company career posting|company career role|linkedin role)$/i.test(
+            String(pending.job_title || '').trim(),
+          )
+            ? pending.job_title
+            : job.job_title;
+        const cvFilename = buildCompanyUserCvFilename(candName, resolvedTitle, resolvedCompany);
+        const clFilename = buildCompanyUserCoverLetterFilename(candName, resolvedTitle, resolvedCompany);
+        const recentCtx = extractRecentWorkContext(profile?.master_cv_text, profile?.headline);
+
+        let clBase64 = pending.cover_letter_pdf_base64 || '';
+        if ((!clBase64 || pendingCompIsPlaceholder) && pending.cover_letter) {
+          const cleanCoverBody = String(pending.cover_letter).replace(
+            /Hiring Company/gi,
+            resolvedCompany || 'the Hiring Team',
+          );
+          clBase64 = compileMarkdownToPdfBase64(
+            `# ${candName}\n\n**Re: Application for ${resolvedTitle} — ${resolvedCompany}**\n\n${cleanCoverBody}`,
+          );
+        }
+
+        return {
+          ...pending,
+          job_title: resolvedTitle,
+          company_name: resolvedCompany,
+          job_url: cleanPageUrl(window.location.href),
+          job_description: job.job_description || pending.job_description || '',
+          ats_platform: job.ats_platform || 'Company Career Site',
+          pdf_filename: cvFilename,
+          cover_letter_filename: clFilename,
+          cover_letter_pdf_base64: clBase64,
+          profile_context: pending.profile_context || recentCtx,
+          fields: {
+            ...(pending.fields || {}),
+            current_company: pending.fields?.current_company || recentCtx.recentCompany,
+            current_title: pending.fields?.current_title || recentCtx.recentRoleTitle,
+          },
+        };
+      }
+
+      if (!profile?.master_cv_text && !profile?.full_name) {
+        throw new Error(
+          'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Preview or Auto-Fill!',
         );
       }
 
-      return {
-        ...pending,
-        job_title: resolvedTitle,
-        company_name: resolvedCompany,
-        job_url: cleanPageUrl(window.location.href),
-        job_description: job.job_description || pending.job_description || '',
-        ats_platform: job.ats_platform || 'Company Career Site',
-        pdf_filename: cvFilename,
-        cover_letter_filename: clFilename,
-        cover_letter_pdf_base64: clBase64,
-        profile_context: pending.profile_context || recentCtx,
-        fields: {
-          ...(pending.fields || {}),
-          current_company: pending.fields?.current_company || recentCtx.recentCompany,
-          current_title: pending.fields?.current_title || recentCtx.recentRoleTitle,
-        },
-      };
-    }
+      const basePkg = buildTailoredPackageFromProfile(profile, job);
+      const aiPkg = await tryGeminiTailorUpgrade(profile, job, stored?.rolecraftAiSettings, basePkg);
+      return aiPkg || basePkg;
+    })();
 
-    if (!profile?.master_cv_text && !profile?.full_name) {
-      throw new Error(
-        'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Auto-Fill!',
-      );
+    inFlightCompanyBuildPromise = buildTask;
+    try {
+      return await buildTask;
+    } finally {
+      if (inFlightCompanyBuildPromise === buildTask) {
+        inFlightCompanyBuildPromise = null;
+      }
     }
-
-    const basePkg = buildTailoredPackageFromProfile(profile, job);
-    const aiPkg = await tryGeminiTailorUpgrade(profile, job, stored?.rolecraftAiSettings, basePkg);
-    return aiPkg || basePkg;
   }
 
   async function runCompanySiteAutofillFlow({ forceFreshCv = false, allowAutoSubmit = false } = {}) {
@@ -1491,20 +1508,344 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     }
   }
 
-  function downloadOptionalPdfCopy() {
-    if (!cachedPackage?.pdf_base64) return;
-    const bin = window.atob(cachedPackage.pdf_base64);
+  function downloadPdfPkgCopy(pkg) {
+    if (!pkg?.pdf_base64) return;
+    const bin = window.atob(pkg.pdf_base64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = cachedPackage.pdf_filename || 'Tailored_CV.pdf';
+    a.download = pkg.pdf_filename || 'Tailored_CV.pdf';
     document.body.appendChild(a);
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function downloadOptionalPdfCopy() {
+    downloadPdfPkgCopy(cachedPackage);
+  }
+
+  function escapeHtmlSafe(raw) {
+    return String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatInlineMdSafe(escapedLine) {
+    return escapedLine.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function markdownToCleanA4Html(markdownText) {
+    const lines = String(markdownText || '').split(/\r?\n/);
+    const html = [];
+    let inList = false;
+    const closeList = () => {
+      if (inList) {
+        html.push('</ul>');
+        inList = false;
+      }
+    };
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        closeList();
+        continue;
+      }
+      if (trimmed.startsWith('# ')) {
+        closeList();
+        html.push(`<h1>${formatInlineMdSafe(escapeHtmlSafe(trimmed.slice(2).trim()))}</h1>`);
+      } else if (trimmed.startsWith('## ')) {
+        closeList();
+        html.push(`<h2>${formatInlineMdSafe(escapeHtmlSafe(trimmed.slice(3).trim()))}</h2>`);
+      } else if (trimmed.startsWith('### ')) {
+        closeList();
+        html.push(`<h3>${formatInlineMdSafe(escapeHtmlSafe(trimmed.slice(4).trim()))}</h3>`);
+      } else if (/^[-*•]\s+/.test(trimmed)) {
+        if (!inList) {
+          html.push('<ul>');
+          inList = true;
+        }
+        const itemTxt = trimmed.replace(/^[-*•]\s+/, '').trim();
+        html.push(`<li>${formatInlineMdSafe(escapeHtmlSafe(itemTxt))}</li>`);
+      } else {
+        closeList();
+        html.push(`<p>${formatInlineMdSafe(escapeHtmlSafe(trimmed))}</p>`);
+      }
+    }
+    closeList();
+    return html.join('\n');
+  }
+
+  function mountCompanyCvPreviewModalDom(initialPkg) {
+    if (!initialPkg) return;
+    let pkg = initialPkg;
+    let activeTab = 'cv';
+
+    const existing = document.getElementById('rolecraft-cv-preview-modal-root');
+    if (existing) existing.remove();
+
+    const modalRoot = document.createElement('div');
+    modalRoot.id = 'rolecraft-cv-preview-modal-root';
+    document.body.appendChild(modalRoot);
+
+    const closeModal = () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      modalRoot.remove();
+    };
+
+    const onKeyDown = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    modalRoot.addEventListener('click', (ev) => {
+      if (ev.target === modalRoot) closeModal();
+    });
+
+    const renderModalInner = () => {
+      const cvBytes = pkg.pdf_base64 ? Math.floor((pkg.pdf_base64.length * 3) / 4) : 0;
+      const kbLabel = cvBytes ? `${Math.max(1, Math.round(cvBytes / 1024))} KB` : '';
+      const matchScore = Number(pkg.match_score) || 88;
+      const matchedSkills = Array.isArray(pkg.matching_skills) ? pkg.matching_skills : [];
+      const answeredQs = Array.isArray(pkg.question_answers) ? pkg.question_answers : [];
+      const candName = pkg.fields?.full_name || syncedCandidateName || 'Candidate';
+      const coverMarkdown = [
+        `# ${candName}`,
+        [pkg.fields?.location, pkg.fields?.email, pkg.fields?.phone, pkg.fields?.linkedin]
+          .filter(Boolean)
+          .join(' • '),
+        '',
+        `**Re: Application for ${pkg.job_title || 'Target Role'} — ${pkg.company_name || 'Hiring Company'}**`,
+        '',
+        pkg.cover_letter || 'Tailored cover letter ready.',
+      ].join('\n');
+
+      let bodyHtml = '';
+      if (activeTab === 'cv') {
+        bodyHtml = `
+          ${
+            matchedSkills.length > 0
+              ? `<div class="rc-cv-keywords-bar">✓ Matched JD Keywords Woven Into Tailored CV (${matchedSkills.length}): ${escapeHtmlSafe(matchedSkills.join(' · '))}</div>`
+              : ''
+          }
+          <article class="rc-cv-a4-sheet" data-testid="rc-cv-a4-sheet">
+            ${markdownToCleanA4Html(pkg.tailored_cv_markdown || '')}
+          </article>
+        `;
+      } else if (activeTab === 'cover') {
+        bodyHtml = `
+          <div class="rc-cv-keywords-bar">✉️ In-Memory Cover Letter PDF: ${escapeHtmlSafe(pkg.cover_letter_filename || 'CoverLetter.pdf')} (0 disk downloads · 0 Adobe popups)</div>
+          <article class="rc-cv-a4-sheet" data-testid="rc-cover-a4-sheet">
+            ${markdownToCleanA4Html(coverMarkdown)}
+          </article>
+        `;
+      } else if (activeTab === 'edit') {
+        bodyHtml = `
+          <div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px;">
+            <div class="rc-cv-keywords-bar">✎ Edit any line or bullet below and click <strong>Save Edits &amp; Update In-Memory PDF</strong> to re-compile <code>${escapeHtmlSafe(pkg.pdf_filename || 'Tailored_CV.pdf')}</code> directly in RAM.</div>
+            <textarea id="rc-cv-edit-textarea" class="rc-cv-editor-textarea">${escapeHtmlSafe(pkg.tailored_cv_markdown || '')}</textarea>
+            <div style="display:flex;justify-content:flex-end;">
+              <button id="rc-cv-save-edits-btn" class="rc-ext-btn rc-ext-btn-success" type="button" style="width:auto;padding:8px 16px;">
+                ✓ Save Edits &amp; Update In-Memory PDF
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <article class="rc-cv-a4-sheet" data-testid="rc-qa-a4-sheet">
+            <h2>Employer Screening Questions &amp; Auto-Answers</h2>
+            <p><strong>Default Privacy &amp; Eligibility Policy:</strong> UK Right-to-Work (Yes, no sponsorship required), Notice Period (${escapeHtmlSafe(pkg.fields?.notice_period || '4 weeks')}), and Equal-Opportunities / Demographic questions (automatically answered <em>No</em> or <em>Prefer not to say</em>).</p>
+            ${
+              answeredQs.length > 0
+                ? `<ul>${answeredQs
+                    .map(
+                      (qa) =>
+                        `<li><strong>${escapeHtmlSafe(qa.question)}</strong><br/>Answer: ${escapeHtmlSafe(qa.answer)}</li>`,
+                    )
+                    .join('')}</ul>`
+                : '<p>Employer-specific screening questions on this application will appear here automatically as each wizard step is solved.</p>'
+            }
+          </article>
+        `;
+      }
+
+      modalRoot.innerHTML = `
+        <div class="rc-cv-modal-dialog" role="dialog" aria-modal="true" aria-label="RoleCraft Tailored CV Preview">
+          <div class="rc-cv-modal-header">
+            <div>
+              <div class="rc-cv-modal-title">👁 Tailored CV Preview · ${escapeHtmlSafe(pkg.job_title || 'Target Role')} (${escapeHtmlSafe(pkg.company_name || 'Hiring Company')})</div>
+              <div class="rc-cv-modal-sub">
+                <span class="rc-cv-modal-chip">📄 ${escapeHtmlSafe(pkg.pdf_filename || 'Tailored_CV.pdf')}</span>
+                <span class="rc-cv-modal-chip">🎯 ${matchScore}% ATS Match</span>
+                ${kbLabel ? `<span class="rc-cv-modal-chip">${escapeHtmlSafe(kbLabel)} · %PDF-1.4 In-Memory</span>` : ''}
+                ${busy ? '<span class="rc-cv-modal-chip">⚡ Live Auto-Apply Active</span>' : ''}
+              </div>
+            </div>
+            <button id="rc-cv-modal-close-btn" class="rc-cv-modal-close" type="button">✕ Close</button>
+          </div>
+
+          <div class="rc-cv-modal-tabs" role="tablist">
+            <button class="rc-cv-tab-btn ${activeTab === 'cv' ? 'active' : ''}" data-cv-tab="cv" type="button">
+              📄 Tailored CV (A4)
+            </button>
+            <button class="rc-cv-tab-btn ${activeTab === 'cover' ? 'active' : ''}" data-cv-tab="cover" type="button">
+              ✉️ Cover Letter
+            </button>
+            <button class="rc-cv-tab-btn ${activeTab === 'edit' ? 'active' : ''}" data-cv-tab="edit" type="button">
+              ✎ Quick Edit CV
+            </button>
+            <button class="rc-cv-tab-btn ${activeTab === 'qa' ? 'active' : ''}" data-cv-tab="qa" type="button">
+              💬 Screening Q&amp;A (${answeredQs.length})
+            </button>
+          </div>
+
+          <div class="rc-cv-modal-body">
+            ${bodyHtml}
+          </div>
+
+          <div class="rc-cv-modal-footer">
+            <div class="rc-cv-footer-group">
+              <button id="rc-cv-copy-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="width:auto;padding:7px 12px;">
+                📋 Copy CV Text
+              </button>
+              <button id="rc-cv-retailor-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="width:auto;padding:7px 12px;">
+                🔄 Re-Tailor Fresh CV
+              </button>
+              <button id="rc-cv-download-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="width:auto;padding:7px 12px;">
+                ⬇ Save .PDF Copy
+              </button>
+            </div>
+            <div class="rc-cv-footer-group">
+              <button id="rc-cv-apply-now-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" style="width:auto;padding:7px 15px;">
+                ${busy ? '✓ Continue Auto-Apply' : '🌐 Auto-Fill Form with This CV'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      modalRoot.querySelector('#rc-cv-modal-close-btn')?.addEventListener('click', closeModal);
+
+      modalRoot.querySelectorAll('.rc-cv-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.getAttribute('data-cv-tab') || 'cv';
+          renderModalInner();
+        });
+      });
+
+      modalRoot.querySelector('#rc-cv-save-edits-btn')?.addEventListener('click', () => {
+        const ta = modalRoot.querySelector('#rc-cv-edit-textarea');
+        const nextMd = String(ta?.value || '').trim();
+        if (!nextMd) return;
+        pkg = {
+          ...pkg,
+          tailored_cv_markdown: nextMd,
+          pdf_base64: compileMarkdownToPdfBase64(nextMd),
+        };
+        cachedPackage = pkg;
+        activeTab = 'cv';
+        statusTone = 'ok';
+        statusText = `✓ Updated "${pkg.pdf_filename}" in memory with your edits (zero Adobe popups)!`;
+        renderWidget();
+        renderModalInner();
+      });
+
+      modalRoot.querySelector('#rc-cv-copy-btn')?.addEventListener('click', (ev) => {
+        const btn = ev.currentTarget;
+        navigator.clipboard?.writeText(pkg.tailored_cv_markdown || '').catch(() => {});
+        if (btn) {
+          btn.textContent = '✓ Copied!';
+          window.setTimeout(() => {
+            if (btn.isConnected) btn.textContent = '📋 Copy CV Text';
+          }, 1400);
+        }
+      });
+
+      modalRoot.querySelector('#rc-cv-retailor-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '⏳ Re-Tailoring…';
+        }
+        try {
+          const fresh = await prepareCompanyApplicationPackage(true);
+          if (fresh) {
+            pkg = fresh;
+            cachedPackage = fresh;
+            activeTab = 'cv';
+            renderWidget();
+            renderModalInner();
+          }
+        } catch (err) {
+          statusTone = 'err';
+          statusText = err instanceof Error ? err.message : String(err);
+          renderWidget();
+        }
+      });
+
+      modalRoot.querySelector('#rc-cv-download-btn')?.addEventListener('click', () => {
+        downloadPdfPkgCopy(pkg);
+      });
+
+      modalRoot.querySelector('#rc-cv-apply-now-btn')?.addEventListener('click', () => {
+        cachedPackage = pkg;
+        closeModal();
+        if (!busy) {
+          void runCompanySiteAutofillFlow({ forceFreshCv: false, allowAutoSubmit: autoSubmitEnabled });
+        }
+      });
+    };
+
+    renderModalInner();
+  }
+
+  async function openCompanyCvPreviewModal() {
+    if (previewBuildInFlight) return;
+    const rEl = document.getElementById('rc-role-input');
+    const cEl = document.getElementById('rc-comp-input');
+    if (rEl?.value.trim()) roleTitleOverride = rEl.value.trim();
+    if (cEl?.value.trim()) companyNameOverride = cEl.value.trim();
+
+    if (cachedPackage?.tailored_cv_markdown) {
+      mountCompanyCvPreviewModalDom(cachedPackage);
+      return;
+    }
+
+    previewBuildInFlight = true;
+    if (!busy) {
+      statusTone = 'ok';
+      statusText = 'Scanning Company JD & building Tailored CV preview in memory (zero disk downloads)…';
+    }
+    renderWidget();
+
+    try {
+      const built = inFlightCompanyBuildPromise
+        ? await inFlightCompanyBuildPromise
+        : await prepareCompanyApplicationPackage(false);
+      if (built) {
+        cachedPackage = built;
+        if (!busy) {
+          statusTone = 'ok';
+          statusText = `✓ Previewing "${built.pdf_filename}" (${built.match_score}% ATS) in memory — zero Adobe popups!`;
+        }
+        mountCompanyCvPreviewModalDom(built);
+      }
+    } catch (err) {
+      statusTone = 'err';
+      statusText = err instanceof Error ? err.message : String(err);
+    } finally {
+      previewBuildInFlight = false;
+      renderWidget();
+    }
   }
 
   function renderWidget() {
@@ -1606,6 +1947,14 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             ${busy ? 'Tailoring & Uploading…' : '✨ Tailor Fresh CV & Auto-Fill Form'}
           </button>
 
+          <button id="rc-company-preview-cv-btn" class="rc-ext-btn rc-ext-btn-preview" type="button" ${previewBuildInFlight ? 'disabled' : ''} title="Preview &amp; edit the exact Tailored CV &amp; Cover Letter in an in-page A4 sheet — works before, during, and after Auto-Apply with zero disk downloads or Adobe popups">
+            ${
+              previewBuildInFlight
+                ? '⏳ Building Tailored CV Preview…'
+                : `👁 Preview Tailored CV${cachedPackage?.match_score ? ` (${cachedPackage.match_score}% ATS)` : ''}`
+            }
+          </button>
+
           <button id="rc-company-autofill-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" ${busy ? 'disabled' : ''}>
             ${
               busy
@@ -1683,6 +2032,13 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       showRoleEditor = false;
       void runCompanySiteAutofillFlow({ forceFreshCv: true, allowAutoSubmit: false });
     };
+
+    const previewBtn = document.getElementById('rc-company-preview-cv-btn');
+    if (previewBtn) {
+      previewBtn.onclick = () => {
+        void openCompanyCvPreviewModal();
+      };
+    }
 
     document.getElementById('rc-company-autofill-btn').onclick = () => {
       const rEl = document.getElementById('rc-role-input');
@@ -1799,6 +2155,14 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.action === 'ROLECRAFT_PREVIEW_TAILORED_CV') {
+        manualActivationForced = true;
+        widgetActive = true;
+        minimized = false;
+        renderWidget();
+        openCompanyCvPreviewModal().then(() => sendResponse({ ok: true }));
+        return true;
+      }
       if (
         msg?.action === 'ROLECRAFT_ACTIVATE_COMPANY_WIDGET' ||
         msg?.action === 'ROLECRAFT_TRIGGER_AUTOFILL'

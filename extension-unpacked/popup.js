@@ -87,6 +87,14 @@ if (openSidePanelBtn) {
   };
 }
 
+const previewCvBtn = document.getElementById('preview-cv-btn');
+if (previewCvBtn) {
+  previewCvBtn.onclick = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await ensureCompanyScriptAndSend(tab, 'ROLECRAFT_PREVIEW_TAILORED_CV');
+  };
+}
+
 if (companyBtn) {
   companyBtn.onclick = async () => {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

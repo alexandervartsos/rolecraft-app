@@ -2,10 +2,14 @@
   if (window.__rolecraftContentLoadedV18) return;
   window.__rolecraftContentLoadedV18 = true;
 
-  // Clean up any older v0.3-v1.4.1 widget DOM if extension was reloaded live
+  // Clean up any older v0.3-v1.5.1 widget or preview modal DOM if extension was reloaded live
   const legacyRoot = document.getElementById('rolecraft-ext-root');
   if (legacyRoot) {
     legacyRoot.remove();
+  }
+  const legacyPreviewModal = document.getElementById('rolecraft-cv-preview-modal-root');
+  if (legacyPreviewModal) {
+    legacyPreviewModal.remove();
   }
 
   const SERVER_BASE = 'http://127.0.0.1:8080';
@@ -18,8 +22,11 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.5.1: click Apply ↗, Easy Apply, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
+    'Mission Control v1.5.2: click Apply ↗, Easy Apply, 👁 Preview Tailored CV, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
   let cachedPackage = null;
+  let lastPreviewPackage = null;
+  let inFlightCvBuildPromise = null;
+  let previewBuildInFlight = false;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
   let activeJobKey = '';
@@ -405,6 +412,21 @@
       }
     }
 
+    const isInsideAboutCompanyLocal = (el) => {
+      if (!el || !el.closest) return false;
+      if (
+        el.closest(
+          '.jobs-company, [data-view-name*="company"], [data-view-name*="upsell"], [data-view-name*="premium"], [class*="upsell"], [class*="premium"], [id*="life"], [class*="life"]',
+        )
+      ) {
+        return true;
+      }
+      const sec = el.closest('section, article');
+      if (!sec) return false;
+      const h = sec.querySelector('h2, h3, h4');
+      return /^(?:about the company|life at\b)/i.test((h?.textContent || '').replace(/\s+/g, ' ').trim());
+    };
+
     let domComp = isDirectJobViewPage && docParts[1] ? docParts[1] : '';
     if (!domComp) {
       for (const sel of [
@@ -416,14 +438,13 @@
         'a[href*="/school/"]',
       ]) {
         for (const el of queryAllDeepLocal(sel, scope)) {
-          if (isInsideLeftSearchListLocal(el)) continue;
-          if (el.getAttribute('href')?.includes('/life')) continue;
+          if (isInsideLeftSearchListLocal(el) || isInsideAboutCompanyLocal(el)) continue;
           const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
           if (
             t &&
             t.length >= 2 &&
             t.length <= 80 &&
-            !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more)$/i.test(t)
+            !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more|life at\b|about\b)/i.test(t)
           ) {
             domComp = t;
             break;
@@ -468,21 +489,6 @@
         }
       }
     }
-
-    const isInsideAboutCompanyLocal = (el) => {
-      if (!el || !el.closest) return false;
-      if (
-        el.closest(
-          '.jobs-company, [data-view-name*="company"], [data-view-name*="upsell"], [data-view-name*="premium"], [class*="upsell"], [class*="premium"]',
-        )
-      ) {
-        return true;
-      }
-      const sec = el.closest('section, article');
-      if (!sec) return false;
-      const h = sec.querySelector('h2, h3, h4');
-      return /^about the company$/i.test((h?.textContent || '').replace(/\s+/g, ' ').trim());
-    };
 
     const containsCompanyOrUpsellLocal = (node) => {
       if (!node || !node.querySelectorAll) return false;
@@ -1778,111 +1784,130 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
    */
   async function createOptimisedAtsCvForActiveJob(opts = {}) {
     const forceFreshGeneration = Boolean(opts?.forceFreshGeneration);
-    const preJob = syncActiveJobState();
-    const preKey = computeJobKey(preJob);
-    if (forceFreshGeneration && preKey) {
-      expandedMoreJobKeys.delete(preKey);
-    }
-    const shouldExpandMore = !preKey || !expandedMoreJobKeys.has(preKey);
-    if (preKey) {
-      expandedMoreJobKeys.add(preKey);
+    if (!forceFreshGeneration && inFlightCvBuildPromise) {
+      return inFlightCvBuildPromise;
     }
 
-    let job = await refreshMainWorldJobScrape(shouldExpandMore);
-    if ((job.job_description || '').length < 220) {
-      await new Promise((r) => window.setTimeout(r, 240));
-      job = await refreshMainWorldJobScrape(false);
-    }
-    if (roleTitleOverride.trim()) {
-      job = { ...job, job_title: roleTitleOverride.trim() };
-    }
-    if (companyNameOverride.trim()) {
-      job = { ...job, company_name: companyNameOverride.trim() };
-    }
+    const buildTask = (async () => {
+      const preJob = syncActiveJobState();
+      const preKey = computeJobKey(preJob);
+      if (forceFreshGeneration && preKey) {
+        expandedMoreJobKeys.delete(preKey);
+      }
+      const shouldExpandMore = !preKey || !expandedMoreJobKeys.has(preKey);
+      if (preKey) {
+        expandedMoreJobKeys.add(preKey);
+      }
 
-    const stored = await new Promise((resolve) =>
-      chrome.storage.local.get(
-        ['rolecraftLatestDraft', 'rolecraftMasterProfile', 'rolecraftAiSettings', 'rolecraftStudioUrl'],
-        resolve,
-      ),
-    );
-    const profile = stored?.rolecraftMasterProfile;
+      let job = await refreshMainWorldJobScrape(shouldExpandMore);
+      if ((job.job_description || '').length < 220) {
+        await new Promise((r) => window.setTimeout(r, 240));
+        job = await refreshMainWorldJobScrape(false);
+      }
+      if (roleTitleOverride.trim()) {
+        job = { ...job, job_title: roleTitleOverride.trim() };
+      }
+      if (companyNameOverride.trim()) {
+        job = { ...job, company_name: companyNameOverride.trim() };
+      }
 
-    // 1. Only reuse a Studio draft if NOT forcing fresh generation AND it explicitly matches THIS exact job_id / job_title + company
-    if (
-      !forceFreshGeneration &&
-      !roleTitleOverride.trim() &&
-      !companyNameOverride.trim() &&
-      doesDraftMatchActiveJob(stored?.rolecraftLatestDraft, job)
-    ) {
-      return ensureCoverLetterPdfOnPackage(
-        {
-          ...stored.rolecraftLatestDraft,
-          job_id: job.job_id || stored.rolecraftLatestDraft.job_id || '',
-          job_key: computeJobKey(job),
-          job_description: job.job_description || stored.rolecraftLatestDraft.job_description || '',
-          jd_chars_read: (job.job_description || '').length,
-        },
+      const stored = await new Promise((resolve) =>
+        chrome.storage.local.get(
+          ['rolecraftLatestDraft', 'rolecraftMasterProfile', 'rolecraftAiSettings', 'rolecraftStudioUrl'],
+          resolve,
+        ),
+      );
+      const profile = stored?.rolecraftMasterProfile;
+
+      // 1. Only reuse a Studio draft if NOT forcing fresh generation AND it explicitly matches THIS exact job_id / job_title + company
+      if (
+        !forceFreshGeneration &&
+        !roleTitleOverride.trim() &&
+        !companyNameOverride.trim() &&
+        doesDraftMatchActiveJob(stored?.rolecraftLatestDraft, job)
+      ) {
+        return ensureCoverLetterPdfOnPackage(
+          {
+            ...stored.rolecraftLatestDraft,
+            job_id: job.job_id || stored.rolecraftLatestDraft.job_id || '',
+            job_key: computeJobKey(job),
+            job_description: job.job_description || stored.rolecraftLatestDraft.job_description || '',
+            jd_chars_read: (job.job_description || '').length,
+          },
+          profile,
+          job,
+        );
+      }
+
+      // 2. Try local RoleCraft Rust server only if user runs local desktop RoleCraft or hasn't synced Browser Studio yet
+      const studioUrl = String(stored?.rolecraftStudioUrl || '');
+      const hasSyncedBrowserProfile = Boolean(profile?.master_cv_text || profile?.full_name);
+      const shouldTryLocalRustServer =
+        !hasSyncedBrowserProfile ||
+        studioUrl.startsWith('http://127.0.0.1') ||
+        studioUrl.startsWith('http://localhost');
+
+      if (shouldTryLocalRustServer) {
+        try {
+          const controller = new AbortController();
+          const t = window.setTimeout(() => controller.abort(), 850);
+          const resp = await fetch(`${SERVER_BASE}/api/extension/prepare-easy-apply`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...job, form_questions: [] }),
+            signal: controller.signal,
+          });
+          window.clearTimeout(t);
+          if (resp.ok) {
+            const serverPkg = await resp.json();
+            const candName = serverPkg.fields?.full_name || profile?.full_name || 'Candidate';
+            return ensureCoverLetterPdfOnPackage(
+              {
+                ...serverPkg,
+                job_id: job.job_id || '',
+                job_key: computeJobKey(job),
+                job_description: job.job_description || '',
+                jd_chars_read: (job.job_description || '').length,
+                pdf_filename: buildJobSpecificPdfFilename(candName, job.job_title, job.company_name),
+              },
+              profile,
+              job,
+            );
+          }
+        } catch {
+          // Standalone Browser Studio mode
+        }
+      }
+
+      // 3. Build directly from synced Master CV + scraped LinkedIn Job Description!
+      if (!profile?.master_cv_text && !profile?.full_name) {
+        throw new Error(
+          'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Preview or Create New Tailored CV!',
+        );
+      }
+
+      const localPkg = tailorMasterCvToJobDescription(profile, job);
+      const aiUpgraded = await tryDirectGeminiTailorInExtension(
         profile,
         job,
+        stored?.rolecraftAiSettings,
+        localPkg,
       );
-    }
+      return aiUpgraded || localPkg;
+    })();
 
-    // 2. Try local RoleCraft Rust server only if user runs local desktop RoleCraft or hasn't synced Browser Studio yet
-    const studioUrl = String(stored?.rolecraftStudioUrl || '');
-    const hasSyncedBrowserProfile = Boolean(profile?.master_cv_text || profile?.full_name);
-    const shouldTryLocalRustServer =
-      !hasSyncedBrowserProfile ||
-      studioUrl.startsWith('http://127.0.0.1') ||
-      studioUrl.startsWith('http://localhost');
-
-    if (shouldTryLocalRustServer) {
-      try {
-        const controller = new AbortController();
-        const t = window.setTimeout(() => controller.abort(), 850);
-        const resp = await fetch(`${SERVER_BASE}/api/extension/prepare-easy-apply`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...job, form_questions: [] }),
-          signal: controller.signal,
-        });
-        window.clearTimeout(t);
-        if (resp.ok) {
-          const serverPkg = await resp.json();
-          const candName = serverPkg.fields?.full_name || profile?.full_name || 'Candidate';
-          return ensureCoverLetterPdfOnPackage(
-            {
-              ...serverPkg,
-              job_id: job.job_id || '',
-              job_key: computeJobKey(job),
-              job_description: job.job_description || '',
-              jd_chars_read: (job.job_description || '').length,
-              pdf_filename: buildJobSpecificPdfFilename(candName, job.job_title, job.company_name),
-            },
-            profile,
-            job,
-          );
-        }
-      } catch {
-        // Standalone Browser Studio mode
+    inFlightCvBuildPromise = buildTask;
+    try {
+      const builtPkg = await buildTask;
+      if (builtPkg) {
+        lastPreviewPackage = builtPkg;
+      }
+      return builtPkg;
+    } finally {
+      if (inFlightCvBuildPromise === buildTask) {
+        inFlightCvBuildPromise = null;
       }
     }
-
-    // 3. Build directly from synced Master CV + scraped LinkedIn Job Description!
-    if (!profile?.master_cv_text && !profile?.full_name) {
-      throw new Error(
-        'Open RoleCraft Browser Studio once in another tab to sync your Master CV, then click Create New Tailored CV!',
-      );
-    }
-
-    const localPkg = tailorMasterCvToJobDescription(profile, job);
-    const aiUpgraded = await tryDirectGeminiTailorInExtension(
-      profile,
-      job,
-      stored?.rolecraftAiSettings,
-      localPkg,
-    );
-    return aiUpgraded || localPkg;
   }
 
   /**
@@ -2323,7 +2348,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.5.1 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.5.2 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -2789,16 +2814,370 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     }
   }
 
-  function downloadCachedPdf() {
-    if (!cachedPackage) return;
-    const bytes = base64ToUint8Array(cachedPackage.pdf_base64);
+  function downloadPdfForPackage(pkg) {
+    if (!pkg?.pdf_base64) return;
+    const bytes = base64ToUint8Array(pkg.pdf_base64);
     const blob = new Blob([bytes], { type: 'application/octet-stream' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = cachedPackage.pdf_filename;
+    a.download = pkg.pdf_filename || 'Tailored_CV.pdf';
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function downloadCachedPdf() {
+    downloadPdfForPackage(cachedPackage || lastPreviewPackage);
+  }
+
+  function escapeHtmlSafe(raw) {
+    return String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatInlineMdSafe(escapedLine) {
+    return escapedLine.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function markdownToCleanA4Html(markdownText) {
+    const lines = String(markdownText || '').split(/\r?\n/);
+    const html = [];
+    let inList = false;
+    const closeList = () => {
+      if (inList) {
+        html.push('</ul>');
+        inList = false;
+      }
+    };
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        closeList();
+        continue;
+      }
+      if (trimmed.startsWith('# ')) {
+        closeList();
+        html.push(`<h1>${formatInlineMdSafe(escapeHtmlSafe(trimmed.slice(2).trim()))}</h1>`);
+      } else if (trimmed.startsWith('## ')) {
+        closeList();
+        html.push(`<h2>${formatInlineMdSafe(escapeHtmlSafe(trimmed.slice(3).trim()))}</h2>`);
+      } else if (trimmed.startsWith('### ')) {
+        closeList();
+        html.push(`<h3>${formatInlineMdSafe(escapeHtmlSafe(trimmed.slice(4).trim()))}</h3>`);
+      } else if (/^[-*•]\s+/.test(trimmed)) {
+        if (!inList) {
+          html.push('<ul>');
+          inList = true;
+        }
+        const itemTxt = trimmed.replace(/^[-*•]\s+/, '').trim();
+        html.push(`<li>${formatInlineMdSafe(escapeHtmlSafe(itemTxt))}</li>`);
+      } else {
+        closeList();
+        html.push(`<p>${formatInlineMdSafe(escapeHtmlSafe(trimmed))}</p>`);
+      }
+    }
+    closeList();
+    return html.join('\n');
+  }
+
+  function mountTailoredCvPreviewModalDom(initialPkg) {
+    if (!initialPkg) return;
+    let pkg = initialPkg;
+    let activeTab = 'cv';
+
+    const existing = document.getElementById('rolecraft-cv-preview-modal-root');
+    if (existing) {
+      existing.remove();
+    }
+
+    const modalRoot = document.createElement('div');
+    modalRoot.id = 'rolecraft-cv-preview-modal-root';
+    document.body.appendChild(modalRoot);
+
+    const closeModal = () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      modalRoot.remove();
+    };
+
+    const onKeyDown = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+
+    modalRoot.addEventListener('click', (ev) => {
+      if (ev.target === modalRoot) {
+        closeModal();
+      }
+    });
+
+    const renderModalInner = () => {
+      const cvBytes = pkg.pdf_base64 ? Math.floor((pkg.pdf_base64.length * 3) / 4) : 0;
+      const kbLabel = cvBytes ? `${Math.max(1, Math.round(cvBytes / 1024))} KB` : '';
+      const matchScore = Number(pkg.match_score) || 88;
+      const matchedSkills = Array.isArray(pkg.matching_skills) ? pkg.matching_skills : [];
+      const answeredQs = Array.isArray(pkg.question_answers) ? pkg.question_answers : [];
+      const candName = pkg.fields?.full_name || syncedCandidateName || 'Candidate';
+      const coverMarkdown = [
+        `# ${candName}`,
+        [pkg.fields?.location, pkg.fields?.email, pkg.fields?.phone, pkg.fields?.linkedin]
+          .filter(Boolean)
+          .join(' • '),
+        '',
+        `**Re: Application for ${pkg.job_title || 'Target Role'} — ${pkg.company_name || 'Hiring Company'}**`,
+        '',
+        pkg.cover_letter || 'Tailored cover letter ready.',
+      ].join('\n');
+
+      let bodyHtml = '';
+      if (activeTab === 'cv') {
+        bodyHtml = `
+          ${
+            matchedSkills.length > 0
+              ? `<div class="rc-cv-keywords-bar">✓ Matched JD Keywords Woven Into Tailored CV (${matchedSkills.length}): ${escapeHtmlSafe(matchedSkills.join(' · '))}</div>`
+              : ''
+          }
+          <article class="rc-cv-a4-sheet" data-testid="rc-cv-a4-sheet">
+            ${markdownToCleanA4Html(pkg.tailored_cv_markdown || '')}
+          </article>
+        `;
+      } else if (activeTab === 'cover') {
+        bodyHtml = `
+          <div class="rc-cv-keywords-bar">✉️ In-Memory Cover Letter PDF: ${escapeHtmlSafe(pkg.cover_letter_filename || 'CoverLetter.pdf')} (0 disk downloads · 0 Adobe popups)</div>
+          <article class="rc-cv-a4-sheet" data-testid="rc-cover-a4-sheet">
+            ${markdownToCleanA4Html(coverMarkdown)}
+          </article>
+        `;
+      } else if (activeTab === 'edit') {
+        bodyHtml = `
+          <div style="max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:10px;">
+            <div class="rc-cv-keywords-bar">✎ Edit any line or bullet below and click <strong>Save Edits &amp; Update In-Memory PDF</strong> to re-compile <code>${escapeHtmlSafe(pkg.pdf_filename || 'Tailored_CV.pdf')}</code> directly in RAM.</div>
+            <textarea id="rc-cv-edit-textarea" class="rc-cv-editor-textarea">${escapeHtmlSafe(pkg.tailored_cv_markdown || '')}</textarea>
+            <div style="display:flex;justify-content:flex-end;">
+              <button id="rc-cv-save-edits-btn" class="rc-ext-btn rc-ext-btn-success" type="button" style="width:auto;padding:8px 16px;">
+                ✓ Save Edits &amp; Update In-Memory PDF
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <article class="rc-cv-a4-sheet" data-testid="rc-qa-a4-sheet">
+            <h2>Employer Screening Questions &amp; Auto-Answers</h2>
+            <p><strong>Default Privacy &amp; Eligibility Policy:</strong> UK Right-to-Work (Yes, no sponsorship required), Notice Period (${escapeHtmlSafe(pkg.fields?.notice_period || '4 weeks')}), and Equal-Opportunities / Demographic questions (automatically answered <em>No</em> or <em>Prefer not to say</em>).</p>
+            ${
+              answeredQs.length > 0
+                ? `<ul>${answeredQs
+                    .map(
+                      (qa) =>
+                        `<li><strong>${escapeHtmlSafe(qa.question)}</strong><br/>Answer: ${escapeHtmlSafe(qa.answer)}</li>`,
+                    )
+                    .join('')}</ul>`
+                : '<p>Employer-specific screening questions on this application will appear here automatically as each form step is solved.</p>'
+            }
+          </article>
+        `;
+      }
+
+      modalRoot.innerHTML = `
+        <div class="rc-cv-modal-dialog" role="dialog" aria-modal="true" aria-label="RoleCraft Tailored CV Preview">
+          <div class="rc-cv-modal-header">
+            <div>
+              <div class="rc-cv-modal-title">👁 Tailored CV Preview · ${escapeHtmlSafe(pkg.job_title || 'Target Role')} (${escapeHtmlSafe(pkg.company_name || 'Hiring Company')})</div>
+              <div class="rc-cv-modal-sub">
+                <span class="rc-cv-modal-chip">📄 ${escapeHtmlSafe(pkg.pdf_filename || 'Tailored_CV.pdf')}</span>
+                <span class="rc-cv-modal-chip">🎯 ${matchScore}% ATS Match</span>
+                ${kbLabel ? `<span class="rc-cv-modal-chip">${escapeHtmlSafe(kbLabel)} · %PDF-1.4 In-Memory</span>` : ''}
+                ${busy || autoBuildInFlight ? '<span class="rc-cv-modal-chip">⚡ Live Auto-Apply Active</span>' : ''}
+              </div>
+            </div>
+            <button id="rc-cv-modal-close-btn" class="rc-cv-modal-close" type="button">✕ Close</button>
+          </div>
+
+          <div class="rc-cv-modal-tabs" role="tablist">
+            <button class="rc-cv-tab-btn ${activeTab === 'cv' ? 'active' : ''}" data-cv-tab="cv" type="button">
+              📄 Tailored CV (A4)
+            </button>
+            <button class="rc-cv-tab-btn ${activeTab === 'cover' ? 'active' : ''}" data-cv-tab="cover" type="button">
+              ✉️ Cover Letter
+            </button>
+            <button class="rc-cv-tab-btn ${activeTab === 'edit' ? 'active' : ''}" data-cv-tab="edit" type="button">
+              ✎ Quick Edit CV
+            </button>
+            <button class="rc-cv-tab-btn ${activeTab === 'qa' ? 'active' : ''}" data-cv-tab="qa" type="button">
+              💬 Screening Q&amp;A (${answeredQs.length})
+            </button>
+          </div>
+
+          <div class="rc-cv-modal-body">
+            ${bodyHtml}
+          </div>
+
+          <div class="rc-cv-modal-footer">
+            <div class="rc-cv-footer-group">
+              <button id="rc-cv-copy-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="width:auto;padding:7px 12px;">
+                📋 Copy CV Text
+              </button>
+              <button id="rc-cv-retailor-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="width:auto;padding:7px 12px;">
+                🔄 Re-Tailor Fresh CV
+              </button>
+              <button id="rc-cv-download-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="width:auto;padding:7px 12px;">
+                ⬇ Save .PDF Copy
+              </button>
+            </div>
+            <div class="rc-cv-footer-group">
+              <button id="rc-cv-apply-now-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" style="width:auto;padding:7px 15px;">
+                ${busy || autoBuildInFlight ? '✓ Continue Auto-Apply' : '🚀 Apply Now with This CV'}
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      modalRoot.querySelector('#rc-cv-modal-close-btn')?.addEventListener('click', closeModal);
+
+      modalRoot.querySelectorAll('.rc-cv-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.getAttribute('data-cv-tab') || 'cv';
+          renderModalInner();
+        });
+      });
+
+      modalRoot.querySelector('#rc-cv-save-edits-btn')?.addEventListener('click', () => {
+        const ta = modalRoot.querySelector('#rc-cv-edit-textarea');
+        const nextMd = String(ta?.value || '').trim();
+        if (!nextMd) return;
+        const nextPdfBase64 = compileSimplePdfBase64(nextMd);
+        pkg = {
+          ...pkg,
+          tailored_cv_markdown: nextMd,
+          pdf_base64: nextPdfBase64,
+        };
+        cachedPackage = pkg;
+        lastPreviewPackage = pkg;
+        pdfAttachedSignature = '';
+        activeTab = 'cv';
+        statusTone = 'ok';
+        statusText = `✓ Updated "${pkg.pdf_filename}" in memory with your edits (zero Adobe popups)!`;
+        renderWidget();
+        renderModalInner();
+      });
+
+      modalRoot.querySelector('#rc-cv-copy-btn')?.addEventListener('click', (ev) => {
+        const btn = ev.currentTarget;
+        navigator.clipboard?.writeText(pkg.tailored_cv_markdown || '').catch(() => {});
+        if (btn) {
+          btn.textContent = '✓ Copied!';
+          window.setTimeout(() => {
+            if (btn.isConnected) btn.textContent = '📋 Copy CV Text';
+          }, 1400);
+        }
+      });
+
+      modalRoot.querySelector('#rc-cv-retailor-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '⏳ Re-Tailoring…';
+        }
+        try {
+          const fresh = await createOptimisedAtsCvForActiveJob({ forceFreshGeneration: true });
+          if (fresh) {
+            pkg = fresh;
+            cachedPackage = fresh;
+            lastPreviewPackage = fresh;
+            pdfAttachedSignature = '';
+            activeTab = 'cv';
+            renderWidget();
+            renderModalInner();
+          }
+        } catch (err) {
+          statusTone = 'err';
+          statusText = err instanceof Error ? err.message : 'Could not re-tailor CV.';
+          renderWidget();
+        }
+      });
+
+      modalRoot.querySelector('#rc-cv-download-btn')?.addEventListener('click', () => {
+        downloadPdfForPackage(pkg);
+      });
+
+      modalRoot.querySelector('#rc-cv-apply-now-btn')?.addEventListener('click', () => {
+        cachedPackage = pkg;
+        lastPreviewPackage = pkg;
+        closeModal();
+        if (!busy && !autoBuildInFlight) {
+          const curJob = syncActiveJobState();
+          submittedJobKeys.delete(computeJobKey(curJob));
+          void runReadJdCreateAtsCvAndUpload();
+        }
+      });
+    };
+
+    renderModalInner();
+  }
+
+  async function openTailoredCvPreviewModal() {
+    if (previewBuildInFlight) return;
+    const rEl = document.getElementById('rc-role-input');
+    const cEl = document.getElementById('rc-comp-input');
+    if (rEl && rEl.value.trim()) roleTitleOverride = rEl.value.trim();
+    if (cEl && cEl.value.trim()) companyNameOverride = cEl.value.trim();
+
+    const activeJob = syncActiveJobState();
+    const currentKey = computeJobKey(activeJob);
+    const isSettingsPage = window.location.pathname.includes('/jobs/application-settings');
+
+    const matchingCached =
+      (cachedPackage?.tailored_cv_markdown &&
+        (isSettingsPage || !currentKey || cachedPackage.job_key === currentKey) &&
+        cachedPackage) ||
+      (lastPreviewPackage?.tailored_cv_markdown &&
+        (isSettingsPage || !currentKey || lastPreviewPackage.job_key === currentKey) &&
+        lastPreviewPackage) ||
+      null;
+
+    if (matchingCached) {
+      mountTailoredCvPreviewModalDom(matchingCached);
+      return;
+    }
+
+    // Works seamlessly even WHILE Auto-Apply is actively building the CV!
+    previewBuildInFlight = true;
+    if (!busy && !autoBuildInFlight) {
+      statusTone = 'ok';
+      statusText =
+        'Scanning full Job Description & building Tailored CV preview in memory (zero disk downloads)…';
+    }
+    renderWidget();
+
+    try {
+      const built = inFlightCvBuildPromise
+        ? await inFlightCvBuildPromise
+        : await createOptimisedAtsCvForActiveJob();
+      if (built) {
+        if (!cachedPackage || cachedPackage.job_key === built.job_key) {
+          cachedPackage = built;
+        }
+        lastPreviewPackage = built;
+        if (!busy && !autoBuildInFlight) {
+          statusTone = 'ok';
+          statusText = `✓ Previewing "${built.pdf_filename}" (${built.match_score}% ATS) in memory — zero Adobe popups!`;
+        }
+        mountTailoredCvPreviewModalDom(built);
+      }
+    } catch (err) {
+      statusTone = 'err';
+      statusText = err instanceof Error ? err.message : 'Could not build Tailored CV preview.';
+    } finally {
+      previewBuildInFlight = false;
+      renderWidget();
+    }
   }
 
   // Account-Safe Watcher:
@@ -3276,12 +3655,18 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       (Boolean(scrapedJobCache?.has_external_apply_button) ||
         findExternalCompanyApplyButtonLocal() !== null);
 
+    const previewablePkg =
+      activePkg ||
+      (lastPreviewPackage && lastPreviewPackage.job_key === currentJobKey
+        ? lastPreviewPackage
+        : null);
+
     root.innerHTML = `
       <div class="rc-ext-card">
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.5.1 · Company Sites &amp; LinkedIn</span>
+            <span>RoleCraft Auto-Pilot v1.5.2 · Company Sites &amp; LinkedIn</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
@@ -3339,6 +3724,14 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
                 busy || autoBuildInFlight
                   ? 'Creating Fresh Tailored CV…'
                   : '✨ Create New Tailored CV for This Role'
+              }
+            </button>
+
+            <button id="rc-preview-cv-btn" class="rc-ext-btn rc-ext-btn-preview" type="button" ${previewBuildInFlight ? 'disabled' : ''} title="Preview &amp; edit the exact Tailored CV &amp; Cover Letter in an in-page A4 sheet — works before, during, and after Auto-Apply with zero disk downloads or Adobe popups">
+              ${
+                previewBuildInFlight
+                  ? '⏳ Building Tailored CV Preview…'
+                  : `👁 Preview Tailored CV${previewablePkg?.match_score ? ` (${previewablePkg.match_score}% ATS)` : ''}`
               }
             </button>
 
@@ -3474,6 +3867,13 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       };
     }
 
+    const previewCvBtn = document.getElementById('rc-preview-cv-btn');
+    if (previewCvBtn) {
+      previewCvBtn.onclick = () => {
+        void openTailoredCvPreviewModal();
+      };
+    }
+
     const triggerApplyPipeline = () => {
       const rEl = document.getElementById('rc-role-input');
       const cEl = document.getElementById('rc-comp-input');
@@ -3538,6 +3938,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.action === 'ROLECRAFT_PREVIEW_TAILORED_CV') {
+        minimized = false;
+        renderWidget();
+        openTailoredCvPreviewModal().then(() => sendResponse({ ok: true }));
+        return true;
+      }
       if (msg?.action === 'ROLECRAFT_CREATE_NEW_TAILORED_CV') {
         minimized = false;
         runCreateNewTailoredCvForJob().then(() => sendResponse({ ok: true }));
@@ -3562,6 +3968,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       showRoleEditor = false;
       scrapedJobCache = null;
       cachedPackage = null;
+      lastPreviewPackage = null;
       pdfAttachedSignature = '';
       applicationSubmittedSignature = '';
       autoOpenArmed = false;

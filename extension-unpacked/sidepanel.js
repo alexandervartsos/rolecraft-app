@@ -1,9 +1,9 @@
-// RoleCraft Companion v1.5.0 — Chrome Side Panel Mission Control & AI Step-by-Step Accessibility-Tree Form Agent
+// RoleCraft Companion v1.5.2 — Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
 // Zero browser disk-download API calls, zero disk PDF clutter, zero Adobe popups, strict LinkedIn /jobs boundary,
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.5.1';
+  const EXT_VERSION = '1.5.2';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const MAX_WIZARD_STEPS = 10;
   const MAX_AUTO_APPLIES_PER_10_MIN = 8;
@@ -757,6 +757,7 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
         const ats = r.ats_platform || 'Employer ATS';
         const sig = r.confirmation_signal || 'Verified Submission';
         const qCount = Number(r.screening_questions_answered || 0);
+        const cvMd = String(app.tailored?.tailored_cv_markdown || '').trim();
         return `
           <div class="sp-receipt-card">
             <div class="sp-item-head">
@@ -773,6 +774,14 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
               ${qCount > 0 ? `<span class="sp-trace-pill">💬 ${qCount} Qs Answered</span>` : ''}
             </div>
             <div class="sp-a11y-summary">${escHtml(sig)}</div>
+            ${
+              cvMd
+                ? `<details style="margin-top:4px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:5px 8px;">
+                     <summary style="cursor:pointer;font-size:11px;font-weight:700;color:#5b21b6;">👁 View Sent Tailored CV</summary>
+                     <pre style="margin:6px 0 2px;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:11px;line-height:1.42;color:#1e293b;max-height:220px;overflow-y:auto;">${escHtml(cvMd)}</pre>
+                   </details>`
+                : ''
+            }
           </div>
         `;
       })
@@ -2262,6 +2271,49 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
 
   elRunAgentBtn?.addEventListener('click', () => {
     void handleRunAgentClick(false);
+  });
+
+  document.getElementById('preview-cv-btn')?.addEventListener('click', async () => {
+    const tab = currentTargetTab || (await resolveActiveTargetTab());
+    if (!tab?.id) {
+      setStatusBanner(
+        elAgentStatus,
+        'Open a LinkedIn Job or Company Career Page first to preview the Tailored CV.',
+        'warn',
+      );
+      return;
+    }
+    const surface = classifyTabSurface(tab.url || '');
+    if (surface !== 'linkedin_jobs' && surface !== 'company_site') {
+      setStatusBanner(
+        elAgentStatus,
+        'Switch to a LinkedIn /jobs/* posting or Company Career Website to preview its Tailored CV.',
+        'warn',
+      );
+      return;
+    }
+    if (surface === 'company_site') {
+      try {
+        await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ['content.css'] });
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['career_site.js'] });
+      } catch {
+        // Script may already be injected
+      }
+    }
+    try {
+      await chrome.tabs.sendMessage(tab.id, { action: 'ROLECRAFT_PREVIEW_TAILORED_CV' });
+      setStatusBanner(
+        elAgentStatus,
+        '👁 Opened Tailored CV & Cover Letter A4 Preview Modal on the job tab (0 disk downloads · 0 Adobe popups).',
+        'ok',
+      );
+    } catch {
+      setStatusBanner(
+        elAgentStatus,
+        'Reload the job tab once, then click 👁 Preview Tailored CV.',
+        'warn',
+      );
+    }
   });
 
   elFreshCvBtn?.addEventListener('click', () => {

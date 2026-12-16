@@ -2039,13 +2039,18 @@ function mainWorldScrapeLinkedInJob(opts) {
       const candidates = queryAllInRoots(sel, searchScope);
       for (const el of candidates) {
         if (isInsideLeftSearchList(el) || isInsideAboutTheCompany(el)) continue;
-        if (el.getAttribute('href')?.includes('/life')) continue;
+        if (
+          el.getAttribute('href')?.includes('/life') &&
+          el.closest?.('[id*="life"], [class*="life"], [class*="upsell"], [data-view-name*="upsell"], .jobs-company')
+        ) {
+          continue;
+        }
         const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
         if (
           txt &&
           txt.length >= 2 &&
           txt.length <= 80 &&
-          !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more)$/i.test(txt)
+          !/^(follow|view page|learn more|company logo|see more|show more|\.{2,3}\s*more|life at\b|about\b)$/i.test(txt)
         ) {
           companyName = txt;
           break;
