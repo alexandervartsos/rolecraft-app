@@ -39,20 +39,44 @@ HEADERS = {
     "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8",
 }
 
-SEARCH_BATCHES: list[tuple[str, str, bool, str, str]] = [
-    ("Software Engineer", "United Kingdom", True, "", "software engineer developer full stack backend frontend typescript python java c# rust"),
-    ("Software Engineer", "United Kingdom", False, "2", "software engineer developer remote uk typescript react python rust golang"),
-    ("Data Engineer Data Analyst AI", "United Kingdom", True, "", "data engineer data scientist data analyst ai machine learning python sql bi"),
-    ("DevOps Cloud Cyber Security Engineer", "United Kingdom", True, "", "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"),
-    ("Product Manager Business Analyst", "United Kingdom", True, "", "product manager product owner business analyst agile saas roadmap"),
-    ("Project Manager Programme Manager", "United Kingdom", True, "", "project manager programme manager delivery manager prince2 pmp PMO"),
-    ("Finance Analyst Accountant Consultant", "United Kingdom", True, "", "financial analyst finance manager accountant audit tax consultant strategy risk compliance"),
-    ("Operations Supply Chain Manager", "United Kingdom", True, "", "operations manager supply chain logistics procurement commercial business operations"),
-    ("Marketing Sales Account Manager", "United Kingdom", True, "", "marketing digital growth sales account executive business development customer success"),
-    ("HR Talent Legal Product Designer", "United Kingdom", True, "", "hr human resources people talent recruiter legal counsel product designer ux ui"),
-    ("Mechanical Electrical Civil Engineer", "United Kingdom", True, "", "mechanical electrical civil structural manufacturing cad hardware engineer"),
-    ("Software Engineer Product Manager", "United States", True, "2", "software engineer product manager united states us remote"),
+SEARCH_BATCHES: list[tuple[str, str, bool, str, str, str]] = [
+    ("Software Engineer Full Stack", "London, England, United Kingdom", True, "", "90009496", "software engineer developer full stack backend frontend london typescript python java c# rust"),
+    ("Account Manager Customer Success Sales", "London, England, United Kingdom", True, "", "90009496", "account manager key account manager customer success business development sales commercial london"),
+    ("Product Manager Business Analyst Project Manager", "London, England, United Kingdom", True, "", "90009496", "product manager product owner business analyst project manager programme delivery london"),
+    ("Data Engineer Data Analyst AI", "London, England, United Kingdom", True, "", "90009496", "data engineer data scientist data analyst ai machine learning python sql bi london"),
+    ("Finance Analyst Operations Commercial Manager", "London, England, United Kingdom", True, "", "90009496", "financial analyst finance manager accountant operations commercial supply chain london"),
+    ("Software Engineer", "United Kingdom", False, "2", "101165590", "software engineer developer remote uk typescript react python rust golang"),
+    ("DevOps Cloud Cyber Security Engineer", "United Kingdom", True, "", "101165590", "devops cloud platform aws azure kubernetes terraform cyber security it infrastructure"),
+    ("Product Manager Business Analyst", "United Kingdom", True, "", "101165590", "product manager product owner business analyst agile saas roadmap"),
+    ("Project Manager Programme Manager", "United Kingdom", True, "", "101165590", "project manager programme manager delivery manager prince2 pmp PMO"),
+    ("Finance Analyst Accountant Consultant", "United Kingdom", True, "", "101165590", "financial analyst finance manager accountant audit tax consultant strategy risk compliance"),
+    ("Operations Supply Chain Manager", "United Kingdom", True, "", "101165590", "operations manager supply chain logistics procurement commercial business operations"),
+    ("Marketing Sales Account Manager", "United Kingdom", True, "", "101165590", "marketing digital growth sales account manager account executive business development customer success"),
+    ("HR Talent Legal Product Designer", "United Kingdom", True, "", "101165590", "hr human resources people talent recruiter legal counsel product designer ux ui"),
+    ("Mechanical Electrical Civil Engineer", "United Kingdom", True, "", "101165590", "mechanical electrical civil structural manufacturing cad hardware engineer"),
 ]
+
+NON_UK_FOREIGN_LOC_RE = re.compile(
+    r"(?:,\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b)"
+    r"|\b(?:united\s+states|u\.s\.a\.?|usa|new\s+york|nyc|san\s+francisco|bay\s+area|silicon\s+valley|los\s+angeles|seattle|bellevue|chicago|itasca|boston|waltham|austin|dallas|houston|atlanta|tampa|miami|denver|washington,?\s*dc|lehi|dayton|redlands|redwood\s+city|sunnyvale|berkeley|california|texas|illinois|florida|massachusetts|ohio|utah|new\s+london|london,?\s*(?:on|ontario|canada|ky|oh)|france|paris|lyon|bordeaux|marseille|canada|toronto|vancouver|germany|berlin|munich|spain|madrid|barcelona|italy|milan|rome|netherlands|amsterdam|australia|sydney|india|bangalore|singapore)\b",
+    re.I,
+)
+EXPLICIT_UK_LOC_RE = re.compile(
+    r"\b(?:united\s+kingdom|\buk\b|england|scotland|wales|northern\s+ireland|london|manchester|birmingham|bristol|leeds|edinburgh|glasgow|cambridge|oxford|reading|belfast|cardiff|newcastle|nottingham|sheffield|liverpool|southampton|brighton|milton\s+keynes|bath|coventry|leicester|watford|slough|guildford|croydon|cheltenham|gloucester|swindon|york|exeter|plymouth|bournemouth|portsmouth|derby|northampton|peterborough|norwich|ipswich|hull|preston|aberdeen|dundee|swansea|newport|warrington|chester|st\s+albans|maidenhead|bracknell|woking|crawley|chelmsford|luton)\b",
+    re.I,
+)
+
+
+def is_foreign_non_uk_posting(location: str, title: str = "", desc: str = "") -> bool:
+    loc = (location or "").strip()
+    if NON_UK_FOREIGN_LOC_RE.search(loc):
+        # Reject even if a lookalike town name like "London, KY" or "Cambridge, MA" appeared
+        if not re.search(r"\b(?:united\s+kingdom|england|scotland|wales|northern\s+ireland)\b", loc, re.I):
+            return True
+    combined = f"{title}\n{(desc or '')[:1200]}"
+    if re.search(r"\b(?:remote,?\s*us\s+only|us\s+only|nous\s+recherchons|poste\s+bas[ée])\b", combined, re.I):
+        return True
+    return not bool(EXPLICIT_UK_LOC_RE.search(loc))
 
 CARD_SPLIT_RE = re.compile(r'(?=<div[^>]+data-entity-urn="urn:li:jobPosting:\d{6,15}")', re.I)
 URN_RE = re.compile(r'data-entity-urn="urn:li:jobPosting:(\d{6,15})"', re.I)
@@ -537,7 +561,7 @@ def main() -> int:
     else:
         consecutive_429 = 0
         print(f"Fetching {len(SEARCH_BATCHES)} polite 60-card LinkedIn search pages...", flush=True)
-        for idx, (kw, loc, easy_only, f_wt, cat_tag) in enumerate(SEARCH_BATCHES):
+        for idx, (kw, loc, easy_only, f_wt, geo_id, cat_tag) in enumerate(SEARCH_BATCHES):
             if idx > 0:
                 time.sleep(8.5)
 
@@ -546,6 +570,10 @@ def main() -> int:
                 "location": loc,
                 "f_TPR": "r604800",
             }
+            if geo_id:
+                params["geoId"] = geo_id
+                if geo_id == "90009496":
+                    params["distance"] = "25"
             if easy_only:
                 params["f_AL"] = "true"
             if f_wt:
@@ -579,6 +607,8 @@ def main() -> int:
             parsed = parse_search_html(body, easy_only, f_wt, cat_tag)
             print(f"  [page {idx + 1}/{len(SEARCH_BATCHES)}] {kw} ({loc}) -> {len(parsed)} real postings", flush=True)
             for card in parsed:
+                if is_foreign_non_uk_posting(card.get("location", ""), card.get("job_title", "")):
+                    continue
                 jid = card["job_id"]
                 if jid in jobs_by_id:
                     existing = jobs_by_id[jid]
@@ -604,11 +634,17 @@ def main() -> int:
             if jid not in jobs_by_id:
                 if "***" in prev_item.get("job_title", "") or "***" in prev_item.get("company_name", ""):
                     continue
+                if is_foreign_non_uk_posting(
+                    prev_item.get("location", ""),
+                    prev_item.get("job_title", ""),
+                    prev_item.get("description", ""),
+                ):
+                    continue
                 iso_str = prev_item.get("posted_iso", "")
                 try:
                     if iso_str:
                         p_date = dt.date.fromisoformat(iso_str[:10])
-                        if (today - p_date).days > 10:
+                        if (today - p_date).days > 14:
                             continue
                 except Exception:
                     pass
@@ -617,16 +653,27 @@ def main() -> int:
 
     verified_jobs: list[dict] = []
     reconciled_updates = 0
+    purged_foreign = 0
     for item in jobs_by_id.values():
         jid = str(item.get("job_id", "")).strip()
         if not jid.isdigit() or len(jid) < 7:
+            continue
+        if is_foreign_non_uk_posting(
+            item.get("location", ""),
+            item.get("job_title", ""),
+            item.get("description", ""),
+        ):
+            purged_foreign += 1
             continue
         item["job_url"] = f"https://www.linkedin.com/jobs/view/{jid}"
         if reconcile_job_entry(item):
             reconciled_updates += 1
         verified_jobs.append(item)
 
-    print(f"Reconciled metadata across {len(verified_jobs)} postings ({reconciled_updates} updated).", flush=True)
+    print(
+        f"Reconciled metadata across {len(verified_jobs)} UK postings ({reconciled_updates} updated, {purged_foreign} non-UK foreign postings purged).",
+        flush=True,
+    )
 
     if not verified_jobs:
         print("ERROR: 0 LinkedIn jobs available.", file=sys.stderr)
