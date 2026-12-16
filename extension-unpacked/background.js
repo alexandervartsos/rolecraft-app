@@ -503,8 +503,34 @@ function mainWorldInspectAndPrepare(opts) {
           null;
       }
 
+      const deiDeclineOptRe =
+        /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
+      const deiNoFirstQRe =
+        /\b(consider\s+yourself\s+disabled|disabled|disabilit(?:y|ies)|physical\s+or\s+mental\s+impairment|long[- ]term\s+(?:health|illness|condition)|neurodivergen(?:t|ce)|reasonable\s+adjustment|need.*accommodation|require.*accommodation|veteran|protected\s+veteran|armed\s+forces|military\s+service|caring\s+responsibilit(?:y|ies)|free\s+school\s+meals)\b/i;
+      const deiDeclineFirstQRe =
+        /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|your\s+age\b|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic|type\s+of\s+school|parent(?:s|al)?\s+(?:occupation|education|qualification|attend.*university)|first[- ]generation|household\s+earner|national\s+origin)\b/i;
+
       if (!chosen) {
-        if (qText.includes('email')) {
+        if (deiNoFirstQRe.test(qText)) {
+          chosen =
+            optsList.find((o) =>
+              /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i.test(
+                (o.textContent || '').trim(),
+              ),
+            ) ||
+            optsList.find((o) => deiDeclineOptRe.test(o.textContent || '')) ||
+            null;
+        } else if (
+          deiDeclineFirstQRe.test(qText) &&
+          !/\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18|legal\s+working\s+age)\b/i.test(
+            qText,
+          )
+        ) {
+          chosen =
+            optsList.find((o) => deiDeclineOptRe.test(o.textContent || '')) ||
+            optsList.find((o) => /^no\b/i.test((o.textContent || '').trim())) ||
+            null;
+        } else if (qText.includes('email')) {
           chosen = optsList.find((o) => fields.email && (o.textContent || '').includes(fields.email)) || optsList[0];
         } else if (qText.includes('country code') && String(fields.phone || '').startsWith('+44')) {
           chosen = optsList.find((o) => /united kingdom|\+44/i.test(o.textContent || '')) || optsList[0];
@@ -572,24 +598,46 @@ function mainWorldInspectAndPrepare(opts) {
           null;
       }
 
+      const deiDeclineRadioRe =
+        /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|decline\s+to\s*(?:answer|state|self[- ]identify|disclose)?|rather\s+not\s+say)\b/i;
+      const deiNoFirstRadioQRe =
+        /\b(consider\s+yourself\s+disabled|disabled|disabilit(?:y|ies)|physical\s+or\s+mental\s+impairment|long[- ]term\s+(?:health|illness|condition)|neurodivergen(?:t|ce)|reasonable\s+adjustment|need.*accommodation|veteran|protected\s+veteran|armed\s+forces|military\s+service|caring\s+responsibilit(?:y|ies)|free\s+school\s+meals)\b/i;
+      const deiDeclineFirstRadioQRe =
+        /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic)\b/i;
+
       if (!targetRadio) {
-        let wantYes = null;
-        if (/sponsorship|require.*visa/i.test(fsLower)) {
-          if (/right to work|authorized|uk|citizen|no sponsorship/i.test(String(fields.work_authorization || ''))) {
-            wantYes = false;
-          }
+        if (deiNoFirstRadioQRe.test(fsLower)) {
+          targetRadio =
+            radios.find((r) => /\bno\b|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i.test(getRadioLabel(r))) ||
+            radios.find((r) => deiDeclineRadioRe.test(getRadioLabel(r))) ||
+            null;
         } else if (
-          /authorized|legally|right to work|eligible|commute|relocate|comfortable|driver|english|background check|hybrid|on-site|onsite/i.test(
-            fsLower,
-          )
+          deiDeclineFirstRadioQRe.test(fsLower) &&
+          !/\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18)\b/i.test(fsLower)
         ) {
-          wantYes = true;
-        }
-        if (wantYes !== null) {
-          targetRadio = radios.find((r) => {
-            const rl = getRadioLabel(r).toLowerCase();
-            return wantYes ? /\byes\b/.test(rl) : /\bno\b/.test(rl);
-          });
+          targetRadio =
+            radios.find((r) => deiDeclineRadioRe.test(getRadioLabel(r))) ||
+            radios.find((r) => /\bno\b/i.test(getRadioLabel(r))) ||
+            null;
+        } else {
+          let wantYes = null;
+          if (/sponsorship|require.*visa/i.test(fsLower)) {
+            if (/right to work|authorized|uk|citizen|no sponsorship/i.test(String(fields.work_authorization || ''))) {
+              wantYes = false;
+            }
+          } else if (
+            /authorized|legally|right to work|eligible|commute|relocate|comfortable|driver|english|background check|hybrid|on-site|onsite/i.test(
+              fsLower,
+            )
+          ) {
+            wantYes = true;
+          }
+          if (wantYes !== null) {
+            targetRadio = radios.find((r) => {
+              const rl = getRadioLabel(r).toLowerCase();
+              return wantYes ? /\byes\b/.test(rl) : /\bno\b/.test(rl);
+            });
+          }
         }
       }
 
@@ -2942,6 +2990,13 @@ function mainWorldCompanySiteAutofill(opts) {
 
   for (const ctrl of allTextControls) {
     if (ctrl.disabled || ctrl.readOnly) continue;
+    if (
+      ctrl.getAttribute('role') === 'combobox' ||
+      ctrl.classList?.contains('select__input') ||
+      ctrl.closest?.('.select__control, .select-shell')
+    ) {
+      continue;
+    }
     if (!isVisible(ctrl)) continue;
     const { rawLabel, fullMeta } = getControlMetaText(ctrl);
     if (/\b(search|query|newsletter|subscribe|promo|coupon)\b/.test(fullMeta) && !ctrl.closest('form')) {
@@ -3093,8 +3148,34 @@ function mainWorldCompanySiteAutofill(opts) {
         null;
     }
 
+    const deiDeclineOptRe =
+      /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
+    const deiNoFirstQRe =
+      /\b(consider\s+yourself\s+disabled|disabled|disabilit(?:y|ies)|physical\s+or\s+mental\s+impairment|long[- ]term\s+(?:health|illness|condition)|neurodivergen(?:t|ce)|reasonable\s+adjustment|need.*accommodation|require.*accommodation|veteran|protected\s+veteran|armed\s+forces|military\s+service|caring\s+responsibilit(?:y|ies)|free\s+school\s+meals)\b/i;
+    const deiDeclineFirstQRe =
+      /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|your\s+age\b|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic|type\s+of\s+school|parent(?:s|al)?\s+(?:occupation|education|qualification|attend.*university)|first[- ]generation|household\s+earner|national\s+origin)\b/i;
+
     if (!chosen) {
-      if (/\bcountry[\s_-]*code|phone[\s_-]*code\b/.test(fullMeta) && String(f.phone || '').startsWith('+44')) {
+      if (deiNoFirstQRe.test(fullMeta)) {
+        chosen =
+          optsList.find((o) =>
+            /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i.test(
+              (o.textContent || '').trim(),
+            ),
+          ) ||
+          optsList.find((o) => deiDeclineOptRe.test(o.textContent || '')) ||
+          null;
+      } else if (
+        deiDeclineFirstQRe.test(fullMeta) &&
+        !/\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18|legal\s+working\s+age)\b/i.test(
+          fullMeta,
+        )
+      ) {
+        chosen =
+          optsList.find((o) => deiDeclineOptRe.test(o.textContent || '')) ||
+          optsList.find((o) => /^no\b/i.test((o.textContent || '').trim())) ||
+          null;
+      } else if (/\bcountry[\s_-]*code|phone[\s_-]*code\b/.test(fullMeta) && String(f.phone || '').startsWith('+44')) {
         chosen = optsList.find((o) => /united kingdom|\+44|\buk\b/i.test(o.textContent || '')) || null;
       } else if (/\bcountry\b/.test(fullMeta)) {
         chosen = optsList.find((o) => /united kingdom|\buk\b|great britain/i.test(o.textContent || '')) || null;
@@ -3144,6 +3225,13 @@ function mainWorldCompanySiteAutofill(opts) {
     radioGroups.get(key).push(r);
   }
 
+  const deiDeclineRadioOptRe =
+    /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|decline\s+to\s*(?:answer|state|self[- ]identify|disclose)?|choose\s+not\s+to\s*(?:disclose|answer|say)|rather\s+not\s+say)\b/i;
+  const deiNoFirstRadioQRe =
+    /\b(consider\s+yourself\s+disabled|disabled|disabilit(?:y|ies)|physical\s+or\s+mental\s+impairment|long[- ]term\s+(?:health|illness|condition)|neurodivergen(?:t|ce)|reasonable\s+adjustment|need.*accommodation|veteran|protected\s+veteran|armed\s+forces|military\s+service|caring\s+responsibilit(?:y|ies)|free\s+school\s+meals)\b/i;
+  const deiDeclineFirstRadioQRe =
+    /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic)\b/i;
+
   for (const [, radios] of radioGroups) {
     if (radios.length === 0 || radios.some((r) => r.checked)) continue;
     const container =
@@ -3188,7 +3276,20 @@ function mainWorldCompanySiteAutofill(opts) {
     }
 
     if (!targetRadio) {
-      if (
+      if (deiNoFirstRadioQRe.test(qLow)) {
+        targetRadio =
+          radios.find((r) => /\bno\b|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i.test(getRadioLabel(r))) ||
+          radios.find((r) => deiDeclineRadioOptRe.test(getRadioLabel(r))) ||
+          null;
+      } else if (
+        deiDeclineFirstRadioQRe.test(qLow) &&
+        !/\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18)\b/i.test(qLow)
+      ) {
+        targetRadio =
+          radios.find((r) => deiDeclineRadioOptRe.test(getRadioLabel(r))) ||
+          radios.find((r) => /\bno\b/i.test(getRadioLabel(r))) ||
+          null;
+      } else if (
         /\b(sponsorship|require.*visa)\b/.test(qLow) &&
         /right to work|authorized|citizen|uk|no sponsorship/i.test(String(f.work_authorization || 'right to work'))
       ) {
@@ -3368,6 +3469,22 @@ function mainWorldCompanySiteSubmit() {
     if (ctrl.disabled || ctrl.readOnly || !isVisible(ctrl)) continue;
     if (ctrl.type === 'checkbox') {
       if (!ctrl.checked) {
+        return {
+          state: 'validation_blocked',
+          blockingField: getFieldLabel(ctrl),
+        };
+      }
+    } else if (
+      ctrl.getAttribute('role') === 'combobox' ||
+      ctrl.classList?.contains('select__input')
+    ) {
+      const rsControl = ctrl.closest(
+        '.select__control, .select-shell, [class*="select__control"], [class*="-control"]',
+      );
+      const rsSingleVal = rsControl
+        ?.querySelector('.select__single-value, [class*="single-value" i], [class*="singleValue"]')
+        ?.textContent?.trim();
+      if (!String(ctrl.value || '').trim() && !rsSingleVal) {
         return {
           state: 'validation_blocked',
           blockingField: getFieldLabel(ctrl),
@@ -4662,29 +4779,41 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             });
           }
 
-          // D. Custom ARIA Comboboxes / Listbox Triggers (Workday, Ashby, Greenhouse React v2, Radix, HeadlessUI)
+          // D. Custom ARIA Comboboxes / Listbox Triggers (Workday, Ashby, Greenhouse React-Select v5, Radix, HeadlessUI)
           for (const cb of queryAllDeep(
             '[role="combobox"], button[aria-haspopup="listbox"], [data-automation-id*="selectWidget"]',
           )) {
             if (cb.tagName === 'SELECT' || cb.disabled || cb.getAttribute('aria-disabled') === 'true') {
               continue;
             }
-            if (!isVisible(cb)) continue;
+            const rsShell = cb.closest?.(
+              '.select__control, .select-shell, [class*="select__control"], [class*="-control"]',
+            );
+            if (!isVisible(cb) && !(rsShell && isVisible(rsShell)) && !(cb.parentElement && isVisible(cb.parentElement))) {
+              continue;
+            }
             if (cb.closest?.('header, nav')) continue;
             const lbl = getLabelForControl(cb);
             if (/\b(search|language switcher|country selector)\b/i.test(lbl) && !cb.closest?.('form')) {
               continue;
             }
+            const rsSingleVal = (
+              rsShell?.querySelector?.(
+                '.select__single-value, [class*="single-value" i], [class*="singleValue"]',
+              )?.innerText || ''
+            )
+              .replace(/\s+/g, ' ')
+              .trim();
             const rawVal = (
-              cb.value !== undefined && cb.tagName === 'INPUT'
-                ? cb.value
+              cb.tagName === 'INPUT'
+                ? cb.value || rsSingleVal
                 : cb.innerText || cb.textContent || ''
             )
               .replace(/\s+/g, ' ')
               .trim();
             const isPlaceholder =
               !rawVal ||
-              /^(?:select|select one|please select|choose|--|search)/i.test(rawVal) ||
+              /^(?:select|select\.\.\.|select one|please select|choose|--|search)/i.test(rawVal) ||
               rawVal === lbl;
             nodes.push({
               id: ensureNodeId(cb),
@@ -5166,15 +5295,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               }
             } else if (act.op === 'select_aria') {
               const want = norm(act.value);
+              const deiDeclineRe =
+                /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
+              const deiNoRe =
+                /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i;
+
               const queryVisibleOptions = () => {
                 const found = [];
+                const seenOpt = new Set();
                 for (const r of collectRoots(document)) {
                   try {
                     for (const o of r.querySelectorAll(
-                      '[role="option"], [data-automation-id="promptOption"], li[role="menuitem"], [cmdk-item]',
+                      '[role="option"], .select__option, [id*="react-select-"][id*="-option-"], [data-automation-id="promptOption"], li[role="menuitem"], [cmdk-item]',
                     )) {
+                      if (seenOpt.has(o)) continue;
                       const rc = o.getBoundingClientRect();
-                      if (rc.width > 0 && rc.height > 0) found.push(o);
+                      if (rc.width > 0 && rc.height > 0) {
+                        seenOpt.add(o);
+                        found.push(o);
+                      }
                     }
                   } catch {
                     // Ignore
@@ -5182,13 +5321,33 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 }
                 return found;
               };
+
+              const rsControl = el.closest?.(
+                '.select__control, .select-shell, [class*="select__control"], [class*="-control"]',
+              );
+              const rsIndicator = rsControl?.querySelector?.(
+                '.select__dropdown-indicator, [class*="dropdown-indicator" i], [class*="indicatorContainer"]',
+              );
+              const openTarget = rsIndicator || rsControl || el;
               try {
                 el.focus?.();
-                el.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true }));
-                el.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true }));
-                el.dispatchEvent(new window.PointerEvent('pointerup', { bubbles: true }));
-                el.dispatchEvent(new window.MouseEvent('mouseup', { bubbles: true }));
-                el.click();
+                openTarget.dispatchEvent(
+                  new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
+                );
+                openTarget.dispatchEvent(
+                  new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }),
+                );
+                openTarget.dispatchEvent(
+                  new window.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0 }),
+                );
+                openTarget.dispatchEvent(
+                  new window.MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }),
+                );
+                if (openTarget === el) {
+                  el.click();
+                } else {
+                  openTarget.click?.();
+                }
               } catch {
                 // Ignore
               }
@@ -5196,10 +5355,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               let optionEls = queryVisibleOptions();
               if (optionEls.length === 0) {
                 try {
+                  el.focus?.();
                   el.dispatchEvent(
                     new window.KeyboardEvent('keydown', {
                       key: 'ArrowDown',
                       code: 'ArrowDown',
+                      keyCode: 40,
+                      which: 40,
                       bubbles: true,
                     }),
                   );
@@ -5209,31 +5371,67 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 await new Promise((r) => window.setTimeout(r, 90));
                 optionEls = queryVisibleOptions();
               }
-              const pick =
-                optionEls.find((o) => norm(o.textContent) === want) ||
-                optionEls.find(
-                  (o) =>
-                    want &&
-                    (norm(o.textContent).includes(want) || want.includes(norm(o.textContent))),
-                ) ||
-                (act.preferNegative
-                  ? optionEls.find((o) => /^no\b/i.test((o.textContent || '').trim()))
-                  : optionEls.find((o) =>
-                      /^yes\b|united kingdom|authorized|fluent|native/i.test(
-                        (o.textContent || '').trim(),
-                      ),
-                    )) ||
-                optionEls[0] ||
-                null;
+
+              let pick = null;
+              if (act.deiPolicy === 'no_first') {
+                pick =
+                  optionEls.find((o) => deiNoRe.test((o.textContent || '').trim())) ||
+                  optionEls.find((o) => deiDeclineRe.test((o.textContent || '').trim())) ||
+                  null;
+              } else if (act.deiPolicy === 'decline_first') {
+                pick =
+                  optionEls.find((o) => deiDeclineRe.test((o.textContent || '').trim())) ||
+                  optionEls.find((o) => deiNoRe.test((o.textContent || '').trim())) ||
+                  null;
+              }
+              if (!pick) {
+                pick =
+                  optionEls.find((o) => norm(o.textContent) === want) ||
+                  optionEls.find(
+                    (o) =>
+                      want &&
+                      (norm(o.textContent).includes(want) || want.includes(norm(o.textContent))),
+                  ) ||
+                  (act.preferNegative
+                    ? optionEls.find((o) => /^no\b/i.test((o.textContent || '').trim())) ||
+                      optionEls.find((o) => deiDeclineRe.test((o.textContent || '').trim()))
+                    : optionEls.find((o) =>
+                        /^yes\b|united kingdom|authorized|fluent|native/i.test(
+                          (o.textContent || '').trim(),
+                        ),
+                      )) ||
+                  optionEls[0] ||
+                  null;
+              }
+
               if (pick) {
                 const chosenTxt = (pick.innerText || pick.textContent || '').replace(/\s+/g, ' ').trim();
+                try {
+                  pick.dispatchEvent(
+                    new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }),
+                  );
+                  pick.dispatchEvent(
+                    new window.MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }),
+                  );
+                } catch {
+                  // Ignore
+                }
                 pick.click();
+                await new Promise((r) => window.setTimeout(r, 45));
                 executed.push({
                   nodeId: act.nodeId,
                   op: act.op,
                   label: act.label || '',
                   appliedValue: chosenTxt,
                 });
+              } else {
+                try {
+                  el.dispatchEvent(
+                    new window.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
+                  );
+                } catch {
+                  // Ignore
+                }
               }
             } else if (act.op === 'click_radio') {
               const want = norm(act.value);

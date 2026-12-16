@@ -14,7 +14,16 @@
     return;
   }
 
-  const EXT_VERSION = '1.5.0';
+  const EXT_VERSION = '1.5.1';
+
+  const DEI_DECLINE_OPTION_RE =
+    /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
+  const DEI_NO_FIRST_Q_RE =
+    /\b(consider\s+yourself\s+disabled|disabled|disabilit(?:y|ies)|physical\s+or\s+mental\s+impairment|long[- ]term\s+(?:health|illness|condition)|neurodivergen(?:t|ce)|reasonable\s+adjustment|need.*accommodation|require.*accommodation|veteran|protected\s+veteran|armed\s+forces|military\s+service|caring\s+responsibilit(?:y|ies)|free\s+school\s+meals)\b/i;
+  const DEI_DECLINE_FIRST_Q_RE =
+    /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|your\s+age\b|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic|type\s+of\s+school|parent(?:s|al)?\s+(?:occupation|education|qualification|attend.*university)|first[- ]generation|household\s+earner|national\s+origin)\b/i;
+  const LEGAL_18_AGE_Q_RE =
+    /\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18|legal\s+working\s+age)\b/i;
 
   const ATS_HOST_PATTERNS = [
     { re: /greenhouse\.io$/i, name: 'Greenhouse' },
@@ -730,7 +739,21 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       const opts = Array.isArray(q.options) ? q.options : [];
 
       if (q.kind === 'select' || q.kind === 'radio') {
-        if (answer && opts.length > 0) {
+        const isDeiNoFirst = DEI_NO_FIRST_Q_RE.test(qLow);
+        const isDeiDeclineFirst = DEI_DECLINE_FIRST_Q_RE.test(qLow) && !LEGAL_18_AGE_Q_RE.test(qLow);
+        if (isDeiNoFirst && opts.length > 0) {
+          answer =
+            opts.find((o) =>
+              /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not/i.test(o.trim()),
+            ) ||
+            opts.find((o) => DEI_DECLINE_OPTION_RE.test(o)) ||
+            opts[0];
+        } else if (isDeiDeclineFirst && opts.length > 0) {
+          answer =
+            opts.find((o) => DEI_DECLINE_OPTION_RE.test(o)) ||
+            opts.find((o) => /^no\b/i.test(o.trim())) ||
+            opts[0];
+        } else if (answer && opts.length > 0) {
           answer =
             opts.find((o) => normStr(o) === normStr(answer)) ||
             opts.find((o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o))) ||
@@ -1214,9 +1237,18 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           for (const nd of snapshot.nodes) {
             if (nd.kind === 'aria_combobox' && !nd.currentValue) {
               const lLow = String(nd.label || '').toLowerCase();
+              const isDeiNo = DEI_NO_FIRST_Q_RE.test(lLow);
+              const isDeiDecline = DEI_DECLINE_FIRST_Q_RE.test(lLow) && !LEGAL_18_AGE_Q_RE.test(lLow);
               const isNeg = /\b(sponsorship|require.*visa|criminal|convict|conflict)\b/i.test(lLow);
               let desired = 'Yes';
-              if (isNeg) {
+              let deiPolicy = '';
+              if (isDeiNo) {
+                desired = 'No';
+                deiPolicy = 'no_first';
+              } else if (isDeiDecline) {
+                desired = 'Prefer not to say';
+                deiPolicy = 'decline_first';
+              } else if (isNeg) {
                 desired = hasUkRightToWork ? 'No' : 'Yes';
               } else if (/\b(country|residence)\b/i.test(lLow)) {
                 desired = 'United Kingdom';
@@ -1229,7 +1261,8 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
                 nodeId: nd.id,
                 op: 'select_aria',
                 value: desired,
-                preferNegative: isNeg && hasUkRightToWork,
+                preferNegative: isDeiNo || isDeiDecline || (isNeg && hasUkRightToWork),
+                deiPolicy,
                 label: nd.label,
               });
             }

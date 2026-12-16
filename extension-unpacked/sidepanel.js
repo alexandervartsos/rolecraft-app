@@ -3,11 +3,20 @@
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.5.0';
+  const EXT_VERSION = '1.5.1';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const MAX_WIZARD_STEPS = 10;
   const MAX_AUTO_APPLIES_PER_10_MIN = 8;
   const QUEUE_HUMAN_COOLDOWN_MS = 4500;
+
+  const DEI_DECLINE_OPTION_RE =
+    /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
+  const DEI_NO_FIRST_Q_RE =
+    /\b(consider\s+yourself\s+disabled|disabled|disabilit(?:y|ies)|physical\s+or\s+mental\s+impairment|long[- ]term\s+(?:health|illness|condition)|neurodivergen(?:t|ce)|reasonable\s+adjustment|need.*accommodation|require.*accommodation|veteran|protected\s+veteran|armed\s+forces|military\s+service|caring\s+responsibilit(?:y|ies)|free\s+school\s+meals)\b/i;
+  const DEI_DECLINE_FIRST_Q_RE =
+    /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|your\s+age\b|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic|type\s+of\s+school|parent(?:s|al)?\s+(?:occupation|education|qualification|attend.*university)|first[- ]generation|household\s+earner|national\s+origin)\b/i;
+  const LEGAL_18_AGE_Q_RE =
+    /\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18|legal\s+working\s+age)\b/i;
 
   const ATS_HOST_PATTERNS = [
     { re: /greenhouse\.io$/i, name: 'Greenhouse' },
@@ -996,6 +1005,10 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
           val = (String(fields.years_of_experience || '5').match(/\d+/) || ['5'])[0];
         } else if (/\bcover[\s_-]*letter\b/.test(meta) && node.kind === 'textarea') {
           val = pkg.cover_letter || '';
+        } else if (DEI_NO_FIRST_Q_RE.test(meta)) {
+          val = 'No';
+        } else if (DEI_DECLINE_FIRST_Q_RE.test(meta) && !LEGAL_18_AGE_Q_RE.test(meta)) {
+          val = 'Prefer not to say';
         }
 
         if (val && String(val).trim()) {
@@ -1020,9 +1033,23 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
 
         let chosen = '';
         let preferNegative = false;
+        let deiPolicy = '';
         let qaNote = '';
 
-        if (/\b(sponsorship|require.*visa|visa.*require|future\s+sponsorship)\b/i.test(meta)) {
+        if (DEI_NO_FIRST_Q_RE.test(meta)) {
+          deiPolicy = 'no_first';
+          preferNegative = true;
+          chosen =
+            pickOpt(/^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i) ||
+            pickOpt(DEI_DECLINE_OPTION_RE) ||
+            'No';
+          qaNote = 'Equal-Opportunities Policy (No / Prefer not to say)';
+        } else if (DEI_DECLINE_FIRST_Q_RE.test(meta) && !LEGAL_18_AGE_Q_RE.test(meta)) {
+          deiPolicy = 'decline_first';
+          preferNegative = true;
+          chosen = pickOpt(DEI_DECLINE_OPTION_RE) || pickOpt(/^no\b/i) || 'Prefer not to say';
+          qaNote = 'Equal-Opportunities Policy (Prefer not to say / I don\'t wish to answer)';
+        } else if (/\b(sponsorship|require.*visa|visa.*require|future\s+sponsorship)\b/i.test(meta)) {
           preferNegative = hasUkRightToWork;
           chosen = hasUkRightToWork ? pickOpt(/^no\b/i) || 'No' : pickOpt(/^yes\b/i) || 'Yes';
           qaNote = 'Master Profile UK Work Authorization (No Sponsorship Required)';
@@ -1052,6 +1079,7 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
             op: opName,
             value: chosen,
             preferNegative,
+            deiPolicy,
             label: lbl,
           });
           if (qaNote) {
@@ -1127,6 +1155,7 @@ RULES:
 2. If options is non-empty, "answer" MUST match one option string from options.
 3. If kind="number", "answer" MUST be digits only.
 4. If kind="text" or kind="textarea", write a concise 1-2 sentence factual answer grounded in the candidate's real experience.
+5. For ANY demographic, equal-opportunities, gender, race/ethnicity, sexual orientation, age bracket ("How old are you?"), religion, marital status, disability, or veteran question, ALWAYS select "Prefer not to say" / "I don't wish to answer" or "No".
 
 Candidate:
 - Location: ${pkg.fields?.location || 'United Kingdom'}
@@ -1178,9 +1207,21 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
       const qLow = String(n.label || '').toLowerCase();
       const opts = Array.isArray(n.options) ? n.options : [];
       const isNegGood = /\b(sponsorship|require.*visa|criminal|convict|sanction|conflict)\b/i.test(qLow);
+      const isDeiNoFirst = DEI_NO_FIRST_Q_RE.test(qLow);
+      const isDeiDeclineFirst = DEI_DECLINE_FIRST_Q_RE.test(qLow) && !LEGAL_18_AGE_Q_RE.test(qLow);
 
       if (n.kind === 'select' || n.kind === 'radio_group' || n.kind === 'aria_combobox') {
-        if (answer && opts.length > 0) {
+        if (isDeiNoFirst) {
+          answer =
+            opts.find((o) => /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not/i.test(o.trim())) ||
+            opts.find((o) => DEI_DECLINE_OPTION_RE.test(o)) ||
+            'No';
+        } else if (isDeiDeclineFirst) {
+          answer =
+            opts.find((o) => DEI_DECLINE_OPTION_RE.test(o)) ||
+            opts.find((o) => /^no\b/i.test(o.trim())) ||
+            'Prefer not to say';
+        } else if (answer && opts.length > 0) {
           answer =
             opts.find((o) => normStr(o) === normStr(answer)) ||
             opts.find((o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o))) ||
@@ -1219,7 +1260,8 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
             nodeId: n.id,
             op,
             value: answer,
-            preferNegative: isNegGood,
+            preferNegative: isNegGood || isDeiNoFirst || isDeiDeclineFirst,
+            deiPolicy: isDeiNoFirst ? 'no_first' : isDeiDeclineFirst ? 'decline_first' : '',
             label: n.label,
           },
         });

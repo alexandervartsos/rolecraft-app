@@ -18,7 +18,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.5.0: click Apply ↗, Easy Apply, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
+    'Mission Control v1.5.1: click Apply ↗, Easy Apply, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
   let cachedPackage = null;
   let studioLatestDraft = null;
   let scrapedJobCache = null;
@@ -2017,7 +2017,30 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
 
       // Validate / Deterministically Solve <select> & radio <fieldset>
       if (q.kind === 'select' || q.kind === 'radio') {
-        if (answer && opts.length > 0) {
+        const deiDeclineRe =
+          /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
+        const isDeiNoFirst =
+          /\b(consider\s+yourself\s+disabled|disabled|disabilit(?:y|ies)|physical\s+or\s+mental\s+impairment|long[- ]term\s+(?:health|illness|condition)|neurodivergen(?:t|ce)|reasonable\s+adjustment|need.*accommodation|require.*accommodation|veteran|protected\s+veteran|armed\s+forces|military\s+service|caring\s+responsibilit(?:y|ies)|free\s+school\s+meals)\b/i.test(
+            qLower,
+          );
+        const isDeiDeclineFirst =
+          /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|your\s+age\b|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic)\b/i.test(
+            qLower,
+          ) && !/\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18)\b/i.test(qLower);
+
+        if (isDeiNoFirst && opts.length > 0) {
+          answer =
+            opts.find((o) =>
+              /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not/i.test(o.trim()),
+            ) ||
+            opts.find((o) => deiDeclineRe.test(o)) ||
+            '';
+        } else if (isDeiDeclineFirst && opts.length > 0) {
+          answer =
+            opts.find((o) => deiDeclineRe.test(o)) ||
+            opts.find((o) => /^no\b/i.test(o.trim())) ||
+            '';
+        } else if (answer && opts.length > 0) {
           const exact = opts.find((o) => normStr(o) === normStr(answer));
           const partial = opts.find(
             (o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o)),
@@ -2300,7 +2323,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.5.0 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.5.1 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -3258,7 +3281,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.5.0 · Company Sites &amp; LinkedIn</span>
+            <span>RoleCraft Auto-Pilot v1.5.1 · Company Sites &amp; LinkedIn</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
