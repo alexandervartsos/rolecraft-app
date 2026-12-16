@@ -467,7 +467,13 @@ def enrich_job_descriptions(jobs: list[dict], max_details: int) -> int:
             continue
 
         consecutive_429 = 0
+        if status == 404:
+            job["_closed"] = True
+            continue
         if status != 200 or not d_html:
+            continue
+        if re.search(r"No longer accepting applications|topcard__flavor--closed|closed-job", d_html, re.I):
+            job["_closed"] = True
             continue
 
         # 1. Canonical Top-Card Title, Company, Location & Compensation from detail HTML
@@ -644,7 +650,7 @@ def main() -> int:
                 try:
                     if iso_str:
                         p_date = dt.date.fromisoformat(iso_str[:10])
-                        if (today - p_date).days > 14:
+                        if (today - p_date).days > 8:
                             continue
                 except Exception:
                     pass
@@ -681,6 +687,7 @@ def main() -> int:
 
     if not args.reconcile_only:
         enrich_job_descriptions(verified_jobs, args.max_details)
+        verified_jobs = [j for j in verified_jobs if not j.get("_closed")]
 
     total_with_desc = sum(1 for j in verified_jobs if (j.get("description") or "").strip())
 
