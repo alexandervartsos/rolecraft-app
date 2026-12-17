@@ -27,7 +27,15 @@
   let referralHoldsMap = {};
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.7.0 (Native ATS Router, Referral Lock & Rust Engine): click 🎯 Native ATS, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
+    'Mission Control v1.7.1 (Native ATS Router, Referral Lock & Rust Engine): click 🎯 Native ATS, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
+  const WITHOUT_SPONSORSHIP_CLAUSE_RE =
+    /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
+  const VISA_SPONSORSHIP_NO_Q_RE =
+    /\b(?:will\s+you\s+now\s+or\s+in\s+the\s+future\s+(?:require|need)|do\s+you\s+now\s+or\s+(?:will\s+you\s+)?in\s+the\s+future\s+(?:require|need)|now\s+or\s+in\s+the\s+future\s+(?:require|need)|(?:require|need|requiring|needing|seek(?:ing)?|request(?:ing)?)\s+(?:any\s+|current\s+or\s+future\s+|future\s+)?(?:immigration\s+|employment\s+|employer\s+|company\s+|work\s+|uk\s+|us\s+)?(?:visa\s+|work\s+permit\s+)?sponsorship|visa\s+sponsorship|sponsorship\s+(?:to\s+work|for\s+employment|for\s+a?\s*(?:work\s+)?visa|required|needed|now\s+or\s+in\s+the\s+future)|future\s+sponsorship|sponsor\s+your\s+(?:work\s+)?visa)\b/i;
+  const SPONSORSHIP_NO_OPT_RE =
+    /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
+  const isVisaSponsorshipNoQ = (txt) =>
+    VISA_SPONSORSHIP_NO_Q_RE.test(String(txt || '')) && !WITHOUT_SPONSORSHIP_CLAUSE_RE.test(String(txt || ''));
   let latestLicenseGateState = null;
   let cachedPackage = null;
   let lastPreviewPackage = null;
@@ -2340,6 +2348,8 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       const qLower = q.question.toLowerCase();
       const opts = Array.isArray(q.options) ? q.options : [];
 
+      const isSponsorNo = isVisaSponsorshipNoQ(q.question || qLower);
+
       // Validate / Deterministically Solve <select> & radio <fieldset>
       if (q.kind === 'select' || q.kind === 'radio') {
         const deiDeclineRe =
@@ -2353,7 +2363,11 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             qLower,
           ) && !/\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18)\b/i.test(qLower);
 
-        if (isDeiNoFirst && opts.length > 0) {
+        if (isSponsorNo) {
+          answer =
+            opts.find((o) => SPONSORSHIP_NO_OPT_RE.test(o.trim())) ||
+            'No';
+        } else if (isDeiNoFirst && opts.length > 0) {
           answer =
             opts.find((o) =>
               /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not/i.test(o.trim()),
@@ -2366,21 +2380,22 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             opts.find((o) => /^no\b/i.test(o.trim())) ||
             '';
         } else if (answer && opts.length > 0) {
-          const exact = opts.find((o) => normStr(o) === normStr(answer));
-          const partial = opts.find(
-            (o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o)),
-          );
+          const ansNorm = normStr(answer);
+          const exact = opts.find((o) => normStr(o) === ansNorm);
+          const partial =
+            ansNorm === 'no'
+              ? opts.find((o) => SPONSORSHIP_NO_OPT_RE.test(o.trim()))
+              : ansNorm === 'yes'
+                ? opts.find((o) => /^yes\b/i.test(o.trim()))
+                : ansNorm.length >= 4
+                  ? opts.find((o) => normStr(o).includes(ansNorm) || ansNorm.includes(normStr(o)))
+                  : null;
           answer = exact || partial || '';
         }
         if (!answer && opts.length > 0) {
           const isNegativeGoodQuestion =
-            /\b(sponsorship|require.*visa|visa.*require|criminal|convict|debarred|sanction|conflict of interest|restrictive covenant)\b/i.test(
+            /\b(criminal|convict|debarred|sanction|conflict of interest|restrictive covenant)\b/i.test(
               qLower,
-            );
-          const hasRightToWork =
-            !profile.common_answers?.work_authorization ||
-            /right to work|authorized|citizen|uk|no sponsorship|eligible/i.test(
-              String(profile.common_answers?.work_authorization || 'right to work'),
             );
 
           let bestOpt = opts[0];
@@ -2389,7 +2404,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             const oLow = opt.toLowerCase().trim();
             let sc = 0;
             if (isNegativeGoodQuestion) {
-              if (/^no\b/i.test(oLow) && hasRightToWork) sc += 50;
+              if (/^no\b/i.test(oLow)) sc += 50;
               if (/^yes\b/i.test(oLow)) sc -= 20;
             } else {
               if (/^no\b|\bno experience\b|\bnone\b|\bnot applicable\b|\bacademic only\b|\bunfamiliar\b/i.test(oLow)) {
@@ -2461,7 +2476,9 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         }
       } else {
         // Free-text (<input type="text"> or <textarea>)
-        if (!answer) {
+        if (isSponsorNo) {
+          answer = 'No';
+        } else if (!answer) {
           if (/account|client|customer|relationship|issue|service|stakeholder|retention/i.test(qLower)) {
             answer = `As an experienced ${recentRole}${
               topMetric ? ` overseeing operations including ${topMetric}` : ''
@@ -2648,7 +2665,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.7.0 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.7.1 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -4242,7 +4259,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.7.0 · Licensed Engine</span>
+            <span>RoleCraft Auto-Pilot v1.7.1 · Licensed Engine</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>

@@ -380,6 +380,15 @@ function mainWorldInspectAndPrepare(opts) {
       'input:not([type="hidden"]):not([type="file"]):not([type="checkbox"]):not([type="radio"]), textarea',
       modalRoot,
     );
+    const withoutSponsorshipRe =
+      /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
+    const visaSponsorshipNoQRe =
+      /\b(?:will\s+you\s+now\s+or\s+in\s+the\s+future\s+(?:require|need)|do\s+you\s+now\s+or\s+(?:will\s+you\s+)?in\s+the\s+future\s+(?:require|need)|now\s+or\s+in\s+the\s+future\s+(?:require|need)|(?:require|need|requiring|needing|seek(?:ing)?|request(?:ing)?)\s+(?:any\s+|current\s+or\s+future\s+|future\s+)?(?:immigration\s+|employment\s+|employer\s+|company\s+|work\s+|uk\s+|us\s+)?(?:visa\s+|work\s+permit\s+)?sponsorship|visa\s+sponsorship|sponsorship\s+(?:to\s+work|for\s+employment|for\s+a?\s*(?:work\s+)?visa|required|needed|now\s+or\s+in\s+the\s+future)|future\s+sponsorship|sponsor\s+your\s+(?:work\s+)?visa)\b/i;
+    const isVisaSponsorshipNoQ = (txt) =>
+      visaSponsorshipNoQRe.test(String(txt || '')) && !withoutSponsorshipRe.test(String(txt || ''));
+    const sponsorshipNoOptRe =
+      /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
+
     for (const ctrl of controls) {
       if (ctrl.disabled || ctrl.readOnly) continue;
       const rawLabel = getControlLabelText(ctrl);
@@ -397,6 +406,13 @@ function mainWorldInspectAndPrepare(opts) {
         ctrl.type === 'number' ||
         ctrl.getAttribute('inputmode') === 'numeric' ||
         ctrl.getAttribute('inputmode') === 'decimal';
+
+      if (!isNumberInput && isVisaSponsorshipNoQ(rawLabel || labelText)) {
+        if (!/^no\b/i.test(String(ctrl.value || '').trim()) && setNative(ctrl, 'No')) {
+          filledCount++;
+        }
+        continue;
+      }
 
       const qaAns = findMatchingQaAnswer(rawLabel || labelText);
       if (qaAns && (!ctrl.value || !ctrl.value.trim())) {
@@ -475,31 +491,51 @@ function mainWorldInspectAndPrepare(opts) {
       }
     }
 
-    // Answer <select> dropdowns (saved/AI QA match first, then profile-grounded heuristics)
+    // Answer <select> dropdowns (Visa Sponsorship -> No policy first, saved/AI QA match, then profile-grounded heuristics)
     const selects = queryAllDeep('select', modalRoot);
     for (const sel of selects) {
       if (sel.disabled) continue;
-      const curVal = String(sel.value || '').trim();
-      const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim().toLowerCase();
-      if (curVal && !/^select\b|^choose\b|^--/i.test(curOptText)) continue;
-
       const rawLabel = getControlLabelText(sel);
       const qText = `${rawLabel} ${sel.getAttribute('aria-label') || ''}`.replace(/\s+/g, ' ').toLowerCase();
+      const isSponsorNo = isVisaSponsorshipNoQ(qText);
+      const curVal = String(sel.value || '').trim();
+      const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim();
+      if (
+        curVal &&
+        !/^select\b|^choose\b|^--/i.test(curOptText) &&
+        !(isSponsorNo && !sponsorshipNoOptRe.test(curOptText))
+      ) {
+        continue;
+      }
+
       const optsList = Array.from(sel.options || []).filter(
         (o) => o.value && !/^select\b|^choose\b|^--/i.test((o.textContent || '').trim()),
       );
       if (optsList.length === 0) continue;
 
       let chosen = null;
-      const qaAns = findMatchingQaAnswer(rawLabel || qText);
-      if (qaAns) {
+      if (isSponsorNo) {
+        chosen =
+          optsList.find((o) => sponsorshipNoOptRe.test((o.textContent || '').trim())) ||
+          optsList.find((o) => /^no\b/i.test((o.value || '').trim())) ||
+          null;
+      }
+
+      const qaAns = !chosen ? findMatchingQaAnswer(rawLabel || qText) : null;
+      if (!chosen && qaAns) {
         const ansKey = normQuestionKey(qaAns);
         chosen =
           optsList.find((o) => normQuestionKey(o.textContent) === ansKey || normQuestionKey(o.value) === ansKey) ||
-          optsList.find((o) => {
-            const ok = normQuestionKey(o.textContent);
-            return ok && ansKey && (ok.includes(ansKey) || ansKey.includes(ok));
-          }) ||
+          (ansKey === 'no'
+            ? optsList.find((o) => sponsorshipNoOptRe.test((o.textContent || '').trim()))
+            : ansKey === 'yes'
+              ? optsList.find((o) => /^yes\b/i.test((o.textContent || '').trim()))
+              : ansKey.length >= 4
+                ? optsList.find((o) => {
+                    const ok = normQuestionKey(o.textContent);
+                    return ok && (ok.includes(ansKey) || ansKey.includes(ok));
+                  })
+                : null) ||
           null;
       }
 
@@ -534,11 +570,6 @@ function mainWorldInspectAndPrepare(opts) {
           chosen = optsList.find((o) => fields.email && (o.textContent || '').includes(fields.email)) || optsList[0];
         } else if (qText.includes('country code') && String(fields.phone || '').startsWith('+44')) {
           chosen = optsList.find((o) => /united kingdom|\+44/i.test(o.textContent || '')) || optsList[0];
-        } else if (
-          /sponsorship|visa/i.test(qText) &&
-          /right to work|authorized|citizen|uk|no sponsorship/i.test(String(fields.work_authorization || ''))
-        ) {
-          chosen = optsList.find((o) => /^no\b/i.test((o.textContent || '').trim()));
         } else if (/english|language|proficiency/i.test(qText)) {
           chosen =
             optsList.find((o) => /native|bilingual|fluent|full professional|professional|advanced|c2|c1/i.test(o.textContent || '')) ||
@@ -556,11 +587,11 @@ function mainWorldInspectAndPrepare(opts) {
       }
     }
 
-    // Answer unanswered screening radio fieldsets (saved/AI QA match first, then profile-grounded heuristics)
+    // Answer unanswered screening radio fieldsets (Visa Sponsorship -> No policy first, saved/AI QA match, then profile-grounded heuristics)
     const fieldsets = queryAllDeep('fieldset', modalRoot);
     for (const fs of fieldsets) {
       const radios = queryAllDeep('input[type="radio"]', fs);
-      if (radios.length === 0 || radios.some((r) => r.checked)) continue;
+      if (radios.length === 0) continue;
       // Never touch resume selection cards here!
       const fsText = getVisibleDeepText(fs);
       const fsLower = fsText.toLowerCase();
@@ -581,9 +612,22 @@ function mainWorldInspectAndPrepare(opts) {
           .trim();
       };
 
+      const isSponsorNoFs = isVisaSponsorshipNoQ(legendText || fsLower);
+      const alreadyChecked = radios.find((r) => r.checked);
+      if (alreadyChecked && !(isSponsorNoFs && !sponsorshipNoOptRe.test(getRadioLabel(alreadyChecked)))) {
+        continue;
+      }
+
       let targetRadio = null;
-      const qaAns = findMatchingQaAnswer(legendText);
-      if (qaAns) {
+      if (isSponsorNoFs) {
+        targetRadio =
+          radios.find((r) => sponsorshipNoOptRe.test(getRadioLabel(r))) ||
+          radios.find((r) => /^no\b/i.test(String(r.value || '').trim())) ||
+          null;
+      }
+
+      const qaAns = !targetRadio ? findMatchingQaAnswer(legendText) : null;
+      if (!targetRadio && qaAns) {
         const ansKey = normQuestionKey(qaAns);
         targetRadio =
           radios.find((r) => {
@@ -591,10 +635,16 @@ function mainWorldInspectAndPrepare(opts) {
             const vk = normQuestionKey(r.value);
             return rk === ansKey || vk === ansKey;
           }) ||
-          radios.find((r) => {
-            const rk = normQuestionKey(getRadioLabel(r));
-            return rk && ansKey && (rk.includes(ansKey) || ansKey.includes(rk));
-          }) ||
+          (ansKey === 'no'
+            ? radios.find((r) => sponsorshipNoOptRe.test(getRadioLabel(r)))
+            : ansKey === 'yes'
+              ? radios.find((r) => /^yes\b/i.test(getRadioLabel(r)))
+              : ansKey.length >= 4
+                ? radios.find((r) => {
+                    const rk = normQuestionKey(getRadioLabel(r));
+                    return rk && (rk.includes(ansKey) || ansKey.includes(rk));
+                  })
+                : null) ||
           null;
       }
 
@@ -619,25 +669,12 @@ function mainWorldInspectAndPrepare(opts) {
             radios.find((r) => deiDeclineRadioRe.test(getRadioLabel(r))) ||
             radios.find((r) => /\bno\b/i.test(getRadioLabel(r))) ||
             null;
-        } else {
-          let wantYes = null;
-          if (/sponsorship|require.*visa/i.test(fsLower)) {
-            if (/right to work|authorized|uk|citizen|no sponsorship/i.test(String(fields.work_authorization || ''))) {
-              wantYes = false;
-            }
-          } else if (
-            /authorized|legally|right to work|eligible|commute|relocate|comfortable|driver|english|background check|hybrid|on-site|onsite/i.test(
-              fsLower,
-            )
-          ) {
-            wantYes = true;
-          }
-          if (wantYes !== null) {
-            targetRadio = radios.find((r) => {
-              const rl = getRadioLabel(r).toLowerCase();
-              return wantYes ? /\byes\b/.test(rl) : /\bno\b/.test(rl);
-            });
-          }
+        } else if (
+          /authorized|legally|right to work|eligible|commute|relocate|comfortable|driver|english|background check|hybrid|on-site|onsite/i.test(
+            fsLower,
+          )
+        ) {
+          targetRadio = radios.find((r) => /\byes\b/i.test(getRadioLabel(r)));
         }
       }
 
@@ -2677,11 +2714,28 @@ function mainWorldCompanySiteAutofill(opts) {
     const wrapper =
       ctrl.closest?.('label') ||
       ctrl.closest?.(
-        '.field, .form-field, .form-group, .application-question, [data-automation-id*="formField"], [data-ui], [class*="field"], [class*="Field"], [class*="question"]',
+        '.select__container, .select, [class*="select__container" i], [class*="select-container" i], .field, .form-field, .form-group, .application-question, [data-automation-id*="formField"], [data-qa], [data-ui], [data-testid], [class*="field"], [class*="Field"], [class*="question"]',
       );
-    const wrapperLabel =
-      wrapper?.querySelector?.('label, .label, [class*="label"], [class*="Label"], legend')?.textContent ||
+    let wrapperLabel =
+      wrapper?.querySelector?.('label, .label, [class*="select__label" i], [class*="label"], [class*="Label"], legend')?.textContent ||
       (ctrl.closest?.('label')?.textContent || '');
+    if (!lblText && !wrapperLabel) {
+      for (
+        let d = 0, p = ctrl.parentElement;
+        d < 7 && p && p !== document.body && p.tagName !== 'FORM';
+        d++, p = p.parentElement
+      ) {
+        const peerControls = p.querySelectorAll?.(
+          'input:not([type="hidden"]), select, textarea, button[aria-haspopup="listbox"]',
+        );
+        if (peerControls && peerControls.length > 2) break;
+        const foundLbl = p.querySelector?.('label, legend, [class*="label" i]')?.textContent || '';
+        if (foundLbl.trim()) {
+          wrapperLabel = foundLbl;
+          break;
+        }
+      }
+    }
 
     const rawLabel = (
       lblText ||
@@ -3003,6 +3057,15 @@ function mainWorldCompanySiteAutofill(opts) {
   const attemptedSet = new Set(Array.isArray(attemptedQuestionKeys) ? attemptedQuestionKeys : []);
   const unansweredQuestions = [];
 
+  const withoutSponsorshipRe =
+    /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
+  const visaSponsorshipNoQRe =
+    /\b(?:will\s+you\s+now\s+or\s+in\s+the\s+future\s+(?:require|need)|do\s+you\s+now\s+or\s+(?:will\s+you\s+)?in\s+the\s+future\s+(?:require|need)|now\s+or\s+in\s+the\s+future\s+(?:require|need)|(?:require|need|requiring|needing|seek(?:ing)?|request(?:ing)?)\s+(?:any\s+|current\s+or\s+future\s+|future\s+)?(?:immigration\s+|employment\s+|employer\s+|company\s+|work\s+|uk\s+|us\s+)?(?:visa\s+|work\s+permit\s+)?sponsorship|visa\s+sponsorship|sponsorship\s+(?:to\s+work|for\s+employment|for\s+a?\s*(?:work\s+)?visa|required|needed|now\s+or\s+in\s+the\s+future)|future\s+sponsorship|sponsor\s+your\s+(?:work\s+)?visa)\b/i;
+  const isVisaSponsorshipNoQ = (txt) =>
+    visaSponsorshipNoQRe.test(String(txt || '')) && !withoutSponsorshipRe.test(String(txt || ''));
+  const sponsorshipNoOptRe =
+    /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
+
   for (const ctrl of allTextControls) {
     if (ctrl.disabled || ctrl.readOnly) continue;
     if (
@@ -3024,6 +3087,13 @@ function mainWorldCompanySiteAutofill(opts) {
       ctrl.getAttribute('inputmode') === 'decimal';
 
     const curVal = String(ctrl.value || '').trim();
+
+    if (!isNumberInput && isVisaSponsorshipNoQ(rawLabel || fullMeta)) {
+      if (!/^no\b/i.test(curVal) && setNative(ctrl, 'No')) {
+        filledCount++;
+      }
+      continue;
+    }
 
     // Cover letter textarea can always be populated if empty
     if (
@@ -3140,26 +3210,46 @@ function mainWorldCompanySiteAutofill(opts) {
   // Step 4: Fill <select> Dropdowns
   for (const sel of allSelects) {
     if (sel.disabled || !isVisible(sel)) continue;
-    const curVal = String(sel.value || '').trim();
-    const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim().toLowerCase();
-    if (curVal && !/^select\b|^choose\b|^please\b|^--|^none$/i.test(curOptText)) continue;
-
     const { rawLabel, fullMeta } = getControlMetaText(sel);
+    const isSponsorNo = isVisaSponsorshipNoQ(rawLabel || fullMeta);
+    const curVal = String(sel.value || '').trim();
+    const curOptText = (sel.options?.[sel.selectedIndex]?.textContent || '').trim();
+    if (
+      curVal &&
+      !/^select\b|^choose\b|^please\b|^--|^none$/i.test(curOptText) &&
+      !(isSponsorNo && !sponsorshipNoOptRe.test(curOptText))
+    ) {
+      continue;
+    }
+
     const optsList = Array.from(sel.options || []).filter(
       (o) => o.value && !/^select\b|^choose\b|^please\b|^--/i.test((o.textContent || '').trim()),
     );
     if (optsList.length === 0) continue;
 
     let chosen = null;
-    const qaAns = findMatchingQaAnswer(rawLabel || fullMeta);
-    if (qaAns) {
+    if (isSponsorNo) {
+      chosen =
+        optsList.find((o) => sponsorshipNoOptRe.test((o.textContent || '').trim())) ||
+        optsList.find((o) => /^no\b/i.test((o.value || '').trim())) ||
+        null;
+    }
+
+    const qaAns = !chosen ? findMatchingQaAnswer(rawLabel || fullMeta) : null;
+    if (!chosen && qaAns) {
       const ansKey = normQuestionKey(qaAns);
       chosen =
         optsList.find((o) => normQuestionKey(o.textContent) === ansKey || normQuestionKey(o.value) === ansKey) ||
-        optsList.find((o) => {
-          const ok = normQuestionKey(o.textContent);
-          return ok && ansKey && (ok.includes(ansKey) || ansKey.includes(ok));
-        }) ||
+        (ansKey === 'no'
+          ? optsList.find((o) => sponsorshipNoOptRe.test((o.textContent || '').trim()))
+          : ansKey === 'yes'
+            ? optsList.find((o) => /^yes\b/i.test((o.textContent || '').trim()))
+            : ansKey.length >= 4
+              ? optsList.find((o) => {
+                  const ok = normQuestionKey(o.textContent);
+                  return ok && (ok.includes(ansKey) || ansKey.includes(ok));
+                })
+              : null) ||
         null;
     }
 
@@ -3174,7 +3264,7 @@ function mainWorldCompanySiteAutofill(opts) {
       if (deiNoFirstQRe.test(fullMeta)) {
         chosen =
           optsList.find((o) =>
-            /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i.test(
+            /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not\s+(?:a\s+)?(?:protected\s+)?veteran/i.test(
               (o.textContent || '').trim(),
             ),
           ) ||
@@ -3194,11 +3284,6 @@ function mainWorldCompanySiteAutofill(opts) {
         chosen = optsList.find((o) => /united kingdom|\+44|\buk\b/i.test(o.textContent || '')) || null;
       } else if (/\bcountry\b/.test(fullMeta)) {
         chosen = optsList.find((o) => /united kingdom|\buk\b|great britain/i.test(o.textContent || '')) || null;
-      } else if (
-        /\b(sponsorship|require.*visa|visa.*sponsorship)\b/.test(fullMeta) &&
-        /right to work|authorized|citizen|uk|no sponsorship|eligible/i.test(String(f.work_authorization || 'right to work'))
-      ) {
-        chosen = optsList.find((o) => /^no\b/i.test((o.textContent || '').trim())) || null;
       } else if (/\b(authorized|legally|right to work|eligible to work|work permit)\b/.test(fullMeta)) {
         chosen =
           optsList.find((o) => /^yes\b|authorized|citizen|right to work/i.test((o.textContent || '').trim())) || null;
@@ -3216,7 +3301,7 @@ function mainWorldCompanySiteAutofill(opts) {
 
     if (chosen && setNative(sel, chosen.value)) {
       filledCount++;
-    } else {
+    } else if (!chosen) {
       const qLabel = rawLabel || fullMeta;
       const qKey = normQuestionKey(qLabel);
       if (qKey.length >= 4 && !attemptedSet.has(qKey)) {
@@ -3248,7 +3333,7 @@ function mainWorldCompanySiteAutofill(opts) {
     /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic)\b/i;
 
   for (const [, radios] of radioGroups) {
-    if (radios.length === 0 || radios.some((r) => r.checked)) continue;
+    if (radios.length === 0) continue;
     const container =
       radios[0].closest('fieldset, [role="radiogroup"], .field, .form-field, .application-question, div') ||
       radios[0].parentElement;
@@ -3277,16 +3362,35 @@ function mainWorldCompanySiteAutofill(opts) {
         .trim();
     };
 
+    const isSponsorNoRg = isVisaSponsorshipNoQ(groupQuestion || qLow);
+    const alreadyCheckedR = radios.find((r) => r.checked);
+    if (alreadyCheckedR && !(isSponsorNoRg && !sponsorshipNoOptRe.test(getRadioLabel(alreadyCheckedR)))) {
+      continue;
+    }
+
     let targetRadio = null;
-    const qaAns = findMatchingQaAnswer(groupQuestion);
-    if (qaAns) {
+    if (isSponsorNoRg) {
+      targetRadio =
+        radios.find((r) => sponsorshipNoOptRe.test(getRadioLabel(r))) ||
+        radios.find((r) => /^no\b/i.test(String(r.value || '').trim())) ||
+        null;
+    }
+
+    const qaAns = !targetRadio ? findMatchingQaAnswer(groupQuestion) : null;
+    if (!targetRadio && qaAns) {
       const ansKey = normQuestionKey(qaAns);
       targetRadio =
         radios.find((r) => normQuestionKey(getRadioLabel(r)) === ansKey || normQuestionKey(r.value) === ansKey) ||
-        radios.find((r) => {
-          const rk = normQuestionKey(getRadioLabel(r));
-          return rk && ansKey && (rk.includes(ansKey) || ansKey.includes(rk));
-        }) ||
+        (ansKey === 'no'
+          ? radios.find((r) => sponsorshipNoOptRe.test(getRadioLabel(r)))
+          : ansKey === 'yes'
+            ? radios.find((r) => /^yes\b/i.test(getRadioLabel(r)))
+            : ansKey.length >= 4
+              ? radios.find((r) => {
+                  const rk = normQuestionKey(getRadioLabel(r));
+                  return rk && (rk.includes(ansKey) || ansKey.includes(rk));
+                })
+              : null) ||
         null;
     }
 
@@ -3304,11 +3408,6 @@ function mainWorldCompanySiteAutofill(opts) {
           radios.find((r) => deiDeclineRadioOptRe.test(getRadioLabel(r))) ||
           radios.find((r) => /\bno\b/i.test(getRadioLabel(r))) ||
           null;
-      } else if (
-        /\b(sponsorship|require.*visa)\b/.test(qLow) &&
-        /right to work|authorized|citizen|uk|no sponsorship/i.test(String(f.work_authorization || 'right to work'))
-      ) {
-        targetRadio = radios.find((r) => /\bno\b/i.test(getRadioLabel(r)));
       } else if (
         /\b(authorized|legally|right to work|eligible|commute|hybrid|on-site|onsite|english|background check)\b/.test(
           qLow,
@@ -4618,10 +4717,33 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 ctrl.closest?.('label')?.textContent ||
                 ctrl
                   .closest?.(
-                    '.field, .form-field, .form-group, [data-qa], [data-ui], [data-testid], [data-automation-id*="formField"]',
+                    '.select__container, .select, [class*="select__container" i], [class*="select-container" i], .field, .form-field, .form-group, .application-question, [class*="question" i], [class*="form-item" i], [data-qa], [data-ui], [data-testid], [data-automation-id*="formField"]',
                   )
-                  ?.querySelector?.('label, legend, [data-automation-id="formLabel"], .label')
+                  ?.querySelector?.(
+                    'label, legend, [data-automation-id="formLabel"], .label, [class*="select__label" i], [class*="label" i]',
+                  )
                   ?.textContent ||
+                '';
+            }
+            if (!lbl) {
+              for (
+                let d = 0, p = ctrl.parentElement;
+                d < 7 && p && p !== document.body && p.tagName !== 'FORM';
+                d++, p = p.parentElement
+              ) {
+                const peerControls = p.querySelectorAll?.(
+                  'input:not([type="hidden"]), select, textarea, button[aria-haspopup="listbox"]',
+                );
+                if (peerControls && peerControls.length > 2) break;
+                const candidate = p.querySelector?.('label, legend, [class*="label" i]')?.textContent || '';
+                if (candidate.trim()) {
+                  lbl = candidate;
+                  break;
+                }
+              }
+            }
+            if (!lbl) {
+              lbl =
                 ctrl.getAttribute('aria-label') ||
                 ctrl.getAttribute('placeholder') ||
                 ctrl.getAttribute('name') ||
@@ -4853,9 +4975,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             if (cb.tagName === 'SELECT' || cb.disabled || cb.getAttribute('aria-disabled') === 'true') {
               continue;
             }
-            const rsShell = cb.closest?.(
-              '.select__control, .select-shell, [class*="select__control"], [class*="-control"]',
+            const rsControl = cb.closest?.(
+              '.select__control, [class*="select__control"], [class*="-control"]',
             );
+            const rsShell =
+              rsControl ||
+              cb.closest?.(
+                '.select-shell, .select__container, [class*="select__container" i]',
+              );
             if (!isVisible(cb) && !(rsShell && isVisible(rsShell)) && !(cb.parentElement && isVisible(cb.parentElement))) {
               continue;
             }
@@ -4865,7 +4992,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               continue;
             }
             const rsSingleVal = (
-              rsShell?.querySelector?.(
+              (rsControl || rsShell)?.querySelector?.(
                 '.select__single-value, [class*="single-value" i], [class*="singleValue"]',
               )?.innerText || ''
             )
@@ -5342,14 +5469,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               }
             } else if (act.op === 'select') {
               const want = norm(act.value);
+              const sponsorshipNoRe =
+                /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
               const opts = Array.from(el.options || []).filter((o) => o.value !== '');
               const matched =
+                (act.deiPolicy === 'sponsorship_no'
+                  ? opts.find((o) => sponsorshipNoRe.test((o.textContent || '').trim()))
+                  : null) ||
                 opts.find((o) => norm(o.textContent) === want || norm(o.value) === want) ||
-                opts.find(
-                  (o) =>
-                    want &&
-                    (norm(o.textContent).includes(want) || want.includes(norm(o.textContent))),
-                ) ||
+                (want === 'no'
+                  ? opts.find((o) => sponsorshipNoRe.test((o.textContent || '').trim()))
+                  : want === 'yes'
+                    ? opts.find((o) => /^yes\b/i.test((o.textContent || '').trim()))
+                    : want.length >= 4
+                      ? opts.find(
+                          (o) =>
+                            norm(o.textContent).includes(want) ||
+                            want.includes(norm(o.textContent)),
+                        )
+                      : null) ||
                 null;
               if (matched) {
                 setNativeValue(el, matched.value);
@@ -5366,6 +5504,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
               const deiNoRe =
                 /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not\s+a\s+(?:protected\s+)?veteran/i;
+              const sponsorshipNoRe =
+                /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
 
               const queryVisibleOptions = () => {
                 const found = [];
@@ -5393,33 +5533,53 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 '.select__control, .select-shell, [class*="select__control"], [class*="-control"]',
               );
               const rsIndicator = rsControl?.querySelector?.(
-                '.select__dropdown-indicator, [class*="dropdown-indicator" i], [class*="indicatorContainer"]',
+                '.select__dropdown-indicator, [class*="dropdown-indicator" i], button[aria-label*="toggle" i], button[aria-label*="open" i]',
               );
               const openTarget = rsIndicator || rsControl || el;
-              try {
-                el.focus?.();
-                openTarget.dispatchEvent(
-                  new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
-                );
-                openTarget.dispatchEvent(
-                  new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }),
-                );
-                openTarget.dispatchEvent(
-                  new window.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0 }),
-                );
-                openTarget.dispatchEvent(
-                  new window.MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }),
-                );
-                if (openTarget === el) {
-                  el.click();
-                } else {
-                  openTarget.click?.();
+              const dispatchMousePress = (target) => {
+                if (!target) return;
+                try {
+                  el.focus?.();
+                  target.dispatchEvent(
+                    new window.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
+                  );
+                  target.dispatchEvent(
+                    new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }),
+                  );
+                  target.dispatchEvent(
+                    new window.PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0 }),
+                  );
+                  target.dispatchEvent(
+                    new window.MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 }),
+                  );
+                } catch {
+                  // Ignore
                 }
-              } catch {
-                // Ignore
+              };
+              const openMenuForTarget = async (target) => {
+                if (!target) return [];
+                dispatchMousePress(target);
+                await new Promise((r) => window.setTimeout(r, 65));
+                let visible = queryVisibleOptions();
+                if (visible.length === 0) {
+                  try {
+                    if (target === el) {
+                      el.click();
+                    } else {
+                      target.click?.();
+                    }
+                  } catch {
+                    // Ignore
+                  }
+                  await new Promise((r) => window.setTimeout(r, 75));
+                  visible = queryVisibleOptions();
+                }
+                return visible;
+              };
+              let optionEls = await openMenuForTarget(openTarget);
+              if (optionEls.length === 0 && rsControl && openTarget !== rsControl) {
+                optionEls = await openMenuForTarget(rsControl);
               }
-              await new Promise((r) => window.setTimeout(r, 110));
-              let optionEls = queryVisibleOptions();
               if (optionEls.length === 0) {
                 try {
                   el.focus?.();
@@ -5440,7 +5600,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               }
 
               let pick = null;
-              if (act.deiPolicy === 'no_first') {
+              if (act.deiPolicy === 'sponsorship_no') {
+                pick =
+                  optionEls.find((o) => sponsorshipNoRe.test((o.textContent || '').trim())) ||
+                  null;
+              } else if (act.deiPolicy === 'no_first') {
                 pick =
                   optionEls.find((o) => deiNoRe.test((o.textContent || '').trim())) ||
                   optionEls.find((o) => deiDeclineRe.test((o.textContent || '').trim())) ||
@@ -5454,20 +5618,26 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               if (!pick) {
                 pick =
                   optionEls.find((o) => norm(o.textContent) === want) ||
-                  optionEls.find(
-                    (o) =>
-                      want &&
-                      (norm(o.textContent).includes(want) || want.includes(norm(o.textContent))),
-                  ) ||
+                  (want === 'no'
+                    ? optionEls.find((o) => sponsorshipNoRe.test((o.textContent || '').trim()))
+                    : want === 'yes'
+                      ? optionEls.find((o) => /^yes\b/i.test((o.textContent || '').trim()))
+                      : want.length >= 4
+                        ? optionEls.find(
+                            (o) =>
+                              norm(o.textContent).includes(want) ||
+                              want.includes(norm(o.textContent)),
+                          )
+                        : null) ||
                   (act.preferNegative
-                    ? optionEls.find((o) => /^no\b/i.test((o.textContent || '').trim())) ||
+                    ? optionEls.find((o) => sponsorshipNoRe.test((o.textContent || '').trim())) ||
                       optionEls.find((o) => deiDeclineRe.test((o.textContent || '').trim()))
                     : optionEls.find((o) =>
                         /^yes\b|united kingdom|authorized|fluent|native/i.test(
                           (o.textContent || '').trim(),
                         ),
                       )) ||
-                  optionEls[0] ||
+                  (act.deiPolicy === 'sponsorship_no' ? null : optionEls[0]) ||
                   null;
               }
 
@@ -5502,6 +5672,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               }
             } else if (act.op === 'click_radio') {
               const want = norm(act.value);
+              const sponsorshipNoRe =
+                /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
               const radios = Array.from(el.querySelectorAll('input[type="radio"]')).filter(
                 (r) => !r.disabled,
               );
@@ -5522,11 +5694,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                     .trim();
                 };
                 const targetR =
+                  (act.deiPolicy === 'sponsorship_no'
+                    ? radios.find((r) => sponsorshipNoRe.test(getRLbl(r)))
+                    : null) ||
                   radios.find((r) => norm(getRLbl(r)) === want || norm(r.value) === want) ||
-                  radios.find((r) => {
-                    const rl = norm(getRLbl(r));
-                    return want && rl && (rl.includes(want) || want.includes(rl));
-                  }) ||
+                  (want === 'no'
+                    ? radios.find((r) => sponsorshipNoRe.test(getRLbl(r)))
+                    : want === 'yes'
+                      ? radios.find((r) => /^yes\b/i.test(getRLbl(r)))
+                      : want.length >= 4
+                        ? radios.find((r) => {
+                            const rl = norm(getRLbl(r));
+                            return rl && (rl.includes(want) || want.includes(rl));
+                          })
+                        : null) ||
                   null;
                 if (targetR) {
                   targetR.click();
@@ -5547,10 +5728,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               } else {
                 const ariaRadios = Array.from(el.querySelectorAll('[role="radio"]'));
                 const targetAria =
+                  (act.deiPolicy === 'sponsorship_no'
+                    ? ariaRadios.find((r) => sponsorshipNoRe.test((r.textContent || '').trim()))
+                    : null) ||
                   ariaRadios.find((r) => norm(r.textContent) === want) ||
-                  ariaRadios.find(
-                    (r) => want && norm(r.textContent).includes(want),
-                  ) ||
+                  (want === 'no'
+                    ? ariaRadios.find((r) => sponsorshipNoRe.test((r.textContent || '').trim()))
+                    : want === 'yes'
+                      ? ariaRadios.find((r) => /^yes\b/i.test((r.textContent || '').trim()))
+                      : want.length >= 4
+                        ? ariaRadios.find((r) => norm(r.textContent).includes(want))
+                        : null) ||
                   null;
                 if (targetAria) {
                   targetAria.click();

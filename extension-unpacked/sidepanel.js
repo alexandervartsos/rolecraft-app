@@ -1,9 +1,9 @@
-// RoleCraft Companion v1.7.0 — Native ATS Easy-Apply Bypass, FIFO Freshness & Ghost-Job Radar, 48h Referral Lock & HM Pitch Kit, Honest ATS Scoring & AI Form Agent
+// RoleCraft Companion v1.7.1 — Native ATS Easy-Apply Bypass, FIFO Freshness & Ghost-Job Radar, 48h Referral Lock & HM Pitch Kit, Honest ATS Scoring & AI Form Agent
 // Zero browser disk-download API calls, zero disk PDF clutter, zero Adobe popups, strict LinkedIn /jobs boundary,
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.7.0';
+  const EXT_VERSION = '1.7.1';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const MAX_WIZARD_STEPS = 10;
@@ -19,6 +19,14 @@
     /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|your\s+age\b|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic|type\s+of\s+school|parent(?:s|al)?\s+(?:occupation|education|qualification|attend.*university)|first[- ]generation|household\s+earner|national\s+origin)\b/i;
   const LEGAL_18_AGE_Q_RE =
     /\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18|legal\s+working\s+age)\b/i;
+  const WITHOUT_SPONSORSHIP_CLAUSE_RE =
+    /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
+  const VISA_SPONSORSHIP_NO_Q_RE =
+    /\b(?:will\s+you\s+now\s+or\s+in\s+the\s+future\s+(?:require|need)|do\s+you\s+now\s+or\s+(?:will\s+you\s+)?in\s+the\s+future\s+(?:require|need)|now\s+or\s+in\s+the\s+future\s+(?:require|need)|(?:require|need|requiring|needing|seek(?:ing)?|request(?:ing)?)\s+(?:any\s+|current\s+or\s+future\s+|future\s+)?(?:immigration\s+|employment\s+|employer\s+|company\s+|work\s+|uk\s+|us\s+)?(?:visa\s+|work\s+permit\s+)?sponsorship|visa\s+sponsorship|sponsorship\s+(?:to\s+work|for\s+employment|for\s+a?\s*(?:work\s+)?visa|required|needed|now\s+or\s+in\s+the\s+future)|future\s+sponsorship|sponsor\s+your\s+(?:work\s+)?visa)\b/i;
+  const SPONSORSHIP_NO_OPT_RE =
+    /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
+  const isVisaSponsorshipNoQ = (txt) =>
+    VISA_SPONSORSHIP_NO_Q_RE.test(String(txt || '')) && !WITHOUT_SPONSORSHIP_CLAUSE_RE.test(String(txt || ''));
 
   const ATS_HOST_PATTERNS = [
     { re: /greenhouse\.io$/i, name: 'Greenhouse' },
@@ -1630,10 +1638,19 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
         node.kind === 'number' ||
         node.kind === 'textarea'
       ) {
-        if (node.currentValue && !node.ariaInvalid) continue;
+        const isSponsorNoTxt = node.kind !== 'number' && isVisaSponsorshipNoQ(lbl || meta);
+        if (
+          node.currentValue &&
+          !node.ariaInvalid &&
+          !(isSponsorNoTxt && !/^no\b/i.test(String(node.currentValue).trim()))
+        ) {
+          continue;
+        }
 
         let val = '';
-        if (node.kind === 'email' || /\be[-_]?mail\b/.test(meta)) {
+        if (isSponsorNoTxt) {
+          val = 'No';
+        } else if (node.kind === 'email' || /\be[-_]?mail\b/.test(meta)) {
           val = fields.email;
         } else if (node.kind === 'tel' || /\b(phone|mobile|telephone|cell)\b/.test(meta)) {
           val = fields.phone;
@@ -1690,7 +1707,9 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
       }
 
       if (node.kind === 'select' || node.kind === 'aria_combobox' || node.kind === 'radio_group') {
-        if (node.currentValue) continue;
+        const isSponsorNo = isVisaSponsorshipNoQ(lbl || meta);
+        const curTrim = String(node.currentValue || '').trim();
+        if (curTrim && !(isSponsorNo && !SPONSORSHIP_NO_OPT_RE.test(curTrim))) continue;
 
         const opName =
           node.kind === 'select'
@@ -1706,7 +1725,12 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
         let deiPolicy = '';
         let qaNote = '';
 
-        if (DEI_NO_FIRST_Q_RE.test(meta)) {
+        if (isSponsorNo) {
+          deiPolicy = 'sponsorship_no';
+          preferNegative = true;
+          chosen = pickOpt(SPONSORSHIP_NO_OPT_RE) || 'No';
+          qaNote = 'Visa Sponsorship Policy (Always No)';
+        } else if (DEI_NO_FIRST_Q_RE.test(meta)) {
           deiPolicy = 'no_first';
           preferNegative = true;
           chosen =
@@ -1719,10 +1743,6 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
           preferNegative = true;
           chosen = pickOpt(DEI_DECLINE_OPTION_RE) || pickOpt(/^no\b/i) || 'Prefer not to say';
           qaNote = 'Equal-Opportunities Policy (Prefer not to say / I don\'t wish to answer)';
-        } else if (/\b(sponsorship|require.*visa|visa.*require|future\s+sponsorship)\b/i.test(meta)) {
-          preferNegative = hasUkRightToWork;
-          chosen = hasUkRightToWork ? pickOpt(/^no\b/i) || 'No' : pickOpt(/^yes\b/i) || 'Yes';
-          qaNote = 'Master Profile UK Work Authorization (No Sponsorship Required)';
         } else if (
           /\b(right\s+to\s+work|legally\s+authori[sz]ed|work\s+authori[sz]ation|eligible\s+to\s+work|permitted\s+to\s+work)\b/i.test(
             meta,
@@ -1876,12 +1896,17 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
       let answer = aiMap.get(n.id) || '';
       const qLow = String(n.label || '').toLowerCase();
       const opts = Array.isArray(n.options) ? n.options : [];
-      const isNegGood = /\b(sponsorship|require.*visa|criminal|convict|sanction|conflict)\b/i.test(qLow);
+      const isSponsorNo = isVisaSponsorshipNoQ(n.label || qLow);
+      const isNegGood = isSponsorNo || /\b(criminal|convict|sanction|conflict)\b/i.test(qLow);
       const isDeiNoFirst = DEI_NO_FIRST_Q_RE.test(qLow);
       const isDeiDeclineFirst = DEI_DECLINE_FIRST_Q_RE.test(qLow) && !LEGAL_18_AGE_Q_RE.test(qLow);
 
       if (n.kind === 'select' || n.kind === 'radio_group' || n.kind === 'aria_combobox') {
-        if (isDeiNoFirst) {
+        if (isSponsorNo) {
+          answer =
+            opts.find((o) => SPONSORSHIP_NO_OPT_RE.test(o.trim())) ||
+            'No';
+        } else if (isDeiNoFirst) {
           answer =
             opts.find((o) => /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not/i.test(o.trim())) ||
             opts.find((o) => DEI_DECLINE_OPTION_RE.test(o)) ||
@@ -1892,15 +1917,22 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
             opts.find((o) => /^no\b/i.test(o.trim())) ||
             'Prefer not to say';
         } else if (answer && opts.length > 0) {
+          const ansNorm = normStr(answer);
           answer =
-            opts.find((o) => normStr(o) === normStr(answer)) ||
-            opts.find((o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o))) ||
+            opts.find((o) => normStr(o) === ansNorm) ||
+            (ansNorm === 'no'
+              ? opts.find((o) => SPONSORSHIP_NO_OPT_RE.test(o.trim()))
+              : ansNorm === 'yes'
+                ? opts.find((o) => /^yes\b/i.test(o.trim()))
+                : ansNorm.length >= 4
+                  ? opts.find((o) => normStr(o).includes(ansNorm) || ansNorm.includes(normStr(o)))
+                  : '') ||
             '';
         }
         if (!answer) {
           if (opts.length > 0) {
             answer = isNegGood
-              ? opts.find((o) => /^no\b/i.test(o.trim())) || opts[0]
+              ? opts.find((o) => SPONSORSHIP_NO_OPT_RE.test(o.trim())) || opts[0]
               : opts.find((o) => /^yes\b|authorized|united kingdom|fluent|native/i.test(o.trim())) ||
                 opts.find((o) =>
                   o
@@ -1923,15 +1955,23 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
         results.push({
           question: n.label,
           answer,
-          rationale: aiMap.has(n.id)
-            ? 'Gemini 2.5 Flash (A11y Tree + Master CV)'
-            : 'Deterministic A11y + Master-CV Solver',
+          rationale: isSponsorNo
+            ? 'Visa Sponsorship Policy (Always No)'
+            : aiMap.has(n.id)
+              ? 'Gemini 2.5 Flash (A11y Tree + Master CV)'
+              : 'Deterministic A11y + Master-CV Solver',
           action: {
             nodeId: n.id,
             op,
             value: answer,
             preferNegative: isNegGood || isDeiNoFirst || isDeiDeclineFirst,
-            deiPolicy: isDeiNoFirst ? 'no_first' : isDeiDeclineFirst ? 'decline_first' : '',
+            deiPolicy: isSponsorNo
+              ? 'sponsorship_no'
+              : isDeiNoFirst
+                ? 'no_first'
+                : isDeiDeclineFirst
+                  ? 'decline_first'
+                  : '',
             label: n.label,
           },
         });
@@ -1946,7 +1986,9 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
           action: { nodeId: n.id, op: 'fill', value: digits, label: n.label },
         });
       } else {
-        if (!answer) {
+        if (isSponsorNo) {
+          answer = 'No';
+        } else if (!answer) {
           if (/why|motivat|interest|attract|join/i.test(qLow)) {
             answer = `The ${pkg.job_title} role at ${pkg.company_name} aligns directly with my track record as a ${recentRole}, combining structured stakeholder management, commercial ownership, and reliable operational delivery.`;
           } else if (/right to work|visa|eligib|authori/i.test(qLow)) {

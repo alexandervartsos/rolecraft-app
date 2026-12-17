@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.7.0';
+  const EXT_VERSION = '1.7.1';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const REFERRAL_HOLDS_KEY = 'rolecraftReferralHoldsV170';
@@ -27,6 +27,14 @@
     /\b(gender|sex\s+at\s+birth|biological\s+sex|pronouns?|transgender|cisgender|non[- ]binary|race|racial|ethnic(?:ity)?|hispanic|latino|sexual\s+orientation|sexuality|lgbt[qia+]*|how\s+old\s+are\s+you|age\s+(?:group|bracket|band|range|category)|what\s+is\s+your\s+age|your\s+age\b|religion|religious|faith|belief|marital\s+status|civil\s+partnership|socio[- ]?economic|type\s+of\s+school|parent(?:s|al)?\s+(?:occupation|education|qualification|attend.*university)|first[- ]generation|household\s+earner|national\s+origin)\b/i;
   const LEGAL_18_AGE_Q_RE =
     /\b(?:at\s+least\s+18|18\s+years\s+(?:of\s+age|or\s+older)|over\s+18|legal\s+working\s+age)\b/i;
+  const WITHOUT_SPONSORSHIP_CLAUSE_RE =
+    /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
+  const VISA_SPONSORSHIP_NO_Q_RE =
+    /\b(?:will\s+you\s+now\s+or\s+in\s+the\s+future\s+(?:require|need)|do\s+you\s+now\s+or\s+(?:will\s+you\s+)?in\s+the\s+future\s+(?:require|need)|now\s+or\s+in\s+the\s+future\s+(?:require|need)|(?:require|need|requiring|needing|seek(?:ing)?|request(?:ing)?)\s+(?:any\s+|current\s+or\s+future\s+|future\s+)?(?:immigration\s+|employment\s+|employer\s+|company\s+|work\s+|uk\s+|us\s+)?(?:visa\s+|work\s+permit\s+)?sponsorship|visa\s+sponsorship|sponsorship\s+(?:to\s+work|for\s+employment|for\s+a?\s*(?:work\s+)?visa|required|needed|now\s+or\s+in\s+the\s+future)|future\s+sponsorship|sponsor\s+your\s+(?:work\s+)?visa)\b/i;
+  const SPONSORSHIP_NO_OPT_RE =
+    /^(?:no\b|no[,\s.—:-]|i\s+do\s+not\s+(?:require|need)\b|i\s+will\s+not\s+(?:require|need)\b|do\s+not\s+(?:require|need)\s+(?:visa\s+)?sponsorship\b|not\s+required\b|no\s+(?:visa\s+)?sponsorship\b)/i;
+  const isVisaSponsorshipNoQ = (txt) =>
+    VISA_SPONSORSHIP_NO_Q_RE.test(String(txt || '')) && !WITHOUT_SPONSORSHIP_CLAUSE_RE.test(String(txt || ''));
 
   const ATS_HOST_PATTERNS = [
     { re: /greenhouse\.io$/i, name: 'Greenhouse' },
@@ -79,7 +87,7 @@
   let lastPdfHeaderVerified = false;
   let lastCoverLetterUploaded = false;
   let statusTone = 'ok';
-  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.7.0) — Tailor CV & Auto-Fill this Company Career Page.';
+  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.7.1) — Tailor CV & Auto-Fill this Company Career Page.';
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
@@ -1053,10 +1061,15 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       const qLow = q.question.toLowerCase();
       const opts = Array.isArray(q.options) ? q.options : [];
 
+      const isSponsorNo = isVisaSponsorshipNoQ(q.question || qLow);
       if (q.kind === 'select' || q.kind === 'radio') {
         const isDeiNoFirst = DEI_NO_FIRST_Q_RE.test(qLow);
         const isDeiDeclineFirst = DEI_DECLINE_FIRST_Q_RE.test(qLow) && !LEGAL_18_AGE_Q_RE.test(qLow);
-        if (isDeiNoFirst && opts.length > 0) {
+        if (isSponsorNo) {
+          answer =
+            opts.find((o) => SPONSORSHIP_NO_OPT_RE.test(o.trim())) ||
+            'No';
+        } else if (isDeiNoFirst && opts.length > 0) {
           answer =
             opts.find((o) =>
               /^no\b|^no,\s+i\s+(?:do\s+not|don['’]?t)|^i\s+am\s+not/i.test(o.trim()),
@@ -1069,13 +1082,20 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             opts.find((o) => /^no\b/i.test(o.trim())) ||
             opts[0];
         } else if (answer && opts.length > 0) {
+          const ansNorm = normStr(answer);
           answer =
-            opts.find((o) => normStr(o) === normStr(answer)) ||
-            opts.find((o) => normStr(o).includes(normStr(answer)) || normStr(answer).includes(normStr(o))) ||
+            opts.find((o) => normStr(o) === ansNorm) ||
+            (ansNorm === 'no'
+              ? opts.find((o) => SPONSORSHIP_NO_OPT_RE.test(o.trim()))
+              : ansNorm === 'yes'
+                ? opts.find((o) => /^yes\b/i.test(o.trim()))
+                : ansNorm.length >= 4
+                  ? opts.find((o) => normStr(o).includes(ansNorm) || ansNorm.includes(normStr(o)))
+                  : '') ||
             '';
         }
         if (!answer && opts.length > 0) {
-          const isNegGood = /\b(sponsorship|require.*visa|criminal|convict|sanction|conflict of interest)\b/i.test(qLow);
+          const isNegGood = /\b(criminal|convict|sanction|conflict of interest)\b/i.test(qLow);
           if (isNegGood) {
             answer = opts.find((o) => /^no\b/i.test(o.trim())) || opts[0];
           } else {
@@ -1101,6 +1121,8 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             answer = defaultYears;
           }
         }
+      } else if (isSponsorNo) {
+        answer = 'No';
       } else if (!answer) {
         if (/why|motivat|interest|attract|join/i.test(qLow)) {
           answer = `The ${pkg.job_title} role at ${pkg.company_name} aligns directly with my track record as a ${recentRole}, combining structured stakeholder management, commercial ownership, and reliable operational delivery.`;
@@ -1658,33 +1680,69 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         if (snapshot && Array.isArray(snapshot.nodes)) {
           const ariaActions = [];
           for (const nd of snapshot.nodes) {
-            if (nd.kind === 'aria_combobox' && !nd.currentValue) {
-              const lLow = String(nd.label || '').toLowerCase();
-              const isDeiNo = DEI_NO_FIRST_Q_RE.test(lLow);
-              const isDeiDecline = DEI_DECLINE_FIRST_Q_RE.test(lLow) && !LEGAL_18_AGE_Q_RE.test(lLow);
-              const isNeg = /\b(sponsorship|require.*visa|criminal|convict|conflict)\b/i.test(lLow);
-              let desired = 'Yes';
-              let deiPolicy = '';
-              if (isDeiNo) {
-                desired = 'No';
-                deiPolicy = 'no_first';
-              } else if (isDeiDecline) {
-                desired = 'Prefer not to say';
-                deiPolicy = 'decline_first';
-              } else if (isNeg) {
-                desired = hasUkRightToWork ? 'No' : 'Yes';
-              } else if (/\b(country|residence)\b/i.test(lLow)) {
-                desired = 'United Kingdom';
-              } else if (/\b(hear|source|find)\b/i.test(lLow)) {
-                desired = 'LinkedIn';
-              } else if (/\b(location|city)\b/i.test(lLow)) {
-                desired = pkg.fields?.location || 'London';
+            if (nd.kind !== 'aria_combobox') continue;
+            const lLow = String(nd.label || '').toLowerCase();
+            const isSponsorNo = isVisaSponsorshipNoQ(nd.label || lLow);
+            const curValTrim = String(nd.currentValue || '').trim();
+            if (curValTrim && !(isSponsorNo && !SPONSORSHIP_NO_OPT_RE.test(curValTrim))) {
+              continue;
+            }
+
+            const isDeiNo = DEI_NO_FIRST_Q_RE.test(lLow);
+            const isDeiDecline = DEI_DECLINE_FIRST_Q_RE.test(lLow) && !LEGAL_18_AGE_Q_RE.test(lLow);
+            const isNeg = /\b(criminal|convict|sanction|conflict|previously\s+(?:worked|employed)|former\s+employee|relatives?\s+working)\b/i.test(lLow);
+            let desired = '';
+            let deiPolicy = '';
+            let preferNegative = false;
+
+            if (isSponsorNo) {
+              desired = 'No';
+              deiPolicy = 'sponsorship_no';
+              preferNegative = true;
+            } else if (isDeiNo) {
+              desired = 'No';
+              deiPolicy = 'no_first';
+              preferNegative = true;
+            } else if (isDeiDecline) {
+              desired = 'Prefer not to say';
+              deiPolicy = 'decline_first';
+              preferNegative = true;
+            } else if (isNeg) {
+              desired = 'No';
+              preferNegative = true;
+            } else if (/\b(country|residence)\b/i.test(lLow)) {
+              desired = 'United Kingdom';
+            } else if (/\b(hear|source|find)\b/i.test(lLow)) {
+              desired = 'LinkedIn';
+            } else if (/\b(location|city)\b/i.test(lLow)) {
+              desired = pkg.fields?.location || 'London';
+            } else if (
+              /\b(right\s+to\s+work|legally\s+authori[sz]ed|authori[sz]ed\s+to\s+work|eligible\s+to\s+work|permitted\s+to\s+work|18\s+years|over\s+18|legal\s+working\s+age|hybrid|on-?site|commute|relocat|english|fluent|background\s+check)\b/i.test(
+                lLow,
+              )
+            ) {
+              desired = hasUkRightToWork ? 'Yes' : 'Yes';
+            } else if (Array.isArray(pkg.question_answers)) {
+              const lNorm = lLow.replace(/[^a-z0-9]+/g, ' ').trim();
+              const qaHit = pkg.question_answers.find((qa) => {
+                const qNorm = String(qa?.question || '')
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, ' ')
+                  .trim();
+                return qNorm && lNorm && (qNorm === lNorm || (qNorm.length >= 8 && lNorm.includes(qNorm)));
+              });
+              if (qaHit?.answer) {
+                desired = String(qaHit.answer).trim();
+                preferNegative = /^no\b/i.test(desired);
               }
+            }
+
+            if (desired) {
               ariaActions.push({
                 nodeId: nd.id,
                 op: 'select_aria',
                 value: desired,
-                preferNegative: isDeiNo || isDeiDecline || (isNeg && hasUkRightToWork),
+                preferNegative,
                 deiPolicy,
                 label: nd.label,
               });
