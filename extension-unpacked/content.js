@@ -24,7 +24,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.6.0 (Local Licensed Rust Engine): click Apply ↗, Easy Apply, 👁 Preview Tailored CV, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
+    'Mission Control v1.6.1 (Licensed Studio & Rust Engine): click Apply ↗, Easy Apply, 👁 Preview Tailored CV, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
   let latestLicenseGateState = null;
   let cachedPackage = null;
   let lastPreviewPackage = null;
@@ -74,6 +74,22 @@
     }
   }
 
+  function getValidWebSyncedLicense(storedLic) {
+    if (
+      !storedLic ||
+      storedLic.daemonBaseUrl ||
+      !storedLic.authenticated ||
+      !storedLic.licensed_for_tailoring
+    ) {
+      return null;
+    }
+    const expMs = Date.parse(String(storedLic.user?.expires_at || ''));
+    if (Number.isFinite(expMs) && expMs <= Date.now()) {
+      return null;
+    }
+    return storedLic;
+  }
+
   async function probeLocalRustDaemonLicense() {
     const res = await callLocalDaemonRpc('/api/auth/status', { timeoutMs: 2200 });
     if (res?.httpOk && res?.json && res?.baseUrl) {
@@ -86,13 +102,24 @@
       });
       return { baseUrl: res.baseUrl, authStatus: res.json };
     }
+    try {
+      const st = await new Promise((resolve) =>
+        chrome.storage.local.get(['rolecraftLicenseStatus'], resolve),
+      );
+      const webLic = getValidWebSyncedLicense(st?.rolecraftLicenseStatus);
+      if (webLic) {
+        return { baseUrl: null, authStatus: webLic };
+      }
+    } catch {
+      // Ignore storage read error
+    }
     return {
       baseUrl: null,
       authStatus: {
         licensed_for_tailoring: false,
-        status_code: 'local_daemon_offline',
+        status_code: 'unauthenticated',
         message:
-          'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn to unlock Tailored CVs & Auto-Apply.',
+          'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)',
       },
     };
   }
@@ -1900,9 +1927,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
       );
       const profile = stored?.rolecraftMasterProfile;
 
-      // Verify Local RoleCraft Rust Daemon Licence (Google / Apple / LinkedIn 7-Day Trial or Paid Pro)
+      // Verify RoleCraft Licence (Local Rust Daemon OR Web Studio Google / Apple / LinkedIn 7-Day Trial / Paid Pro)
       const { baseUrl, authStatus } = await probeLocalRustDaemonLicense();
-      if (!baseUrl || !authStatus?.licensed_for_tailoring) {
+      if (!authStatus?.licensed_for_tailoring) {
         const freePreview = await computeFreeAtsPreviewScore(baseUrl, profile, job);
         latestLicenseGateState = {
           baseUrl,
@@ -1913,9 +1940,9 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         };
         cachedPackage = null;
         lastPreviewPackage = null;
-        const gateReason = !baseUrl
-          ? 'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn'
-          : authStatus?.message || 'Sign in with Google, Apple, or LinkedIn on Local RoleCraft';
+        const gateReason =
+          authStatus?.message ||
+          'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)';
         throw new Error(
           `Free ATS Preview: ${freePreview.match_score}% Match · ${gateReason} to unlock Tailored CV, Preview & Auto-Apply.`,
         );
@@ -1943,49 +1970,76 @@ Return JSON with keys: executive_summary, tailored_cv_markdown, cover_letter.`;
         );
       }
 
-      // 2. Tailor exclusively through the Local Licensed RoleCraft Rust Engine!
-      const reqHeaders = { 'Content-Type': 'application/json' };
-      const aiKey = String(stored?.rolecraftAiSettings?.apiKeyOverride || '').trim();
-      const aiModel = String(stored?.rolecraftAiSettings?.model || '').trim();
-      if (aiKey) reqHeaders['X-Gemini-Api-Key'] = aiKey;
-      if (aiModel) reqHeaders['X-Gemini-Model'] = aiModel;
+      // 2a. When Local Licensed RoleCraft Rust Engine is connected, tailor via localhost Rust API
+      if (baseUrl) {
+        const reqHeaders = { 'Content-Type': 'application/json' };
+        const aiKey = String(stored?.rolecraftAiSettings?.apiKeyOverride || '').trim();
+        const aiModel = String(stored?.rolecraftAiSettings?.model || '').trim();
+        if (aiKey) reqHeaders['X-Gemini-Api-Key'] = aiKey;
+        if (aiModel) reqHeaders['X-Gemini-Model'] = aiModel;
 
-      const rpcRes = await callLocalDaemonRpc('/api/extension/prepare-easy-apply', {
-        baseUrl,
-        method: 'POST',
-        headers: reqHeaders,
-        body: {
-          inline_profile: profile || undefined,
-          job_title: job.job_title || 'Target Role',
-          company_name: job.company_name || 'Hiring Company',
-          location: job.location || '',
-          job_url: job.job_url || window.location.href,
-          job_description: job.job_description || '',
-          form_questions: [],
-        },
-        timeoutMs: 14000,
-      });
+        const rpcRes = await callLocalDaemonRpc('/api/extension/prepare-easy-apply', {
+          baseUrl,
+          method: 'POST',
+          headers: reqHeaders,
+          body: {
+            inline_profile: profile || undefined,
+            job_title: job.job_title || 'Target Role',
+            company_name: job.company_name || 'Hiring Company',
+            location: job.location || '',
+            job_url: job.job_url || window.location.href,
+            job_description: job.job_description || '',
+            form_questions: [],
+          },
+          timeoutMs: 14000,
+        });
 
-      if (!rpcRes?.httpOk || !rpcRes?.json) {
-        const errMsg =
-          rpcRes?.json?.error?.message ||
-          `Local RoleCraft Engine returned HTTP ${rpcRes?.status || 0}.`;
-        throw new Error(errMsg);
+        if (!rpcRes?.httpOk || !rpcRes?.json) {
+          const errMsg =
+            rpcRes?.json?.error?.message ||
+            `Local RoleCraft Engine returned HTTP ${rpcRes?.status || 0}.`;
+          throw new Error(errMsg);
+        }
+
+        const serverPkg = rpcRes.json;
+        const candName = serverPkg.fields?.full_name || profile?.full_name || 'Candidate';
+        return ensureCoverLetterPdfOnPackage(
+          {
+            ...serverPkg,
+            job_id: job.job_id || '',
+            job_key: computeJobKey(job),
+            job_title: job.job_title || 'Target Role',
+            company_name: job.company_name || 'Hiring Company',
+            job_url: job.job_url || window.location.href,
+            job_description: job.job_description || '',
+            jd_chars_read: (job.job_description || '').length,
+            pdf_filename: buildJobSpecificPdfFilename(candName, job.job_title, job.company_name),
+            custom_qa: profile?.common_answers?.custom_qa || [],
+          },
+          profile,
+          job,
+        );
       }
 
-      const serverPkg = rpcRes.json;
-      const candName = serverPkg.fields?.full_name || profile?.full_name || 'Candidate';
+      // 2b. When licensed via RoleCraft Web Studio (without local daemon), tailor cleanly in memory
+      if (!profile?.master_cv_text && !profile?.full_name) {
+        throw new Error(
+          'Open RoleCraft Studio once to sync your Master CV before generating a Tailored CV.',
+        );
+      }
+      const localPkg = tailorMasterCvToJobDescription(profile, job);
+      const geminiPkg = await tryDirectGeminiTailorInExtension(
+        profile,
+        job,
+        stored?.rolecraftAiSettings,
+        localPkg,
+      );
       return ensureCoverLetterPdfOnPackage(
         {
-          ...serverPkg,
+          ...(geminiPkg || localPkg),
           job_id: job.job_id || '',
           job_key: computeJobKey(job),
-          job_title: job.job_title || 'Target Role',
-          company_name: job.company_name || 'Hiring Company',
-          job_url: job.job_url || window.location.href,
-          job_description: job.job_description || '',
           jd_chars_read: (job.job_description || '').length,
-          pdf_filename: buildJobSpecificPdfFilename(candName, job.job_title, job.company_name),
           custom_qa: profile?.common_answers?.custom_qa || [],
         },
         profile,
@@ -2445,7 +2499,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.6.0 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.6.1 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -2490,14 +2544,16 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         chrome.storage.local.set({ rolecraftSyncedApplications: nextList.slice(0, 250) }, resolve),
       );
 
-      // Sync verified delivery receipt to local Rust desktop SQLite Tracker
-      callLocalDaemonRpc('/api/applications', {
-        baseUrl: latestLicenseGateState?.baseUrl || undefined,
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: trackedRecord,
-        timeoutMs: 3000,
-      }).catch(() => {});
+      // Sync verified delivery receipt to local Rust desktop SQLite Tracker when connected
+      if (latestLicenseGateState?.baseUrl) {
+        callLocalDaemonRpc('/api/applications', {
+          baseUrl: latestLicenseGateState.baseUrl,
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: trackedRecord,
+          timeoutMs: 3000,
+        }).catch(() => {});
+      }
     } catch {
       // Non-blocking tracker sync
     }
@@ -3763,7 +3819,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.6.0 · Local Licensed Engine</span>
+            <span>RoleCraft Auto-Pilot v1.6.1 · Licensed Engine</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
@@ -3894,11 +3950,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             latestLicenseGateState && !latestLicenseGateState.authStatus?.licensed_for_tailoring
               ? `
             <button id="rc-unlock-license-btn" class="rc-ext-btn rc-ext-btn-primary" type="button" style="background:#1e3a8a;border-color:#1e40af;">
-              ${
-                latestLicenseGateState.baseUrl
-                  ? '🔐 Sign In (Google / Apple / LinkedIn) · Unlock Auto-Apply'
-                  : '⬇ Launch Local RoleCraft Engine · Sign In'
-              }
+              🔐 Sign In (Google / Apple / LinkedIn) · Free Trial
             </button>
           `
               : ''

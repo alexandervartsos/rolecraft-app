@@ -7,6 +7,22 @@ const companyBtn = document.getElementById('company-autofill-btn');
 const licenseConnEl = document.getElementById('license-conn');
 const unlockLicenseBtn = document.getElementById('unlock-license-btn');
 
+function getValidWebSyncedLicense(storedLic) {
+  if (
+    !storedLic ||
+    storedLic.daemonBaseUrl ||
+    !storedLic.authenticated ||
+    !storedLic.licensed_for_tailoring
+  ) {
+    return null;
+  }
+  const expMs = Date.parse(String(storedLic.user?.expires_at || ''));
+  if (Number.isFinite(expMs) && expMs <= Date.now()) {
+    return null;
+  }
+  return storedLic;
+}
+
 async function probePopupDaemonLicense() {
   for (const base of LOCAL_DAEMON_CANDIDATES) {
     try {
@@ -24,6 +40,15 @@ async function probePopupDaemonLicense() {
     } catch {
       // Try next candidate
     }
+  }
+  try {
+    const st = await chrome.storage.local.get(['rolecraftLicenseStatus']);
+    const webLic = getValidWebSyncedLicense(st?.rolecraftLicenseStatus);
+    if (webLic) {
+      return { base: null, status: webLic };
+    }
+  } catch {
+    // Ignore storage read error
   }
   return { base: null, status: null };
 }
@@ -58,13 +83,14 @@ chrome.storage.local.get(
       if (status?.licensed_for_tailoring) {
         const planLabel = status.user?.plan_label || '7-Day Free Trial';
         licenseConnEl.className = 'pill ok';
-        licenseConnEl.textContent = `✓ Licensed (${planLabel}) · ${status.user?.email || 'Local Engine Ready'}`;
+        licenseConnEl.textContent = `✓ Licensed (${planLabel}) · ${status.user?.email || 'Studio Ready'}`;
         if (unlockLicenseBtn) unlockLicenseBtn.style.display = 'none';
       } else if (base && status) {
         licenseConnEl.className = 'pill warn';
         licenseConnEl.textContent = `🔐 Local Engine Online · Sign In Required (Free ATS Score Only)`;
         if (unlockLicenseBtn) {
           unlockLicenseBtn.style.display = 'block';
+          unlockLicenseBtn.textContent = '🔐 Sign In (Google / Apple / LinkedIn) · Free Trial';
           unlockLicenseBtn.onclick = () => {
             chrome.tabs.create({ url: `${base}/?open_license=1` });
           };
@@ -72,10 +98,10 @@ chrome.storage.local.get(
       } else {
         licenseConnEl.className = 'pill warn';
         licenseConnEl.textContent =
-          '⬇ Local RoleCraft Engine Offline (127.0.0.1:8080) · Free ATS Score Only';
+          '🔐 Sign In Required · Free ATS Match Score Preview Only';
         if (unlockLicenseBtn) {
           unlockLicenseBtn.style.display = 'block';
-          unlockLicenseBtn.textContent = '⬇ Launch / Install Local RoleCraft Engine';
+          unlockLicenseBtn.textContent = '🔐 Sign In (Google / Apple / LinkedIn) · Free Trial';
           unlockLicenseBtn.onclick = () => {
             chrome.tabs.create({ url: `${LIVE_STUDIO_URL}?open_license=1` });
           };

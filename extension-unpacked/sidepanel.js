@@ -1,9 +1,9 @@
-// RoleCraft Companion v1.6.0 — Local Licensed Rust Engine, Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
+// RoleCraft Companion v1.6.1 — Licensed Web Studio & Local Rust Engine, Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
 // Zero browser disk-download API calls, zero disk PDF clutter, zero Adobe popups, strict LinkedIn /jobs boundary,
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.6.0';
+  const EXT_VERSION = '1.6.1';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const MAX_WIZARD_STEPS = 10;
@@ -78,6 +78,22 @@
   const elQueueList = document.getElementById('queue-list');
   const elReceiptsList = document.getElementById('receipts-list');
 
+  function getValidWebSyncedLicense(storedLic) {
+    if (
+      !storedLic ||
+      storedLic.daemonBaseUrl ||
+      !storedLic.authenticated ||
+      !storedLic.licensed_for_tailoring
+    ) {
+      return null;
+    }
+    const expMs = Date.parse(String(storedLic.user?.expires_at || ''));
+    if (Number.isFinite(expMs) && expMs <= Date.now()) {
+      return null;
+    }
+    return storedLic;
+  }
+
   async function probeLocalDaemonLicense() {
     for (const base of LOCAL_DAEMON_CANDIDATES) {
       try {
@@ -97,13 +113,23 @@
         // Try next port candidate
       }
     }
+    try {
+      const st = await chrome.storage.local.get(['rolecraftLicenseStatus']);
+      const webLic = getValidWebSyncedLicense(st?.rolecraftLicenseStatus);
+      if (webLic) {
+        latestSidePanelLicenseState = { baseUrl: null, authStatus: webLic };
+        return latestSidePanelLicenseState;
+      }
+    } catch {
+      // Ignore storage error
+    }
     latestSidePanelLicenseState = {
       baseUrl: null,
       authStatus: {
         licensed_for_tailoring: false,
-        status_code: 'local_daemon_offline',
+        status_code: 'unauthenticated',
         message:
-          'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn.',
+          'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)',
       },
     };
     return latestSidePanelLicenseState;
@@ -691,29 +717,25 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
         elLicensePill.className = 'sp-pill ok';
         elLicensePill.textContent = `✓ ${planLabel}`;
         if (elUnlockLicenseBtn) elUnlockLicenseBtn.style.display = 'none';
-      } else if (licProbe.baseUrl) {
+      } else {
         elLicensePill.className = 'sp-pill warn';
         elLicensePill.textContent = '🔐 Sign In Required';
         if (elUnlockLicenseBtn) {
           elUnlockLicenseBtn.style.display = 'block';
           elUnlockLicenseBtn.textContent =
-            '🔐 Sign In (Google / Apple / LinkedIn) · Unlock Auto-Apply';
-        }
-      } else {
-        elLicensePill.className = 'sp-pill warn';
-        elLicensePill.textContent = '⬇ Local Engine Offline';
-        if (elUnlockLicenseBtn) {
-          elUnlockLicenseBtn.style.display = 'block';
-          elUnlockLicenseBtn.textContent = '⬇ Launch Local RoleCraft Engine · Sign In';
+            '🔐 Sign In (Google / Apple / LinkedIn) · Free Trial';
         }
       }
     }
 
     const hasGemini = Boolean(String(stored?.rolecraftAiSettings?.apiKeyOverride || '').trim());
+    const hasLocalRust = Boolean(licProbe.baseUrl);
     elEnginePill.className = 'sp-pill info';
     elEnginePill.textContent = hasGemini
-      ? '✨ Gemini 2.5 Flash + Local Rust'
-      : '⚡ Local Rust + A11y Agent';
+      ? `✨ Gemini 2.5 Flash${hasLocalRust ? ' + Local Rust' : ' + A11y Agent'}`
+      : hasLocalRust
+        ? '⚡ Local Rust + A11y Agent'
+        : '⚡ Studio Engine + A11y Agent';
 
     if (typeof stored?.rolecraftAutoSubmitEasyApply === 'boolean') {
       autoSubmitEnabled = stored.rolecraftAutoSubmitEasyApply;
@@ -1524,12 +1546,14 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
     }
     await chrome.storage.local.set({ rolecraftSyncedApplications: nextList.slice(0, 250) });
 
-    const daemonUrl = latestSidePanelLicenseState?.baseUrl || 'http://127.0.0.1:8080';
-    fetch(`${daemonUrl}/api/applications`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(trackedRecord),
-    }).catch(() => {});
+    const daemonUrl = latestSidePanelLicenseState?.baseUrl;
+    if (daemonUrl) {
+      fetch(`${daemonUrl}/api/applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(trackedRecord),
+      }).catch(() => {});
+    }
 
     return deliveryReceipt;
   }
@@ -1568,17 +1592,17 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
         };
 
     const { baseUrl, authStatus } = await probeLocalDaemonLicense();
-    if (!baseUrl || !authStatus?.licensed_for_tailoring) {
+    if (!authStatus?.licensed_for_tailoring) {
       const freePreview = await computeFreeSidePanelAtsPreviewScore(baseUrl, profile, job, tabUrl);
-      const reason = !baseUrl
-        ? 'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn'
-        : authStatus?.message || 'Sign in with Google, Apple, or LinkedIn on Local RoleCraft';
+      const reason =
+        authStatus?.message ||
+        'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)';
       throw new Error(
         `Free ATS Preview: ${freePreview.match_score}% Match · ${reason} to unlock Tailored CV & AI Form Agent.`,
       );
     }
 
-    // Reuse fresh staged LinkedIn Apply ↗ draft if matching & not forcing fresh CV, otherwise build via Local Licensed Rust Engine
+    // Reuse fresh staged LinkedIn Apply ↗ draft if matching & not forcing fresh CV, otherwise build via Licensed Engine
     let pkg = null;
     const pending = stored?.rolecraftPendingCompanyDraft;
     if (
@@ -1607,7 +1631,7 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
       };
     }
 
-    if (!pkg) {
+    if (!pkg && baseUrl) {
       const reqHeaders = { 'Content-Type': 'application/json' };
       const aiKey = String(stored?.rolecraftAiSettings?.apiKeyOverride || '').trim();
       const aiModel = String(stored?.rolecraftAiSettings?.model || '').trim();
@@ -1683,11 +1707,30 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
       };
     }
 
+    if (!pkg) {
+      const basePkg = buildPackageFromProfileAndJob(profile, job, cleanPageUrl(tabUrl));
+      const upgraded = await tryGeminiTailorUpgrade(
+        profile,
+        job,
+        stored?.rolecraftAiSettings,
+        basePkg,
+      );
+      pkg = upgraded || basePkg;
+    }
+
     await appendTrace(
       `Prepared Tailored CV (${pkg.match_score}% ATS)`,
-      `Compiled "${pkg.pdf_filename}" + "${pkg.cover_letter_filename}" via Local Licensed Rust Engine (0 disk downloads · 0 Adobe popups).`,
+      `Compiled "${pkg.pdf_filename}" + "${pkg.cover_letter_filename}" in memory (0 disk downloads · 0 Adobe popups).`,
       'ok',
-      [pkg.company_name, pkg.ats_platform, pkg.engine === 'gemini' ? 'Gemini 2.5 Flash' : 'Local Licensed Rust'],
+      [
+        pkg.company_name,
+        pkg.ats_platform,
+        pkg.engine === 'gemini'
+          ? 'Gemini 2.5 Flash'
+          : baseUrl
+            ? 'Local Licensed Rust'
+            : 'Licensed Studio Engine',
+      ],
       true,
     );
 
@@ -2235,7 +2278,7 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
       }
       const { baseUrl, authStatus } = await probeLocalDaemonLicense();
       await refreshHeaderFromStorage();
-      if (!baseUrl || !authStatus?.licensed_for_tailoring) {
+      if (!authStatus?.licensed_for_tailoring) {
         const st = await chrome.storage.local.get(['rolecraftMasterProfile']);
         const freePreview = await computeFreeSidePanelAtsPreviewScore(
           baseUrl,
@@ -2246,9 +2289,9 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
           },
           currentTargetTab.url || '',
         );
-        const reason = !baseUrl
-          ? 'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn'
-          : authStatus?.message || 'Sign in with Google, Apple, or LinkedIn on Local RoleCraft';
+        const reason =
+          authStatus?.message ||
+          'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)';
         throw new Error(
           `Free ATS Preview: ${freePreview.match_score}% Match · ${reason} to unlock Tailored CV & AI Form Agent.`,
         );
@@ -2491,7 +2534,7 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
     }
     const { baseUrl, authStatus } = await probeLocalDaemonLicense();
     await refreshHeaderFromStorage();
-    if (!baseUrl || !authStatus?.licensed_for_tailoring) {
+    if (!authStatus?.licensed_for_tailoring) {
       const st = await chrome.storage.local.get(['rolecraftMasterProfile']);
       const freePreview = await computeFreeSidePanelAtsPreviewScore(
         baseUrl,
@@ -2499,9 +2542,9 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
         inspectedJob || { job_title: tab.title || 'Target Role', company_name: 'Hiring Company' },
         tab.url || '',
       );
-      const reason = !baseUrl
-        ? 'Start your local RoleCraft desktop app (127.0.0.1:8080) and sign in with Google, Apple, or LinkedIn'
-        : authStatus?.message || 'Sign in with Google, Apple, or LinkedIn on Local RoleCraft';
+      const reason =
+        authStatus?.message ||
+        'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)';
       setStatusBanner(
         elAgentStatus,
         `Free ATS Preview: ${freePreview.match_score}% Match · ${reason} to unlock Tailored CV Preview & Auto-Apply.`,
