@@ -1,9 +1,9 @@
-// RoleCraft Companion v1.6.2 — Web Studio & Local Rust Engine, Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
+// RoleCraft Companion v1.6.3 — Honest ATS Knockout Scoring, Web Studio & Local Rust Engine, Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
 // Zero browser disk-download API calls, zero disk PDF clutter, zero Adobe popups, strict LinkedIn /jobs boundary,
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.6.2';
+  const EXT_VERSION = '1.6.3';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const MAX_WIZARD_STEPS = 10;
@@ -137,15 +137,8 @@
         // Fall through
       }
     }
-    const skills = Array.isArray(profile?.core_skills) ? profile.core_skills : [];
-    const cvLower = `${profile?.headline || ''} ${profile?.summary || ''} ${profile?.master_cv_text || ''} ${skills.join(' ')}`.toLowerCase();
-    const jdWords = String(job?.job_description || '')
-      .toLowerCase()
-      .match(/[a-z][a-z0-9+#.-]{2,}/g) || [];
-    const uniqueJd = Array.from(new Set(jdWords)).slice(0, 80);
-    const hits = uniqueJd.filter((w) => w.length >= 4 && cvLower.includes(w));
-    const score = uniqueJd.length > 0 ? Math.min(96, Math.max(48, Math.round(48 + (hits.length / Math.max(10, uniqueJd.length)) * 55))) : 72;
-    return { match_score: score };
+    const evaluated = evaluateHonestSidePanelAtsRubric(profile, job);
+    return { match_score: evaluated.matchScore, knockout_alerts: evaluated.knockouts };
   }
 
   function sleep(ms) {
@@ -234,11 +227,20 @@
       .replace(/[^A-Za-z0-9]/g, '');
   }
 
+  function normalizeBrandCompanyName(raw) {
+    return String(raw || '')
+      .trim()
+      .replace(/^(?:careers?|jobs?|working|work|life|join\s+us)\s+at\s+/i, '')
+      .replace(/\s+(?:careers|career\s+portal|jobs|job\s+board|talent\s+community)$/i, '')
+      .trim();
+  }
+
   function buildCompanyUserCvFilename(candidateName, jobTitle, companyName) {
-    const cleanCompany = sanitizeFilenameSegment(companyName, 44);
+    const cleanCompany = sanitizeFilenameSegment(normalizeBrandCompanyName(companyName), 44);
     const cleanRole = sanitizeFilenameSegment(jobTitle, 44);
     const baseLabel =
-      cleanCompany && !/^(?:hiring company|employer|company|unknown|target company)$/i.test(cleanCompany)
+      cleanCompany &&
+      !/^(?:hiring company|employer|company|unknown|target company|careers|jobs)$/i.test(cleanCompany)
         ? cleanCompany
         : cleanRole || 'Tailored';
     return `${baseLabel}_${compactPersonName(candidateName)}_CV.pdf`;
@@ -424,20 +426,245 @@
     };
   }
 
+  const MANDATORY_INDUSTRY_GATES = [
+    {
+      label: 'Travel & Hospitality',
+      patternCore: '(?:travel|hospitality|hotel|airline|tourism|ota)',
+      cvKeywords: ['travel', 'hospitality', 'hotel', 'airline', 'tourism', 'booking.com', 'expedia', 'airbnb', 'marriott', 'hilton', 'amadeus', 'sabre', 'iata', 'aviation'],
+    },
+    {
+      label: 'Financial Services / FinTech / Banking',
+      patternCore: '(?:financial\\s+services|fintech|investment\\s+banking|capital\\s+markets|wealth\\s+management|payments)',
+      cvKeywords: ['fintech', 'banking', 'financial services', 'payments', 'capital markets', 'fca', 'wealth', 'asset management', 'stripe', 'monzo', 'revolut', 'barclays', 'hsbc'],
+    },
+    {
+      label: 'Pharmaceutical / Biotech / Life Sciences',
+      patternCore: '(?:pharma(?:ceutical)?|biotech|life\\s+sciences|medical\\s+devices?)',
+      cvKeywords: ['pharma', 'biotech', 'life sciences', 'clinical trial', 'medical device', 'gxp', 'fda', 'mhra'],
+    },
+    {
+      label: 'Legal / Law Firm',
+      patternCore: '(?:legal|law\\s+firm|legaltech)',
+      cvKeywords: ['legal', 'law firm', 'solicitor', 'counsel', 'litigation', 'paralegal', 'legaltech'],
+    },
+    {
+      label: 'Construction / Real Estate / PropTech',
+      patternCore: '(?:construction|commercial\\s+real\\s+estate|real\\s+estate|proptech)',
+      cvKeywords: ['construction', 'real estate', 'proptech', 'surveyor', 'rics', 'property management'],
+    },
+    {
+      label: 'Insurance / InsurTech',
+      patternCore: '(?:insurance|insurtech|underwriting|reinsurance)',
+      cvKeywords: ['insurance', 'insurtech', 'underwriting', 'claims', 'lloyd', 'reinsurance', 'actuarial'],
+    },
+    {
+      label: 'Automotive / Mobility',
+      patternCore: '(?:automotive)',
+      cvKeywords: ['automotive', 'vehicle', 'fleet', 'oem', 'dealership'],
+    },
+    {
+      label: 'Gaming / iGaming',
+      patternCore: '(?:igaming|sports\\s+betting|casino|gaming)',
+      cvKeywords: ['gaming', 'igaming', 'esports', 'betting', 'casino'],
+    },
+    {
+      label: 'Oil & Gas / Energy',
+      patternCore: '(?:oil\\s*(?:&|and)\\s*gas|renewable\\s+energy|utilities)',
+      cvKeywords: ['oil', 'gas', 'renewable', 'solar', 'wind', 'utilities', 'energy sector'],
+    },
+  ];
+
+  const DOMAIN_SKILL_LEXICON = [
+    ['Key Account Management', ['key account', 'account management', 'account manager', 'client portfolio', 'existing accounts']],
+    ['Stakeholder Management', ['stakeholder', 'c-suite', 'executive presence', 'decision-maker', 'multi-level']],
+    ['Commercial Negotiation', ['negotiat', 'complex deals', 'closing', 'contract', 'commercial']],
+    ['Strategic Partnerships', ['strategic partnership', 'partner base', 'alliance', 'joint business']],
+    ['SLA & Service Governance', ['sla', 'qbr', 'quarterly business review', 'service delivery', 'governance']],
+    ['Contract Renewals & Expansion', ['renewal', 'upsell', 'cross-sell', 'expansion', 'retention']],
+    ['CRM & Data Analysis', ['crm', 'salesforce', 'hubspot', 'pipeline', 'data analysis', 'forecasting', 'reporting']],
+    ['Business Development', ['new business', 'prospecting', 'outbound', 'quota', 'revenue growth']],
+    ['Project & Operations Delivery', ['operations', 'cross-functional', 'project', 'implementation', 'onboarding']],
+  ];
+
+  function inferCandidateYearsFromProfile(profile) {
+    const direct = String(profile?.common_answers?.years_of_experience || '').match(/(\d{1,2})/);
+    if (direct?.[1]) {
+      const n = Number(direct[1]);
+      if (n > 0 && n <= 45) return n;
+    }
+    const intro = `${profile?.summary || ''}\n${profile?.master_cv_text || ''}`;
+    const explicit = intro.match(/\b(\d{1,2})\+?\s+years?(?:'|\s+of)?\s+(?:relevant\s+|commercial\s+|professional\s+)?experience\b/i);
+    if (explicit?.[1]) {
+      const n = Number(explicit[1]);
+      if (n > 0 && n <= 45) return n;
+    }
+    const cvText = String(profile?.master_cv_text || '');
+    const eduIdx = cvText.search(/\bEDUCATION\b/i);
+    const expScope = eduIdx > 80 ? cvText.slice(0, eduIdx) : cvText;
+    const yrs = (expScope.match(/\b(199\d|20[0-2]\d)\b/g) || [])
+      .map((y) => Number(y))
+      .filter((y) => y >= 1995 && y <= 2026);
+    if (yrs.length > 0) {
+      return Math.max(1, Math.min(35, 2026 - Math.min(...yrs)));
+    }
+    return 4;
+  }
+
+  function evaluateHonestSidePanelAtsRubric(profile, job) {
+    const masterCv = String(profile?.master_cv_text || '').trim();
+    const profileSkills = Array.isArray(profile?.core_skills) ? profile.core_skills : [];
+    const cvLower = `${profile?.headline || ''}\n${profile?.summary || ''}\n${profileSkills.join(' ')}\n${masterCv}`.toLowerCase();
+    const rawJd = String(job?.job_description || '');
+    const jdLower = `${job?.job_title || ''}\n${rawJd}`.toLowerCase();
+
+    if (!masterCv && profileSkills.length === 0) {
+      return {
+        matchScore: 20,
+        scoreCeiling: 96,
+        matchingSkills: [],
+        missingKeywords: [],
+        knockouts: [],
+      };
+    }
+
+    const matchingSkills = [];
+    const missingKeywords = [];
+    for (const sk of profileSkills) {
+      if (sk && jdLower.includes(String(sk).toLowerCase())) {
+        matchingSkills.push(sk);
+      }
+    }
+    let requiredDomainCount = 0;
+    let matchedDomainCount = 0;
+    for (const [label, aliases] of DOMAIN_SKILL_LEXICON) {
+      const inJd = aliases.some((a) => jdLower.includes(a));
+      const inCv = aliases.some((a) => cvLower.includes(a));
+      if (inJd) {
+        requiredDomainCount++;
+        if (inCv) {
+          matchedDomainCount++;
+          if (!matchingSkills.includes(label)) matchingSkills.push(label);
+        } else {
+          missingKeywords.push(label);
+        }
+      }
+    }
+
+    const jdTokens = Array.from(
+      new Set((jdLower.match(/\b[a-z][a-z0-9+#.-]{4,}\b/g) || []).filter((w) => !STOP_WORDS.has(w))),
+    ).slice(0, 75);
+    const tokenHits = jdTokens.filter((t) => cvLower.includes(t)).length;
+    const tokenRatio = jdTokens.length > 0 ? Math.min(1, tokenHits / Math.max(10, Math.min(34, jdTokens.length))) : 0.6;
+    const domainRatio =
+      requiredDomainCount > 0
+        ? matchedDomainCount / requiredDomainCount
+        : matchingSkills.length > 0
+          ? 0.75
+          : 0.52;
+    const metricMatches = masterCv.match(/(?:[£$€]\s*\d[\d,.]*|\bgbp\s*\d[\d,.]*|\b\d+(?:\.\d+)?\s*%)/gi) || [];
+    const metricPts = metricMatches.length >= 2 ? 12 : metricMatches.length === 1 ? 8 : 4;
+    const hygienePts = (profile?.email ? 4 : 0) + (profile?.phone ? 4 : 0) + (masterCv.length >= 220 ? 6 : 2);
+
+    const rawScore = Math.round(18 + domainRatio * 36 + tokenRatio * 20 + metricPts + hygienePts);
+
+    const knockouts = [];
+    const cleanedHistoryJd = jdLower.replace(
+      /(?:building\s+on|for\s+over|more\s+than|celebrating|with\s+over|founded|history\s+of)\s+\d{1,2}\+?\s+years\s+of\s+(?:innovation|growth|success|history|excellence|leadership|service)/gi,
+      ' ',
+    );
+    const yrsPatterns = [
+      /(?:minimum(?:\s+of)?|at\s+least|must\s+have|bring(?:\s+at\s+least)?|require[sd]?\s*:?)\s+(\d{1,2})\+?\s*years?(?:'|\s+of|\s+in|\s+working)?\s+[a-z0-9/&,\s-]{0,70}?\b(?:experience|role|background|track\s+record|management|account|sales|engineering|development|leadership|consulting|marketing|operations)\b/gi,
+      /(?:^|[•\-*.;]|\bincluding)\s*(\d{1,2})\+?\s*years?(?:'|\s+of|\s+in|\s+working)\s+[a-z0-9/&,\s-]{0,70}?\b(?:experience|role|background|track\s+record|management|account|sales|engineering|development|leadership|consulting|marketing|operations)\b/gim,
+    ];
+    let maxReqYrs = null;
+    for (const re of yrsPatterns) {
+      for (const m of cleanedHistoryJd.matchAll(re)) {
+        const y = Number(m[1]);
+        if (y >= 1 && y <= 25 && y !== 18) {
+          maxReqYrs = maxReqYrs === null ? y : Math.max(maxReqYrs, y);
+        }
+      }
+    }
+    if (maxReqYrs !== null) {
+      const candYrs = inferCandidateYearsFromProfile(profile);
+      if (candYrs + 1 < maxReqYrs) {
+        knockouts.push({
+          category: 'experience_years',
+          severity: maxReqYrs >= candYrs + 3 ? 'blocker' : 'warning',
+          summary: `Requires ${maxReqYrs}+ yrs experience (CV ~${candYrs} yrs)`,
+        });
+      }
+    }
+
+    for (const v of MANDATORY_INDUSTRY_GATES) {
+      const yrsRe = new RegExp(
+        `\\b(\\d{1,2})\\+?\\s*years?(?:'|\\s+of|\\s+in)?\\s+${v.patternCore}[\\s-]*(?:industry|sector|market|domain|vertical)?[a-z\\s]{0,45}?\\b(?:experience|role|background|management|sales|leadership)\\b`,
+        'i',
+      );
+      const directRe = new RegExp(
+        `(?:must\\s+have|essential|required|mandatory|proven|prior|extensive)\\s+[a-z\\s]{0,25}?${v.patternCore}\\s*(?:industry|sector)[a-z\\s]{0,35}?\\b(?:experience|background|track\\s+record)\\b|\\b${v.patternCore}\\s*industry[a-z\\s]{0,35}?\\bexperience\\b`,
+        'i',
+      );
+      const ym = cleanedHistoryJd.match(yrsRe);
+      if ((ym || directRe.test(cleanedHistoryJd)) && !v.cvKeywords.some((kw) => cvLower.includes(kw))) {
+        knockouts.push({
+          category: 'industry_domain',
+          severity: 'blocker',
+          summary: ym?.[1]
+            ? `Requires ${ym[1]}+ yrs ${v.label} industry experience (not on CV)`
+            : `Requires ${v.label} industry background (not on CV)`,
+        });
+        if (!missingKeywords.includes(`${v.label} Industry`)) {
+          missingKeywords.unshift(`${v.label} Industry`);
+        }
+        break;
+      }
+    }
+
+    const noSponsor = ['cannot provide visa sponsorship', 'unable to offer visa sponsorship', 'unable to sponsor', 'do not offer sponsorship', 'no visa sponsorship'].some((p) => jdLower.includes(p));
+    const authLow = String(profile?.common_answers?.work_authorization || '').toLowerCase();
+    if (noSponsor && (authLow.includes('require sponsorship') || authLow.includes('need sponsorship') || authLow.includes('requires visa'))) {
+      knockouts.push({
+        category: 'work_authorization',
+        severity: 'blocker',
+        summary: 'No visa sponsorship available for this role',
+      });
+    }
+
+    const blockerCount = knockouts.filter((k) => k.severity === 'blocker').length;
+    const warningCount = knockouts.filter((k) => k.severity === 'warning').length;
+    const penalty =
+      blockerCount === 0
+        ? warningCount * 7
+        : 20 + (blockerCount - 1) * 14 + warningCount * 5;
+    const scoreCeiling =
+      blockerCount >= 2 ? 49 : blockerCount === 1 ? 58 : warningCount > 0 ? 78 : 96;
+    const matchScore = Math.max(18, Math.min(scoreCeiling, rawScore - penalty));
+
+    return {
+      matchScore,
+      scoreCeiling,
+      matchingSkills,
+      missingKeywords: missingKeywords.slice(0, 6),
+      knockouts,
+    };
+  }
+
   function buildPackageFromProfileAndJob(profile, job, targetUrl) {
     const fullName = String(profile?.full_name || 'Candidate').trim();
     const parts = fullName.split(/\s+/).filter(Boolean);
     const firstName = parts[0] || fullName;
     const lastName = parts.slice(1).join(' ') || parts[0] || '';
     const jobTitle = job?.job_title || 'Target Role';
-    const companyName = job?.company_name || 'Hiring Company';
+    const rawComp = job?.company_name || 'Hiring Company';
+    const companyName = normalizeBrandCompanyName(rawComp) || rawComp;
     const masterCv = String(profile?.master_cv_text || '').trim();
-    const jdLower = String(job?.job_description || '').toLowerCase();
 
     const profileSkills = Array.isArray(profile?.core_skills) ? profile.core_skills : [];
-    const matchingSkills = profileSkills.filter((sk) => jdLower.includes(String(sk).toLowerCase()));
+    const rubric = evaluateHonestSidePanelAtsRubric(profile, { ...job, job_title: jobTitle });
+    const matchingSkills = rubric.matchingSkills;
     const topSkills = matchingSkills.length > 0 ? matchingSkills : profileSkills.slice(0, 8);
-    const matchScore = Math.min(96, Math.max(74, 72 + Math.min(24, matchingSkills.length * 4)));
+    const matchScore = rubric.matchScore;
 
     const contactParts = [
       profile?.location,
@@ -507,7 +734,10 @@
       job_description: job?.job_description || '',
       ats_platform: job?.ats_platform || detectAtsFromUrl(targetUrl) || 'Company Career Site',
       match_score: matchScore,
+      score_ceiling: rubric.scoreCeiling,
+      knockout_alerts: rubric.knockouts,
       matching_skills: matchingSkills,
+      missing_keywords: rubric.missingKeywords,
       executive_summary: execSummary,
       tailored_cv_markdown: cvMarkdown,
       cover_letter: coverLetterText,
@@ -535,7 +765,9 @@
           'Authorized to work in the United Kingdom without sponsorship',
         salary_expectations: profile?.common_answers?.salary_expectations || '45000',
         notice_period: profile?.common_answers?.notice_period || '4 weeks',
-        years_of_experience: profile?.common_answers?.years_of_experience || '5',
+        years_of_experience:
+          profile?.common_answers?.years_of_experience ||
+          String(inferCandidateYearsFromProfile(profile)),
       },
       question_answers: [],
       custom_qa: profile?.common_answers?.custom_qa || [],
@@ -588,12 +820,14 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
 
       const coverText = String(parsed.cover_letter || basePkg.cover_letter).trim();
       const coverMd = `# ${basePkg.fields.full_name}\n${[profile?.location, profile?.email, profile?.phone].filter(Boolean).join(' | ')}\n\n**Re: Application for ${basePkg.job_title} — ${basePkg.company_name}**\n\n${coverText}`;
+      const ceiling = Number(basePkg.score_ceiling) || 96;
+      const rawGeminiScore = Number(parsed.match_score) || basePkg.match_score;
       return {
         ...basePkg,
         executive_summary: String(parsed.executive_summary || basePkg.executive_summary),
         tailored_cv_markdown: String(parsed.tailored_cv_markdown),
         cover_letter: coverText,
-        match_score: Number(parsed.match_score) || basePkg.match_score,
+        match_score: Math.min(ceiling, rawGeminiScore),
         matching_skills: Array.isArray(parsed.matching_skills)
           ? parsed.matching_skills
           : basePkg.matching_skills,
@@ -985,19 +1219,33 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
       inspectedJob?.company_name && inspectedJob.company_name !== 'Hiring Company'
         ? inspectedJob.company_name
         : pending?.company_name || 'Hiring Company';
-    const cvName = buildCompanyUserCvFilename(candName, roleTitle, compName);
+    const cleanComp = normalizeBrandCompanyName(compName) || compName;
+    const cvName = buildCompanyUserCvFilename(candName, roleTitle, cleanComp);
+    const liveRubric =
+      inspectedJob?.job_description && stored?.rolecraftMasterProfile
+        ? evaluateHonestSidePanelAtsRubric(stored.rolecraftMasterProfile, {
+            ...inspectedJob,
+            job_title: roleTitle,
+          })
+        : null;
 
     elInspectorRole.textContent = roleTitle;
-    elInspectorCompany.textContent = `${compName} · ${inspectedJob?.ats_platform || atsGuess}`;
-    elInspectorCv.textContent = `📄 ${cvName}`;
+    elInspectorCompany.textContent = `${cleanComp} · ${inspectedJob?.ats_platform || atsGuess}`;
+    elInspectorCv.textContent = liveRubric
+      ? `📄 ${cvName} · ${liveRubric.knockouts.length > 0 ? '⚠ ' : '🎯 '}${liveRubric.matchScore}% ATS`
+      : `📄 ${cvName}`;
 
     const nodes = inspectedSnapshot?.nodes || [];
     const btnCount = nodes.filter((n) => n.kind === 'button').length;
     const fieldCount = nodes.filter((n) => n.kind !== 'button').length;
     const stepLbl = inspectedSnapshot?.stepTitle ? `Step: "${inspectedSnapshot.stepTitle}" · ` : '';
+    const knockoutNote =
+      liveRubric && liveRubric.knockouts.length > 0
+        ? ` · ⚠ ${liveRubric.knockouts.map((k) => k.summary).join(' · ')}`
+        : '';
     elInspectorA11y.textContent = `${stepLbl}${fieldCount} form controls · ${btnCount} wizard buttons${
       inspectedSnapshot?.hasCaptcha ? ' · 🛡 CAPTCHA Present' : ''
-    }`;
+    }${knockoutNote}`;
   }
 
   /**

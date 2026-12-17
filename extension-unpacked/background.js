@@ -2450,6 +2450,16 @@ function mainWorldScrapeCompanyCareerPage() {
     }
   }
 
+  if (companyName) {
+    const cleanedBrand = companyName
+      .replace(/^(?:careers?|jobs?|working|work|life|join\s+us)\s+at\s+/i, '')
+      .replace(/\s+(?:careers|career\s+portal|jobs|job\s+board|talent\s+community)$/i, '')
+      .trim();
+    if (cleanedBrand && !/^(?:careers?|jobs?)$/i.test(cleanedBrand)) {
+      companyName = cleanedBrand;
+    }
+  }
+
   if (!location) {
     const locEl = document.querySelector(
       '[data-automation-id="locations"], [data-ui="job-location"], .posting-categories .location, .location, [class*="job-location"], [class*="JobLocation"]',

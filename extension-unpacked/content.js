@@ -24,7 +24,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.6.2 (Studio & Rust Engine): click Apply ↗, Easy Apply, 👁 Preview Tailored CV, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
+    'Mission Control v1.6.3 (Honest ATS Scoring & Rust Engine): click Apply ↗, Easy Apply, 👁 Preview Tailored CV, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
   let latestLicenseGateState = null;
   let cachedPackage = null;
   let lastPreviewPackage = null;
@@ -98,6 +98,158 @@
     };
   }
 
+  const MANDATORY_INDUSTRY_GATES = [
+    {
+      label: 'Travel & Hospitality',
+      patternCore: '(?:travel|hospitality|hotel|airline|tourism|ota)',
+      cvKeywords: ['travel', 'hospitality', 'hotel', 'airline', 'tourism', 'booking.com', 'expedia', 'airbnb', 'marriott', 'hilton', 'amadeus', 'sabre', 'iata', 'aviation'],
+    },
+    {
+      label: 'Financial Services / FinTech / Banking',
+      patternCore: '(?:financial\\s+services|fintech|investment\\s+banking|capital\\s+markets|wealth\\s+management|payments)',
+      cvKeywords: ['fintech', 'banking', 'financial services', 'payments', 'capital markets', 'fca', 'wealth', 'asset management', 'stripe', 'monzo', 'revolut', 'barclays', 'hsbc'],
+    },
+    {
+      label: 'Pharmaceutical / Biotech / Life Sciences',
+      patternCore: '(?:pharma(?:ceutical)?|biotech|life\\s+sciences|medical\\s+devices?)',
+      cvKeywords: ['pharma', 'biotech', 'life sciences', 'clinical trial', 'medical device', 'gxp', 'fda', 'mhra'],
+    },
+    {
+      label: 'Legal / Law Firm',
+      patternCore: '(?:legal|law\\s+firm|legaltech)',
+      cvKeywords: ['legal', 'law firm', 'solicitor', 'counsel', 'litigation', 'paralegal', 'legaltech'],
+    },
+    {
+      label: 'Construction / Real Estate / PropTech',
+      patternCore: '(?:construction|commercial\\s+real\\s+estate|real\\s+estate|proptech)',
+      cvKeywords: ['construction', 'real estate', 'proptech', 'surveyor', 'rics', 'property management'],
+    },
+    {
+      label: 'Insurance / InsurTech',
+      patternCore: '(?:insurance|insurtech|underwriting|reinsurance)',
+      cvKeywords: ['insurance', 'insurtech', 'underwriting', 'claims', 'lloyd', 'reinsurance', 'actuarial'],
+    },
+    {
+      label: 'Automotive / Mobility',
+      patternCore: '(?:automotive)',
+      cvKeywords: ['automotive', 'vehicle', 'fleet', 'oem', 'dealership'],
+    },
+    {
+      label: 'Gaming / iGaming',
+      patternCore: '(?:igaming|sports\\s+betting|casino|gaming)',
+      cvKeywords: ['gaming', 'igaming', 'esports', 'betting', 'casino'],
+    },
+    {
+      label: 'Oil & Gas / Energy',
+      patternCore: '(?:oil\\s*(?:&|and)\\s*gas|renewable\\s+energy|utilities)',
+      cvKeywords: ['oil', 'gas', 'renewable', 'solar', 'wind', 'utilities', 'energy sector'],
+    },
+  ];
+
+  function inferCandidateYearsFromProfile(profile) {
+    const direct = String(profile?.common_answers?.years_of_experience || '').match(/(\d{1,2})/);
+    if (direct?.[1]) {
+      const n = Number(direct[1]);
+      if (n > 0 && n <= 45) return n;
+    }
+    const intro = `${profile?.summary || ''}\n${profile?.master_cv_text || ''}`;
+    const explicit = intro.match(/\b(\d{1,2})\+?\s+years?(?:'|\s+of)?\s+(?:relevant\s+|commercial\s+|professional\s+)?experience\b/i);
+    if (explicit?.[1]) {
+      const n = Number(explicit[1]);
+      if (n > 0 && n <= 45) return n;
+    }
+    const cvText = String(profile?.master_cv_text || '');
+    const eduIdx = cvText.search(/\bEDUCATION\b/i);
+    const expScope = eduIdx > 80 ? cvText.slice(0, eduIdx) : cvText;
+    const yrs = (expScope.match(/\b(199\d|20[0-2]\d)\b/g) || [])
+      .map((y) => Number(y))
+      .filter((y) => y >= 1995 && y <= 2026);
+    if (yrs.length > 0) {
+      return Math.max(1, Math.min(35, 2026 - Math.min(...yrs)));
+    }
+    return 4;
+  }
+
+  function detectLinkedInTenureAndIndustryKnockouts(profile, rawJdText) {
+    const jdLower = String(rawJdText || '').toLowerCase();
+    const skills = Array.isArray(profile?.core_skills) ? profile.core_skills : [];
+    const cvLower = `${profile?.headline || ''}\n${profile?.summary || ''}\n${skills.join(' ')}\n${profile?.master_cv_text || ''}`.toLowerCase();
+    const knockouts = [];
+    const missingIndustryLabels = [];
+
+    const cleanedHistoryJd = jdLower.replace(
+      /(?:building\s+on|for\s+over|more\s+than|celebrating|with\s+over|founded|history\s+of)\s+\d{1,2}\+?\s+years\s+of\s+(?:innovation|growth|success|history|excellence|leadership|service)/gi,
+      ' ',
+    );
+    const yrsPatterns = [
+      /(?:minimum(?:\s+of)?|at\s+least|must\s+have|bring(?:\s+at\s+least)?|require[sd]?\s*:?)\s+(\d{1,2})\+?\s*years?(?:'|\s+of|\s+in|\s+working)?\s+[a-z0-9/&,\s-]{0,70}?\b(?:experience|role|background|track\s+record|management|account|sales|engineering|development|leadership|consulting|marketing|operations)\b/gi,
+      /(?:^|[•\-*.;]|\bincluding)\s*(\d{1,2})\+?\s*years?(?:'|\s+of|\s+in|\s+working)\s+[a-z0-9/&,\s-]{0,70}?\b(?:experience|role|background|track\s+record|management|account|sales|engineering|development|leadership|consulting|marketing|operations)\b/gim,
+    ];
+    let maxReqYrs = null;
+    for (const re of yrsPatterns) {
+      for (const m of cleanedHistoryJd.matchAll(re)) {
+        const y = Number(m[1]);
+        if (y >= 1 && y <= 25 && y !== 18) {
+          maxReqYrs = maxReqYrs === null ? y : Math.max(maxReqYrs, y);
+        }
+      }
+    }
+    if (maxReqYrs !== null) {
+      const candYrs = inferCandidateYearsFromProfile(profile);
+      if (candYrs + 1 < maxReqYrs) {
+        knockouts.push({
+          category: 'experience_years',
+          severity: maxReqYrs >= candYrs + 3 ? 'blocker' : 'warning',
+          summary: `Requires ${maxReqYrs}+ yrs experience (CV ~${candYrs} yrs)`,
+        });
+      }
+    }
+
+    for (const v of MANDATORY_INDUSTRY_GATES) {
+      const yrsRe = new RegExp(
+        `\\b(\\d{1,2})\\+?\\s*years?(?:'|\\s+of|\\s+in)?\\s+${v.patternCore}[\\s-]*(?:industry|sector|market|domain|vertical)?[a-z\\s]{0,45}?\\b(?:experience|role|background|management|sales|leadership)\\b`,
+        'i',
+      );
+      const directRe = new RegExp(
+        `(?:must\\s+have|essential|required|mandatory|proven|prior|extensive)\\s+[a-z\\s]{0,25}?${v.patternCore}\\s*(?:industry|sector)[a-z\\s]{0,35}?\\b(?:experience|background|track\\s+record)\\b|\\b${v.patternCore}\\s*industry[a-z\\s]{0,35}?\\bexperience\\b`,
+        'i',
+      );
+      const ym = cleanedHistoryJd.match(yrsRe);
+      if ((ym || directRe.test(cleanedHistoryJd)) && !v.cvKeywords.some((kw) => cvLower.includes(kw))) {
+        knockouts.push({
+          category: 'industry_domain',
+          severity: 'blocker',
+          summary: ym?.[1]
+            ? `Requires ${ym[1]}+ yrs ${v.label} industry experience (not on CV)`
+            : `Requires ${v.label} industry background (not on CV)`,
+        });
+        missingIndustryLabels.push(`${v.label} Industry`);
+        break;
+      }
+    }
+
+    const noSponsor = ['cannot provide visa sponsorship', 'unable to offer visa sponsorship', 'unable to sponsor', 'do not offer sponsorship', 'no visa sponsorship'].some((p) => jdLower.includes(p));
+    const authLow = String(profile?.common_answers?.work_authorization || '').toLowerCase();
+    if (noSponsor && (authLow.includes('require sponsorship') || authLow.includes('need sponsorship') || authLow.includes('requires visa'))) {
+      knockouts.push({
+        category: 'work_authorization',
+        severity: 'blocker',
+        summary: 'No visa sponsorship available for this role',
+      });
+    }
+
+    const blockerCount = knockouts.filter((k) => k.severity === 'blocker').length;
+    const warningCount = knockouts.filter((k) => k.severity === 'warning').length;
+    const penalty =
+      blockerCount === 0
+        ? warningCount * 7
+        : 20 + (blockerCount - 1) * 14 + warningCount * 5;
+    const scoreCeiling =
+      blockerCount >= 2 ? 49 : blockerCount === 1 ? 58 : warningCount > 0 ? 78 : 96;
+
+    return { knockouts, penalty, scoreCeiling, missingIndustryLabels };
+  }
+
   async function computeFreeAtsPreviewScore(baseUrl, profile, job) {
     if (baseUrl) {
       const res = await callLocalDaemonRpc('/api/extension/preview-ats-score', {
@@ -128,7 +280,9 @@
       .match(/[a-z][a-z0-9+#.-]{2,}/g) || [];
     const uniqueJd = Array.from(new Set(jdWords)).slice(0, 80);
     const hits = uniqueJd.filter((w) => w.length >= 4 && cvLower.includes(w));
-    const score = uniqueJd.length > 0 ? Math.min(96, Math.max(48, Math.round(48 + (hits.length / Math.max(10, uniqueJd.length)) * 55))) : 72;
+    const raw = uniqueJd.length > 0 ? Math.min(96, Math.max(35, Math.round(44 + (hits.length / Math.max(10, uniqueJd.length)) * 55))) : 68;
+    const ko = detectLinkedInTenureAndIndustryKnockouts(profile, job?.job_description || '');
+    const score = Math.max(18, Math.min(ko.scoreCeiling, raw - ko.penalty));
     return { match_score: score, matching_skills: hits.slice(0, 6) };
   }
 
@@ -1336,12 +1490,18 @@
         .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
         .join('') || 'Candidate';
 
+    const normalizedComp = String(companyName || '')
+      .trim()
+      .replace(/^(?:careers?|jobs?|working|work|life|join\s+us)\s+at\s+/i, '')
+      .replace(/\s+(?:careers|career\s+portal|jobs|job\s+board|talent\s+community)$/i, '')
+      .trim();
+
     const validComp =
-      companyName &&
-      !/^(hiring company|hiring organization|target company|linkedin|rolecraft|ai)$/i.test(
-        String(companyName).trim(),
+      normalizedComp &&
+      !/^(hiring company|hiring organization|target company|linkedin|rolecraft|ai|careers|jobs)$/i.test(
+        normalizedComp,
       )
-        ? cleanCompany(companyName, 36)
+        ? cleanCompany(normalizedComp, 36)
         : '';
 
     const validRole =
@@ -1735,7 +1895,13 @@
     } else if (missingDomainSkills.length === 1) {
       rawMatchScore = Math.min(rawMatchScore, 89);
     }
-    const matchScore = Math.min(96, Math.max(44, rawMatchScore));
+    const ko = detectLinkedInTenureAndIndustryKnockouts(profile, jdText);
+    for (const lbl of ko.missingIndustryLabels) {
+      if (!missingDomainSkills.includes(lbl)) {
+        missingDomainSkills.unshift(lbl);
+      }
+    }
+    const matchScore = Math.max(18, Math.min(ko.scoreCeiling, rawMatchScore - ko.penalty));
 
     return {
       application_id: '',
@@ -1746,6 +1912,8 @@
       jd_chars_read: (job.job_description || '').length,
       jd_expanded: Boolean(job.jd_expanded !== false),
       match_score: matchScore,
+      score_ceiling: ko.scoreCeiling,
+      knockout_alerts: ko.knockouts,
       matching_skills: jdMatchedDomainSkills,
       missing_keywords: missingDomainSkills.slice(0, 6),
       evidenced_domain_skills: evidencedDomainSkills,
@@ -2473,7 +2641,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.6.2 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.6.3 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -3793,7 +3961,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.6.2 · Licensed Engine</span>
+            <span>RoleCraft Auto-Pilot v1.6.3 · Licensed Engine</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
@@ -3829,9 +3997,30 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
               : ''
           }
 
-          <div style="font-size:11px;color:#0f7043;font-weight:600;margin:-2px 0 4px 0;word-break:break-all;">
+          <div style="font-size:11px;color:${
+            activePkg?.match_score && activePkg.match_score < 60
+              ? '#991b1b'
+              : Array.isArray(activePkg?.knockout_alerts) && activePkg.knockout_alerts.length > 0
+                ? '#b45309'
+                : '#0f7043'
+          };font-weight:600;margin:-2px 0 4px 0;word-break:break-all;">
             ${isSettingsPage ? 'LinkedIn Saved Resumes Page' : escAttr(jdBadgeText)}
           </div>
+
+          ${
+            !isSettingsPage &&
+            Array.isArray(activePkg?.knockout_alerts) &&
+            activePkg.knockout_alerts.length > 0
+              ? `
+            <div style="background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:6px;padding:6px 8px;margin-bottom:4px;font-size:11px;line-height:1.35;font-weight:600;">
+              ⚠ Hard Requirement Gap (${activePkg.match_score}% Stretch Role):<br/>
+              ${activePkg.knockout_alerts
+                .map((k) => `• ${escAttr(k.summary || k.requirement || '')}`)
+                .join('<br/>')}
+            </div>
+          `
+              : ''
+          }
 
           ${
             !isSettingsPage
