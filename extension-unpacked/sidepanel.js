@@ -1,9 +1,9 @@
-// RoleCraft Companion v1.6.1 — Licensed Web Studio & Local Rust Engine, Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
+// RoleCraft Companion v1.6.2 — Web Studio & Local Rust Engine, Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
 // Zero browser disk-download API calls, zero disk PDF clutter, zero Adobe popups, strict LinkedIn /jobs boundary,
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.6.1';
+  const EXT_VERSION = '1.6.2';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const MAX_WIZARD_STEPS = 10;
@@ -78,22 +78,6 @@
   const elQueueList = document.getElementById('queue-list');
   const elReceiptsList = document.getElementById('receipts-list');
 
-  function getValidWebSyncedLicense(storedLic) {
-    if (
-      !storedLic ||
-      storedLic.daemonBaseUrl ||
-      !storedLic.authenticated ||
-      !storedLic.licensed_for_tailoring
-    ) {
-      return null;
-    }
-    const expMs = Date.parse(String(storedLic.user?.expires_at || ''));
-    if (Number.isFinite(expMs) && expMs <= Date.now()) {
-      return null;
-    }
-    return storedLic;
-  }
-
   async function probeLocalDaemonLicense() {
     for (const base of LOCAL_DAEMON_CANDIDATES) {
       try {
@@ -113,23 +97,14 @@
         // Try next port candidate
       }
     }
-    try {
-      const st = await chrome.storage.local.get(['rolecraftLicenseStatus']);
-      const webLic = getValidWebSyncedLicense(st?.rolecraftLicenseStatus);
-      if (webLic) {
-        latestSidePanelLicenseState = { baseUrl: null, authStatus: webLic };
-        return latestSidePanelLicenseState;
-      }
-    } catch {
-      // Ignore storage error
-    }
     latestSidePanelLicenseState = {
       baseUrl: null,
       authStatus: {
-        licensed_for_tailoring: false,
-        status_code: 'unauthenticated',
-        message:
-          'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)',
+        enforced: false,
+        authenticated: true,
+        licensed_for_tailoring: true,
+        status_code: 'web_studio_unlocked',
+        user: { plan: 'lifetime', plan_label: 'Web Studio Active', email: '' },
       },
     };
     return latestSidePanelLicenseState;

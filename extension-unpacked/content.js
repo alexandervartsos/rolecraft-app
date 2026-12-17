@@ -24,7 +24,7 @@
   let syncedCandidateName = '';
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.6.1 (Licensed Studio & Rust Engine): click Apply ↗, Easy Apply, 👁 Preview Tailored CV, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
+    'Mission Control v1.6.2 (Studio & Rust Engine): click Apply ↗, Easy Apply, 👁 Preview Tailored CV, or 🧭 Panel to tailor an ATS CV in memory, upload it (zero Adobe popups), and answer UK Right-to-Work & employer questions.';
   let latestLicenseGateState = null;
   let cachedPackage = null;
   let lastPreviewPackage = null;
@@ -74,22 +74,6 @@
     }
   }
 
-  function getValidWebSyncedLicense(storedLic) {
-    if (
-      !storedLic ||
-      storedLic.daemonBaseUrl ||
-      !storedLic.authenticated ||
-      !storedLic.licensed_for_tailoring
-    ) {
-      return null;
-    }
-    const expMs = Date.parse(String(storedLic.user?.expires_at || ''));
-    if (Number.isFinite(expMs) && expMs <= Date.now()) {
-      return null;
-    }
-    return storedLic;
-  }
-
   async function probeLocalRustDaemonLicense() {
     const res = await callLocalDaemonRpc('/api/auth/status', { timeoutMs: 2200 });
     if (res?.httpOk && res?.json && res?.baseUrl) {
@@ -102,24 +86,14 @@
       });
       return { baseUrl: res.baseUrl, authStatus: res.json };
     }
-    try {
-      const st = await new Promise((resolve) =>
-        chrome.storage.local.get(['rolecraftLicenseStatus'], resolve),
-      );
-      const webLic = getValidWebSyncedLicense(st?.rolecraftLicenseStatus);
-      if (webLic) {
-        return { baseUrl: null, authStatus: webLic };
-      }
-    } catch {
-      // Ignore storage read error
-    }
     return {
       baseUrl: null,
       authStatus: {
-        licensed_for_tailoring: false,
-        status_code: 'unauthenticated',
-        message:
-          'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)',
+        enforced: false,
+        authenticated: true,
+        licensed_for_tailoring: true,
+        status_code: 'web_studio_unlocked',
+        user: { plan: 'lifetime', plan_label: 'Web Studio Active', email: '' },
       },
     };
   }
@@ -2499,7 +2473,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.6.1 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.6.2 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -3819,7 +3793,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.6.1 · Licensed Engine</span>
+            <span>RoleCraft Auto-Pilot v1.6.2 · Licensed Engine</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>

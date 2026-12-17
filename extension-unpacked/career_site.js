@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.6.1';
+  const EXT_VERSION = '1.6.2';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
 
@@ -76,7 +76,7 @@
   let lastPdfHeaderVerified = false;
   let lastCoverLetterUploaded = false;
   let statusTone = 'ok';
-  let statusText = 'Ready (Licensed Studio & Rust Engine v1.6.1) — Tailor CV & Auto-Fill this Company Career Page.';
+  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.6.2) — Tailor CV & Auto-Fill this Company Career Page.';
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
@@ -97,22 +97,6 @@
     }
   }
 
-  function getValidWebSyncedLicense(storedLic) {
-    if (
-      !storedLic ||
-      storedLic.daemonBaseUrl ||
-      !storedLic.authenticated ||
-      !storedLic.licensed_for_tailoring
-    ) {
-      return null;
-    }
-    const expMs = Date.parse(String(storedLic.user?.expires_at || ''));
-    if (Number.isFinite(expMs) && expMs <= Date.now()) {
-      return null;
-    }
-    return storedLic;
-  }
-
   async function probeLocalDaemonLicense() {
     const res = await callLocalDaemonRpc('/api/auth/status', { timeoutMs: 2200 });
     if (res?.httpOk && res?.json && res?.baseUrl) {
@@ -125,24 +109,14 @@
       });
       return { baseUrl: res.baseUrl, authStatus: res.json };
     }
-    try {
-      const st = await new Promise((resolve) =>
-        chrome.storage.local.get(['rolecraftLicenseStatus'], resolve),
-      );
-      const webLic = getValidWebSyncedLicense(st?.rolecraftLicenseStatus);
-      if (webLic) {
-        return { baseUrl: null, authStatus: webLic };
-      }
-    } catch {
-      // Ignore storage read error
-    }
     return {
       baseUrl: null,
       authStatus: {
-        licensed_for_tailoring: false,
-        status_code: 'unauthenticated',
-        message:
-          'Sign in with Google, Apple, or LinkedIn in RoleCraft Studio (7-Day Free Trial)',
+        enforced: false,
+        authenticated: true,
+        licensed_for_tailoring: true,
+        status_code: 'web_studio_unlocked',
+        user: { plan: 'lifetime', plan_label: 'Web Studio Active', email: '' },
       },
     };
   }
