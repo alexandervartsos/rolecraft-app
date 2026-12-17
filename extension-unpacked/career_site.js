@@ -14,9 +14,10 @@
     return;
   }
 
-  const EXT_VERSION = '1.6.3';
+  const EXT_VERSION = '1.7.0';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
+  const REFERRAL_HOLDS_KEY = 'rolecraftReferralHoldsV170';
 
   const DEI_DECLINE_OPTION_RE =
     /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
@@ -69,6 +70,8 @@
   let companyNameOverride = '';
   let autoSubmitEnabled = true;
   let syncedCandidateName = '';
+  let syncedMasterProfile = null;
+  let referralHoldsMap = {};
   let activeJobCache = null;
   let cachedPackage = null;
   let latestCompanyLicenseGate = null;
@@ -76,7 +79,7 @@
   let lastPdfHeaderVerified = false;
   let lastCoverLetterUploaded = false;
   let statusTone = 'ok';
-  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.6.3) — Tailor CV & Auto-Fill this Company Career Page.';
+  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.7.0) — Tailor CV & Auto-Fill this Company Career Page.';
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
@@ -2259,6 +2262,279 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     }
   }
 
+  function getCompanyHoldKey(comp, role) {
+    const c = (normalizeBrandCompanyName(comp) || 'company')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+    const r = String(role || 'role')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+    return `${c}::${r}`;
+  }
+
+  function getActiveCompanyReferralHold(comp, role) {
+    const entry = referralHoldsMap?.[getCompanyHoldKey(comp, role)];
+    if (!entry?.holdUntilIso) return { isHeld: false, hoursRemaining: 0 };
+    const diffMs = Date.parse(entry.holdUntilIso) - Date.now();
+    if (Number.isNaN(diffMs) || diffMs <= 0) return { isHeld: false, hoursRemaining: 0 };
+    return { isHeld: true, hoursRemaining: Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))) };
+  }
+
+  async function toggleCompanyReferralHold(comp, role) {
+    const key = getCompanyHoldKey(comp, role);
+    const cur = getActiveCompanyReferralHold(comp, role);
+    const nextMap = { ...(referralHoldsMap || {}) };
+    if (cur.isHeld) {
+      delete nextMap[key];
+    } else {
+      nextMap[key] = {
+        companyName: normalizeBrandCompanyName(comp) || comp,
+        roleTitle: role,
+        holdUntilIso: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+      };
+    }
+    referralHoldsMap = nextMap;
+    await chrome.storage.local.set({ [REFERRAL_HOLDS_KEY]: nextMap });
+    renderWidget();
+  }
+
+  function evaluateCareerChannelRadar(jobTitle, atsPlatform, jdText) {
+    const urlLow = window.location.href.toLowerCase();
+    const titleLow = String(jobTitle || '').toLowerCase();
+    const jdLow = String(jdText || '').toLowerCase();
+
+    const isTalentCommunity =
+      /(?:talent[-_]community|talent[-_]network|general[-_]application|spontaneous[-_]application|register[-_]your[-_]interest|future[-_]opportunities)/i.test(
+        urlLow,
+      ) ||
+      /(?:talent community|join our talent network|general application|spontaneous application|expression of interest|register your interest|future opportunities)/i.test(
+        titleLow,
+      ) ||
+      /(?:join our talent community|join our talent network|don't see a role that fits|submit a general application)/i.test(
+        jdLow.slice(0, 1600),
+      );
+
+    let ageHours = null;
+    if (/\b(?:just now|moments ago|today)\b/i.test(jdLow)) ageHours = 4;
+    else if (/\byesterday\b/i.test(jdLow)) ageHours = 24;
+    else {
+      const m = jdLow.match(
+        /\b(?:posted|reposted|published)?\s*(\d{1,3})\+?\s*(minute|min|hour|hr|day|week|wk|month|mo)s?\s+ago\b/i,
+      );
+      if (m) {
+        const n = parseInt(m[1], 10);
+        const u = m[2];
+        if (!Number.isNaN(n)) {
+          if (u.startsWith('min')) ageHours = 1;
+          else if (u.startsWith('hour') || u.startsWith('hr')) ageHours = Math.max(1, n);
+          else if (u.startsWith('day')) ageHours = n * 24;
+          else if (u.startsWith('week') || u.startsWith('wk')) ageHours = n * 24 * 7;
+          else ageHours = n * 24 * 30;
+        }
+      } else if (jdLow.includes('30+ days')) {
+        ageHours = 31 * 24;
+      }
+    }
+
+    const evergreen =
+      /(?:evergreen requisition|accepting applications on a rolling basis|pipeline for future openings)/i.test(
+        jdLow,
+      );
+
+    if (isTalentCommunity) {
+      return {
+        bg: '#fef2f2',
+        border: '#fecaca',
+        color: '#991b1b',
+        label: '🔴 Talent Community Dead-End — Passive CRM pool (near-zero screen rate). Target an active Req ID.',
+      };
+    }
+    if (evergreen || (ageHours !== null && ageHours >= 30 * 24)) {
+      return {
+        bg: '#fef2f2',
+        border: '#fecaca',
+        color: '#991b1b',
+        label: '🔴 Ghost / Evergreen Req Risk (30d+) — Verify active headcount via backchannel before high effort.',
+      };
+    }
+    if (ageHours !== null && ageHours <= 48) {
+      return {
+        bg: '#ecfdf5',
+        border: '#a7f3d0',
+        color: '#065f46',
+        label: '🟢 Prime FIFO Window (<48h) — Before initial 6–10 screens are booked!',
+      };
+    }
+    if (ageHours !== null && ageHours >= 14 * 24) {
+      return {
+        bg: '#fffbeb',
+        border: '#fde68a',
+        color: '#92400e',
+        label: '🟠 Crowded Queue (14d+) — Pair entry with 150w Hiring Manager Pitch.',
+      };
+    }
+    return {
+      bg: '#eff6ff',
+      border: '#bfdbfe',
+      color: '#1e40af',
+      label: `🔵 Direct ${atsPlatform || 'Company ATS'} Req — Check 48h Referral Lock before cold submit (5x–15x).`,
+    };
+  }
+
+  function openCompanyBackchannelModal(shownTitle, shownCompany) {
+    const existing = document.getElementById('rc-company-outreach-modal');
+    if (existing) existing.remove();
+
+    const cleanComp = normalizeBrandCompanyName(shownCompany) || 'your team';
+    const cleanRole = String(shownTitle || 'Target Role').trim();
+    const prof = syncedMasterProfile || {};
+    const candName = String(prof.full_name || syncedCandidateName || 'Candidate').trim();
+    const firstName = candName.split(/\s+/)[0] || candName;
+    const headline = String(prof.headline || cleanRole).trim();
+    const pdfName =
+      cachedPackage?.pdf_filename ||
+      buildCompanyUserCvFilename(candName, cleanRole, cleanComp);
+    const reqUrl = window.location.href;
+
+    const bullets = String(prof.master_cv_text || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => /^[-*•]\s+/.test(l))
+      .map((l) => l.replace(/^[-*•]\s+/, '').replace(/\.$/, '').trim())
+      .filter((l) => l.length >= 28 && l.length <= 250);
+    const metricRe = /(?:[£$€]\s?\d|\b\d+(?:\.\d+)?%|\b\d+\+\s*(?:accounts|clients|partners|services|projects))/i;
+    bullets.sort((a, b) => Number(metricRe.test(b)) - Number(metricRe.test(a)));
+
+    const topSkills =
+      Array.isArray(cachedPackage?.matching_skills) && cachedPackage.matching_skills.length > 0
+        ? cachedPackage.matching_skills.slice(0, 3).join(', ')
+        : Array.isArray(prof.core_skills) && prof.core_skills.length > 0
+          ? prof.core_skills.slice(0, 3).join(', ')
+          : 'client ownership, operational execution, and stakeholder alignment';
+
+    const proof1 = bullets[0] || `Proven hands-on ownership across ${topSkills}`;
+    const proof2 = bullets[1] || `Delivering measurable outcomes and accountability as a ${headline}`;
+    const bulletBlock = (bullets.length > 0 ? bullets.slice(0, 3) : [proof1])
+      .map((b) => `• ${b}.`)
+      .join('\n');
+
+    const referralBlurb = `Hi [Name] — hope you're doing well! I spotted the ${cleanRole} opening at ${cleanComp} (${reqUrl}) and haven't submitted cold yet so referral attribution stays clean on your end.\n\nIf you're comfortable sharing a referral link (and a quick 2-line Slack ping to the hiring manager), here is a 15-second blurb + my tailored CV (${pdfName}) you can forward directly:\n\n"${candName} (${headline}) is targeting the ${cleanRole} req — direct fit across ${topSkills}:\n${bulletBlock}"`;
+
+    const hmPitch = `Hi [Manager Name],\n\nNoticed ${cleanComp} is hiring a ${cleanRole} focused on scaling ${topSkills}.\n\nTwo quick examples from my recent work that map directly to what your team is solving:\n• ${proof1}.\n• ${proof2}.\n\nI've entered my tailored CV (${pdfName}) into your pipeline so it's in your system, and I'd welcome 15 minutes next week to share how I approached similar targets and where I could take immediate load off your team.\n\nBest,\n${firstName}`;
+    const hmWords = hmPitch.split(/\s+/).filter(Boolean).length;
+
+    const authReady =
+      prof.common_answers?.work_authorization?.trim() ||
+      (prof.location ? `based in ${prof.location}` : 'full right to work and clean notice availability');
+    const taPing = `Hi [Recruiter Name] — I've just submitted my tailored CV (${pdfName}) for the ${cleanRole} requisition at ${cleanComp}. To save you screening time in a busy queue, my background directly covers your core requirements around ${topSkills} (${proof1}). I have ${authReady} and would welcome a brief 10-minute screen whenever convenient.`;
+
+    const searchTarget = cleanComp === 'your team' ? cleanRole : cleanComp;
+    const hmQuery = /(?:account|sales|commercial|business development|partnership)/i.test(cleanRole)
+      ? '("Head of Sales" OR "Sales Director" OR "Commercial Director" OR "VP Sales")'
+      : /(?:engineer|developer|architect|devops)/i.test(cleanRole)
+        ? '("Engineering Manager" OR "Head of Engineering" OR "VP Engineering" OR "CTO")'
+        : '("Hiring Manager" OR "Director" OR "Head of" OR "VP")';
+    const refUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`"${searchTarget}"`)}&network=%5B%22F%22%2C%22S%22%5D`;
+    const hmUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`"${searchTarget}" ${hmQuery}`)}`;
+    const taUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`"${searchTarget}" ("Talent Acquisition" OR "Internal Recruiter" OR "Talent Partner")`)}`;
+
+    const hold = getActiveCompanyReferralHold(shownCompany, shownTitle);
+    const esc = (s) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const overlay = document.createElement('div');
+    overlay.id = 'rc-company-outreach-modal';
+    overlay.style.cssText =
+      'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.62);display:flex;align-items:center;justify-content:center;padding:18px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
+    overlay.innerHTML = `
+      <div style="background:#fff;border-radius:12px;max-width:680px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 24px 60px rgba(0,0,0,0.35);padding:18px 20px;color:#0f172a;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
+          <div>
+            <div style="font-size:15px;font-weight:800;">🤝 Pre-ATS Referral Lock &amp; 3-Part Outbound Kit</div>
+            <div style="font-size:12px;color:#475569;">${esc(cleanRole)} · ${esc(cleanComp)} (5x–15x Referral &amp; 15%–35% HM Reply Playbook)</div>
+          </div>
+          <button id="rc-close-outreach-modal" type="button" style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer;">✕ Close</button>
+        </div>
+
+        <div style="background:${hold.isHeld ? '#fffbeb' : '#f5f3ff'};border:1px solid ${hold.isHeld ? '#fcd34d' : '#ddd6fe'};border-radius:8px;padding:10px 12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div style="font-size:12px;color:${hold.isHeld ? '#92400e' : '#4c1d95'};flex:1;min-width:220px;">
+            <strong>${hold.isHeld ? `🔒 48h Referral Hold Active (${hold.hoursRemaining}h left)` : 'Pre-ATS Referral Attribution Guard'}:</strong>
+            Submitting cold first locks out employee referral attribution in Greenhouse/Lever/Ashby.
+          </div>
+          <button id="rc-modal-toggle-hold" type="button" style="background:${hold.isHeld ? '#0f766e' : '#5b21b6'};color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;">
+            ${hold.isHeld ? '🔓 Release 48h Hold' : '🔒 Hold 48h for Referral First'}
+          </button>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+          <a href="${esc(refUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;background:#f1f5f9;border:1px solid #cbd5e1;color:#1e293b;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:600;">👥 1st/2nd° Referrers ↗</a>
+          <a href="${esc(hmUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;background:#f1f5f9;border:1px solid #cbd5e1;color:#1e293b;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:600;">🎯 Likely Hiring Manager ↗</a>
+          <a href="${esc(taUrl)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;background:#f1f5f9;border:1px solid #cbd5e1;color:#1e293b;padding:5px 10px;border-radius:6px;font-size:12px;font-weight:600;">📋 Internal Recruiter ↗</a>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <strong style="font-size:12.5px;">1. 15-Second Forwardable Referral Blurb</strong>
+            <button id="rc-copy-ref-blurb" type="button" style="background:#1e40af;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Copy Blurb</button>
+          </div>
+          <textarea id="rc-ref-blurb-ta" rows="5" style="width:100%;box-sizing:border-box;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;font-family:inherit;">${esc(referralBlurb)}</textarea>
+        </div>
+
+        <div style="margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <strong style="font-size:12.5px;">2. Hiring Manager Catalyst Value Pitch (${hmWords} words · Zero AI-Slop)</strong>
+            <button id="rc-copy-hm-pitch" type="button" style="background:#1e40af;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Copy HM Pitch</button>
+          </div>
+          <textarea id="rc-hm-pitch-ta" rows="6" style="width:100%;box-sizing:border-box;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;font-family:inherit;">${esc(hmPitch)}</textarea>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <strong style="font-size:12.5px;">3. 3-Sentence Internal Recruiter Queue-Breaker Ping</strong>
+            <button id="rc-copy-ta-ping" type="button" style="background:#1e40af;color:#fff;border:none;border-radius:5px;padding:3px 9px;font-size:11.5px;font-weight:700;cursor:pointer;">Copy TA Ping</button>
+          </div>
+          <textarea id="rc-ta-ping-ta" rows="3" style="width:100%;box-sizing:border-box;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:11.5px;font-family:inherit;">${esc(taPing)}</textarea>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    document.getElementById('rc-close-outreach-modal').onclick = () => overlay.remove();
+    overlay.onclick = (ev) => {
+      if (ev.target === overlay) overlay.remove();
+    };
+    document.getElementById('rc-modal-toggle-hold').onclick = async () => {
+      await toggleCompanyReferralHold(shownCompany, shownTitle);
+      overlay.remove();
+      openCompanyBackchannelModal(shownTitle, shownCompany);
+    };
+    const bindModalCopy = (btnId, taId) => {
+      const b = document.getElementById(btnId);
+      const t = document.getElementById(taId);
+      if (!b || !t) return;
+      b.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(t.value || '');
+          const orig = b.textContent;
+          b.textContent = '✓ Copied';
+          window.setTimeout(() => {
+            b.textContent = orig;
+          }, 1500);
+        } catch {
+          t.select();
+          document.execCommand('copy');
+        }
+      };
+    };
+    bindModalCopy('rc-copy-ref-blurb', 'rc-ref-blurb-ta');
+    bindModalCopy('rc-copy-hm-pitch', 'rc-hm-pitch-ta');
+    bindModalCopy('rc-copy-ta-ping', 'rc-ta-ping-ta');
+  }
+
   function renderWidget() {
     if (!widgetActive) return;
     let root = document.getElementById('rolecraft-ext-root');
@@ -2300,6 +2576,12 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       cachedPackage?.pdf_filename ||
       buildCompanyUserCvFilename(syncedCandidateName, shownTitle, shownCompany);
     const jdLen = (job.job_description || '').length;
+    const channelRadar = evaluateCareerChannelRadar(
+      shownTitle,
+      job.ats_platform,
+      job.job_description || '',
+    );
+    const activeHold = getActiveCompanyReferralHold(shownCompany, shownTitle);
 
     const esc = (s) =>
       String(s || '')
@@ -2333,6 +2615,20 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           <div style="font-size:10.5px;color:#3730a3;font-weight:700;margin:-2px 0 2px 0;">
             🌐 ${esc(job.ats_platform || 'Company Career Website')}${job.location ? ` · ${esc(job.location)}` : ''}${job.salary_indication ? ` · ${esc(job.salary_indication)}` : ''}
           </div>
+
+          <div id="rc-company-channel-radar" style="background:${channelRadar.bg};border:1px solid ${channelRadar.border};color:${channelRadar.color};border-radius:6px;padding:5px 7px;font-size:10.5px;font-weight:600;line-height:1.32;margin-bottom:3px;">
+            ${esc(channelRadar.label)}
+          </div>
+
+          ${
+            activeHold.isHeld
+              ? `
+            <div style="background:#fffbeb;border:1px solid #fcd34d;color:#92400e;border-radius:6px;padding:5px 8px;margin-bottom:3px;font-size:10.5px;font-weight:700;line-height:1.32;">
+              🔒 48h Referral Hold Active (${activeHold.hoursRemaining}h left) — Cold auto-submit paused so referral attribution stays unlocked.
+            </div>
+          `
+              : ''
+          }
 
           ${
             showRoleEditor
@@ -2373,6 +2669,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             <input id="rc-company-autosubmit-toggle" type="checkbox" ${autoSubmitEnabled ? 'checked' : ''} />
           </label>
 
+          <button id="rc-company-outreach-kit-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="background:#f5f3ff;border-color:#c4b5fd;color:#4c1d95;">
+            ${activeHold.isHeld ? `🔒 Referral Hold (${activeHold.hoursRemaining}h) · Open HM Pitch Kit` : '🤝 48h Referral Lock &amp; HM Pitch Kit'}
+          </button>
+
           <button id="rc-company-fresh-cv-btn" class="rc-ext-btn rc-ext-btn-success" type="button" ${busy ? 'disabled' : ''}>
             ${busy ? 'Tailoring & Uploading…' : '✨ Tailor Fresh CV & Auto-Fill Form'}
           </button>
@@ -2389,7 +2689,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             ${
               busy
                 ? 'Auto-Filling Company Form…'
-                : autoSubmitEnabled
+                : autoSubmitEnabled && !activeHold.isHeld
                   ? '🌐 Auto-Fill CV + Fields → Submit Application'
                   : '🌐 Auto-Fill Tailored CV + All Fields'
             }
@@ -2436,6 +2736,13 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     if (openPanelBtn) {
       openPanelBtn.onclick = () => {
         chrome.runtime.sendMessage({ action: 'ROLECRAFT_OPEN_SIDE_PANEL' }).catch(() => {});
+      };
+    }
+
+    const outreachBtn = document.getElementById('rc-company-outreach-kit-btn');
+    if (outreachBtn) {
+      outreachBtn.onclick = () => {
+        openCompanyBackchannelModal(shownTitle, shownCompany);
       };
     }
 
@@ -2493,7 +2800,11 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       if (rEl?.value.trim()) roleTitleOverride = rEl.value.trim();
       if (cEl?.value.trim()) companyNameOverride = cEl.value.trim();
       showRoleEditor = false;
-      void runCompanySiteAutofillFlow({ forceFreshCv: false, allowAutoSubmit: autoSubmitEnabled });
+      const holdNow = getActiveCompanyReferralHold(shownCompany, shownTitle);
+      void runCompanySiteAutofillFlow({
+        forceFreshCv: false,
+        allowAutoSubmit: holdNow.isHeld ? false : autoSubmitEnabled,
+      });
     };
 
     const logBtn = document.getElementById('rc-company-log-btn');
@@ -2553,12 +2864,19 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           'rolecraftPendingCompanyDraft',
           'rolecraftMasterProfile',
           'rolecraftAutoSubmitEasyApply',
+          REFERRAL_HOLDS_KEY,
         ],
         resolve,
       ),
     );
-    if (stored?.rolecraftMasterProfile?.full_name) {
-      syncedCandidateName = String(stored.rolecraftMasterProfile.full_name).trim();
+    if (stored?.rolecraftMasterProfile) {
+      syncedMasterProfile = stored.rolecraftMasterProfile;
+      if (stored.rolecraftMasterProfile.full_name) {
+        syncedCandidateName = String(stored.rolecraftMasterProfile.full_name).trim();
+      }
+    }
+    if (stored?.[REFERRAL_HOLDS_KEY]) {
+      referralHoldsMap = stored[REFERRAL_HOLDS_KEY];
     }
     if (stored?.rolecraftAutoSubmitEasyApply !== undefined) {
       autoSubmitEnabled = stored.rolecraftAutoSubmitEasyApply !== false;

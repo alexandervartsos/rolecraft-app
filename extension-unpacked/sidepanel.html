@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RoleCraft Side Panel · AI Form Agent</title>
+    <title>RoleCraft Side Panel · AI Form Agent &amp; Backchannel Kit</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
@@ -13,7 +13,7 @@
           <span class="sp-logo">RC</span>
           <div>
             <div class="sp-title">RoleCraft Mission Control</div>
-            <div class="sp-subtitle">v1.6.3 · Honest ATS &amp; AI Form Agent</div>
+            <div class="sp-subtitle">v1.7.0 · Native ATS Router &amp; Referral Kit</div>
           </div>
         </div>
         <button id="open-studio-btn" class="sp-ghost-btn" type="button" title="Open RoleCraft Studio">
@@ -39,10 +39,13 @@
 
     <nav class="sp-tabs" role="tablist">
       <button class="sp-tab active" data-tab="agent" role="tab" aria-selected="true" type="button">
-        🤖 AI Form Agent
+        🤖 Form Agent
+      </button>
+      <button class="sp-tab" data-tab="outreach" role="tab" aria-selected="false" type="button">
+        🤝 Outreach
       </button>
       <button class="sp-tab" data-tab="queue" role="tab" aria-selected="false" type="button">
-        📋 Job Queue <span id="queue-count-badge" class="sp-tab-badge">0</span>
+        📋 Queue <span id="queue-count-badge" class="sp-tab-badge">0</span>
       </button>
       <button class="sp-tab" data-tab="receipts" role="tab" aria-selected="false" type="button">
         ✓ Receipts <span id="receipts-count-badge" class="sp-tab-badge">0</span>
@@ -50,7 +53,7 @@
     </nav>
 
     <main class="sp-main">
-      <!-- TAB 1: AI STEP-BY-STEP FORM AGENT -->
+      <!-- TAB 1: AI STEP-BY-STEP FORM AGENT + OPTION 1 CHANNEL RADAR -->
       <section id="tab-agent" class="sp-panel active" role="tabpanel">
         <div class="sp-card">
           <div class="sp-card-head">
@@ -61,6 +64,10 @@
           </div>
           <div id="inspector-role" class="sp-role-title">Open a LinkedIn Job or Company Career Page</div>
           <div id="inspector-company" class="sp-role-meta">Waiting for job target…</div>
+          <div id="inspector-channel-radar" style="display:none;margin:6px 0;padding:6px 8px;border-radius:6px;font-size:11px;line-height:1.38;font-weight:600;"></div>
+          <button id="sp-find-native-ats-btn" class="sp-btn sp-btn-secondary" type="button" style="display:none;margin-bottom:6px;background:#eef2ff;border-color:#c7d2fe;color:#312e81;font-size:11.5px;padding:6px 10px;">
+            🎯 Bypass Easy Apply → Find Native Company ATS ↗
+          </button>
           <div id="inspector-cv" class="sp-cv-chip">Tailored CV: —</div>
           <div id="inspector-a11y" class="sp-a11y-summary">
             Accessibility Tree: 0 form fields · 0 wizard buttons
@@ -100,7 +107,57 @@
         </div>
       </section>
 
-      <!-- TAB 2: LINKEDIN HUMAN-PACED JOB QUEUE -->
+      <!-- TAB 2: OPTION 2 PRE-ATS REFERRAL LOCK & 3-PART BACKCHANNEL OUTBOUND KIT -->
+      <section id="tab-outreach" class="sp-panel" role="tabpanel">
+        <div class="sp-card" style="background:#f5f3ff;border-color:#ddd6fe;">
+          <div class="sp-card-head">
+            <span id="sp-hold-badge" class="sp-surface-badge studio">5x–15x Referral Multiplier</span>
+          </div>
+          <p id="sp-hold-desc" class="sp-help-text" style="color:#4c1d95;margin:4px 0 8px;">
+            Submitting cold to Greenhouse/Lever/Ashby locks out employee referral attribution. Hold cold auto-submit for 48h while pinging a 1st/2nd° contact first.
+          </p>
+          <button id="sp-toggle-referral-hold-btn" class="sp-btn sp-btn-primary" type="button" style="background:#5b21b6;">
+            🔒 Hold 48h for Referral First
+          </button>
+        </div>
+
+        <div class="sp-card">
+          <div style="font-size:11.5px;font-weight:700;color:#1e293b;margin-bottom:6px;">
+            1-Click Backchannel People Search
+          </div>
+          <div class="sp-actions-row" style="flex-wrap:wrap;gap:6px;">
+            <button id="sp-find-referrers-btn" class="sp-mini-btn" type="button">👥 1st/2nd° Referrers ↗</button>
+            <button id="sp-find-hm-btn" class="sp-mini-btn" type="button">🎯 Hiring Manager ↗</button>
+            <button id="sp-find-ta-btn" class="sp-mini-btn" type="button">📋 Internal Recruiter ↗</button>
+          </div>
+        </div>
+
+        <div class="sp-card">
+          <div class="sp-card-head">
+            <span style="font-size:11.5px;font-weight:700;color:#0f172a;">1. 15s Forwardable Referral Blurb</span>
+            <button id="sp-copy-referral-btn" class="sp-mini-btn" type="button">Copy</button>
+          </div>
+          <textarea id="sp-referral-blurb-text" rows="5" style="width:100%;box-sizing:border-box;margin-top:6px;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;line-height:1.4;font-family:inherit;"></textarea>
+        </div>
+
+        <div class="sp-card">
+          <div class="sp-card-head">
+            <span id="sp-hm-pitch-title" style="font-size:11.5px;font-weight:700;color:#0f172a;">2. Hiring Manager Value Pitch (≤150w)</span>
+            <button id="sp-copy-hm-btn" class="sp-mini-btn" type="button">Copy</button>
+          </div>
+          <textarea id="sp-hm-pitch-text" rows="6" style="width:100%;box-sizing:border-box;margin-top:6px;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;line-height:1.4;font-family:inherit;"></textarea>
+        </div>
+
+        <div class="sp-card">
+          <div class="sp-card-head">
+            <span style="font-size:11.5px;font-weight:700;color:#0f172a;">3. Recruiter Queue-Breaker Ping</span>
+            <button id="sp-copy-ta-btn" class="sp-mini-btn" type="button">Copy</button>
+          </div>
+          <textarea id="sp-ta-ping-text" rows="4" style="width:100%;box-sizing:border-box;margin-top:6px;padding:7px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;line-height:1.4;font-family:inherit;"></textarea>
+        </div>
+      </section>
+
+      <!-- TAB 3: LINKEDIN HUMAN-PACED JOB QUEUE -->
       <section id="tab-queue" class="sp-panel" role="tabpanel">
         <div class="sp-card">
           <div class="sp-card-head">
@@ -137,7 +194,7 @@
         </div>
       </section>
 
-      <!-- TAB 3: VERIFIED CV DELIVERY RECEIPTS -->
+      <!-- TAB 4: VERIFIED CV DELIVERY RECEIPTS -->
       <section id="tab-receipts" class="sp-panel" role="tabpanel">
         <div class="sp-section-header" style="margin-top: 0">
           <span>Verified Employer CV Delivery Receipts</span>

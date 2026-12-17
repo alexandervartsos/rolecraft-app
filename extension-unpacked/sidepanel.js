@@ -1,14 +1,15 @@
-// RoleCraft Companion v1.6.3 — Honest ATS Knockout Scoring, Web Studio & Local Rust Engine, Chrome Side Panel Mission Control, Live A4 CV Preview & AI Step-by-Step Accessibility-Tree Form Agent
+// RoleCraft Companion v1.7.0 — Native ATS Easy-Apply Bypass, FIFO Freshness & Ghost-Job Radar, 48h Referral Lock & HM Pitch Kit, Honest ATS Scoring & AI Form Agent
 // Zero browser disk-download API calls, zero disk PDF clutter, zero Adobe popups, strict LinkedIn /jobs boundary,
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.6.3';
+  const EXT_VERSION = '1.7.0';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const MAX_WIZARD_STEPS = 10;
   const MAX_AUTO_APPLIES_PER_10_MIN = 8;
   const QUEUE_HUMAN_COOLDOWN_MS = 4500;
+  const REFERRAL_HOLDS_KEY = 'rolecraftReferralHoldsV170';
 
   const DEI_DECLINE_OPTION_RE =
     /\b(prefer\s+not\s+to\s*(?:say|answer|disclose|respond|share|state)?|don['’]?t\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|do\s+not\s+wish\s+to\s*(?:answer|say|disclose|respond|self[- ]identify)?|wish\s+not\s+to\s*(?:answer|say|disclose)|decline\s+to\s*(?:answer|state|self[- ]identify|disclose|respond)?|choose\s+not\s+to\s*(?:disclose|answer|say|self[- ]identify)|rather\s+not\s+(?:say|answer|disclose)|not\s+disclosed|i\s+prefer\s+not)\b/i;
@@ -49,6 +50,10 @@
   let currentSurface = 'neutral';
   let inspectedJob = null;
   let inspectedSnapshot = null;
+  let latestChannelSignal = null;
+  let latestBackchannelKit = null;
+  let latestInspectedRoleTitle = '';
+  let latestInspectedCompanyName = '';
   let latestSidePanelLicenseState = null;
   let autoSubmitEnabled = true;
   let agentRunning = false;
@@ -65,6 +70,8 @@
   const elSurfaceBadge = document.getElementById('surface-badge');
   const elInspectorRole = document.getElementById('inspector-role');
   const elInspectorCompany = document.getElementById('inspector-company');
+  const elInspectorChannelRadar = document.getElementById('inspector-channel-radar');
+  const elFindNativeAtsBtn = document.getElementById('sp-find-native-ats-btn');
   const elInspectorCv = document.getElementById('inspector-cv');
   const elInspectorA11y = document.getElementById('inspector-a11y');
   const elRunAgentBtn = document.getElementById('run-agent-btn');
@@ -77,6 +84,13 @@
   const elQueueStatus = document.getElementById('queue-status-banner');
   const elQueueList = document.getElementById('queue-list');
   const elReceiptsList = document.getElementById('receipts-list');
+  const elHoldBadge = document.getElementById('sp-hold-badge');
+  const elHoldDesc = document.getElementById('sp-hold-desc');
+  const elToggleHoldBtn = document.getElementById('sp-toggle-referral-hold-btn');
+  const elReferralBlurbText = document.getElementById('sp-referral-blurb-text');
+  const elHmPitchTitle = document.getElementById('sp-hm-pitch-title');
+  const elHmPitchText = document.getElementById('sp-hm-pitch-text');
+  const elTaPingText = document.getElementById('sp-ta-ping-text');
 
   async function probeLocalDaemonLicense() {
     for (const base of LOCAL_DAEMON_CANDIDATES) {
@@ -1119,6 +1133,286 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
       .join('');
   }
 
+  function buildReferralHoldKey(companyName, roleTitle) {
+    const c = (normalizeBrandCompanyName(companyName) || 'company')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+    const r = String(roleTitle || 'role')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+    return `${c}::${r}`;
+  }
+
+  async function readReferralHoldForJob(companyName, roleTitle) {
+    const key = buildReferralHoldKey(companyName, roleTitle);
+    const st = await chrome.storage.local.get([REFERRAL_HOLDS_KEY]);
+    const map = st?.[REFERRAL_HOLDS_KEY] || {};
+    const entry = map[key];
+    if (!entry?.holdUntilIso) {
+      return { isHeld: false, hoursRemaining: 0, holdUntilIso: null };
+    }
+    const diffMs = Date.parse(entry.holdUntilIso) - Date.now();
+    if (Number.isNaN(diffMs) || diffMs <= 0) {
+      return { isHeld: false, hoursRemaining: 0, holdUntilIso: null };
+    }
+    return {
+      isHeld: true,
+      hoursRemaining: Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000))),
+      holdUntilIso: entry.holdUntilIso,
+    };
+  }
+
+  async function setReferralHoldForJob(companyName, roleTitle, enableHold) {
+    const key = buildReferralHoldKey(companyName, roleTitle);
+    const st = await chrome.storage.local.get([REFERRAL_HOLDS_KEY]);
+    const map = { ...(st?.[REFERRAL_HOLDS_KEY] || {}) };
+    if (enableHold) {
+      map[key] = {
+        companyName: normalizeBrandCompanyName(companyName) || companyName,
+        roleTitle,
+        holdUntilIso: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+      };
+    } else {
+      delete map[key];
+    }
+    await chrome.storage.local.set({ [REFERRAL_HOLDS_KEY]: map });
+  }
+
+  function buildNativeAtsXrayUrlForSidePanel(companyName, roleTitle) {
+    const comp = normalizeBrandCompanyName(companyName);
+    const cleanComp =
+      comp && !/^(?:hiring company|target employer|linkedin|company)$/i.test(comp) ? comp : '';
+    const cleanRole = String(roleTitle || '').trim();
+    const atsSites =
+      '(site:boards.greenhouse.io OR site:job-boards.greenhouse.io OR site:jobs.ashbyhq.com OR site:jobs.lever.co OR site:*.myworkdayjobs.com OR site:jobs.smartrecruiters.com OR site:apply.workable.com OR site:*.teamtailor.com OR site:*.pinpointhq.com)';
+    const q =
+      cleanComp && cleanRole
+        ? `"${cleanComp}" "${cleanRole}" ${atsSites} -site:linkedin.com -site:indeed.com`
+        : cleanComp
+          ? `"${cleanComp}" ${atsSites} -site:linkedin.com`
+          : `"${cleanRole}" ${atsSites} -site:linkedin.com`;
+    return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+  }
+
+  function evaluateSidePanelChannelSignal(roleTitle, companyName, jdText, tabUrl, isEasyApply) {
+    const urlLow = String(tabUrl || '').toLowerCase();
+    const titleLow = String(roleTitle || '').toLowerCase();
+    const jdLow = String(jdText || '').toLowerCase();
+    const isAggregator =
+      Boolean(isEasyApply) ||
+      urlLow.includes('linkedin.com') ||
+      urlLow.includes('indeed.') ||
+      urlLow.includes('glassdoor.');
+
+    const isTalentCommunity =
+      /(?:talent[-_]community|talent[-_]network|general[-_]application|spontaneous[-_]application|register[-_]your[-_]interest|future[-_]opportunities)/i.test(
+        urlLow,
+      ) ||
+      /(?:talent community|join our talent network|general application|spontaneous application|expression of interest|register your interest|future opportunities)/i.test(
+        titleLow,
+      ) ||
+      /(?:join our talent community|join our talent network|don't see a role that fits|submit a general application)/i.test(
+        jdLow.slice(0, 1600),
+      );
+
+    const isReposted = /\bre-?posted\b/i.test(jdText || '');
+    let ageHours = null;
+    if (/\b(?:just now|moments ago|today)\b/i.test(jdLow)) ageHours = 4;
+    else if (/\byesterday\b/i.test(jdLow)) ageHours = 24;
+    else {
+      const m = jdLow.match(
+        /\b(?:posted|reposted|published)?\s*(\d{1,3})\+?\s*(minute|min|hour|hr|day|week|wk|month|mo)s?\s+ago\b/i,
+      );
+      if (m) {
+        const n = parseInt(m[1], 10);
+        const u = m[2];
+        if (!Number.isNaN(n)) {
+          if (u.startsWith('min')) ageHours = 1;
+          else if (u.startsWith('hour') || u.startsWith('hr')) ageHours = Math.max(1, n);
+          else if (u.startsWith('day')) ageHours = n * 24;
+          else if (u.startsWith('week') || u.startsWith('wk')) ageHours = n * 24 * 7;
+          else ageHours = n * 24 * 30;
+        }
+      } else if (jdLow.includes('30+ days')) {
+        ageHours = 31 * 24;
+      }
+    }
+
+    const evergreen =
+      /(?:evergreen requisition|accepting applications on a rolling basis|pipeline for future openings)/i.test(
+        jdLow,
+      );
+    const crowded =
+      /(?:over 100 applicants|over 200 applicants|100\+ applicants|200\+ applicants|500\+ applicants)/i.test(
+        jdLow,
+      );
+
+    let tone = 'info';
+    let badge = '🔵 Direct ATS Requisition';
+    let advice =
+      'Check 1st/2nd° connections for a 48h referral link before submitting cold so referral attribution stays unlocked.';
+
+    if (isTalentCommunity) {
+      tone = 'err';
+      badge = '🔴 Talent Community Dead-End';
+      advice = 'Passive CRM pool (no active Req ID) — near-zero screen trigger. Target an active requisition instead.';
+    } else if (evergreen || (ageHours !== null && ageHours >= 30 * 24)) {
+      tone = 'err';
+      badge = '🔴 Ghost / Evergreen Req Risk (30d+)';
+      advice = '20%–35% of 30d+ postings are evergreen or paused. Verify active hiring via backchannel before high effort.';
+    } else if (isReposted || (ageHours !== null && ageHours >= 14 * 24) || (isAggregator && crowded)) {
+      tone = 'warn';
+      badge = isReposted ? '🟠 Repost Loop / Crowded Queue' : '🟠 Crowded Queue (14d+ / High Volume)';
+      advice = 'Initial 50-applicant FIFO slate likely filled — bypass Easy Apply via Native ATS + send 150w HM pitch.';
+    } else if (ageHours !== null && ageHours <= 48) {
+      tone = 'ok';
+      badge = '🟢 Prime FIFO Window (<48h)';
+      advice = isAggregator
+        ? 'Posted <48h ago! Bypass Easy Apply (<1% conversion) via Native Company ATS or lock a 48h referral first.'
+        : 'Posted <48h ago on Direct ATS — top priority window before initial 6–10 screens are booked!';
+    } else if (isAggregator) {
+      tone = 'warn';
+      badge = '🟠 Easy Apply / Aggregator Queue';
+      advice = 'Cold Easy Apply averages <1% screen rate on 300+ queues. Click below to find the Native Company ATS.';
+    }
+
+    return {
+      tone,
+      badge,
+      advice,
+      isAggregator,
+      nativeAtsXrayUrl: buildNativeAtsXrayUrlForSidePanel(companyName, roleTitle),
+    };
+  }
+
+  function scrubOutreachSlop(s) {
+    return String(s || '')
+      .replace(/\bi am thrilled to\b/gi, 'I am reaching out to')
+      .replace(/\bthrilled to apply\b/gi, 'applying')
+      .replace(/\bdelve(?:s|d)? into\b/gi, 'examine')
+      .replace(/\bspearheaded synergistic\b/gi, 'led cross-functional')
+      .replace(/\bsynergistic\b/gi, 'cross-functional');
+  }
+
+  function buildSidePanelBackchannelKit(profile, roleTitle, companyName, jdText, tabUrl) {
+    const cleanComp = normalizeBrandCompanyName(companyName) || 'your team';
+    const cleanRole = String(roleTitle || 'Target Role').trim();
+    const candName = String(profile?.full_name || 'Candidate').trim();
+    const firstName = candName.split(/\s+/)[0] || candName;
+    const headline = String(profile?.headline || cleanRole).trim();
+    const pdfName = buildCompanyUserCvFilename(candName, cleanRole, cleanComp);
+    const reqUrl = String(tabUrl || '').trim() || '[Paste Canonical Native ATS Req URL]';
+
+    const bullets = String(profile?.master_cv_text || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => /^[-*•]\s+/.test(l))
+      .map((l) => l.replace(/^[-*•]\s+/, '').replace(/\.$/, '').trim())
+      .filter((l) => l.length >= 28 && l.length <= 250);
+
+    const metricRe = /(?:[£$€]\s?\d|\b\d+(?:\.\d+)?%|\b\d+\+\s*(?:accounts|clients|partners|services|projects))/i;
+    bullets.sort((a, b) => Number(metricRe.test(b)) - Number(metricRe.test(a)));
+
+    const topSkills =
+      Array.isArray(profile?.core_skills) && profile.core_skills.length > 0
+        ? profile.core_skills.slice(0, 3).join(', ')
+        : 'client ownership, operational delivery, and stakeholder alignment';
+
+    const proof1 = bullets[0] || `Proven hands-on ownership across ${topSkills}`;
+    const proof2 =
+      bullets[1] || `Delivering dependable execution and measurable outcomes as a ${headline}`;
+    const bulletBlock = (bullets.length > 0 ? bullets.slice(0, 3) : [proof1])
+      .map((b) => `• ${b}.`)
+      .join('\n');
+
+    const referralBlurb = scrubOutreachSlop(
+      `Hi [Name] — hope you're doing well! I spotted the ${cleanRole} opening at ${cleanComp} (${reqUrl}) and haven't submitted cold yet so referral attribution stays clean on your end.\n\nIf you're comfortable sharing a referral link (and a quick 2-line Slack ping to the hiring manager), here is a 15-second blurb + my tailored CV (${pdfName}) you can forward directly:\n\n"${candName} (${headline}) is targeting the ${cleanRole} req — direct fit across ${topSkills}:\n${bulletBlock}"`,
+    );
+
+    const hmPitch = scrubOutreachSlop(
+      `Hi [Manager Name],\n\nNoticed ${cleanComp} is hiring a ${cleanRole} focused on scaling ${topSkills}.\n\nTwo quick examples from my recent work that map directly to what your team is solving:\n• ${proof1}.\n• ${proof2}.\n\nI've entered my tailored CV (${pdfName}) into your pipeline so it's in your system, and I'd welcome 15 minutes next week to share how I approached similar targets and where I could take immediate load off your team.\n\nBest,\n${firstName}`,
+    );
+
+    const authReady =
+      profile?.common_answers?.work_authorization?.trim() ||
+      (profile?.location ? `based in ${profile.location}` : 'full right to work and clean notice availability');
+
+    const taPing = scrubOutreachSlop(
+      `Hi [Recruiter Name] — I've just submitted my tailored CV (${pdfName}) for the ${cleanRole} requisition at ${cleanComp}. To save you screening time in a busy queue, my background directly covers your core requirements around ${topSkills} (${proof1}). I have ${authReady} and would welcome a brief 10-minute screen whenever convenient.`,
+    );
+
+    const searchTarget = cleanComp === 'your team' ? cleanRole : cleanComp;
+    const roleLow = cleanRole.toLowerCase();
+    const hmQuery = /(?:account|sales|commercial|business development|partnership)/i.test(roleLow)
+      ? '("Head of Sales" OR "Sales Director" OR "Commercial Director" OR "VP Sales")'
+      : /(?:engineer|developer|architect|devops)/i.test(roleLow)
+        ? '("Engineering Manager" OR "Head of Engineering" OR "VP Engineering" OR "CTO")'
+        : '("Hiring Manager" OR "Director" OR "Head of" OR "VP")';
+
+    return {
+      referralBlurb,
+      hmPitch,
+      hmWordCount: hmPitch.split(/\s+/).filter(Boolean).length,
+      taPing,
+      findReferrersUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`"${searchTarget}"`)}&network=%5B%22F%22%2C%22S%22%5D`,
+      findHmUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`"${searchTarget}" ${hmQuery}`)}`,
+      findTaUrl: `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(`"${searchTarget}" ("Talent Acquisition" OR "Internal Recruiter" OR "Talent Partner")`)}`,
+    };
+  }
+
+  async function renderSidePanelStrategyAndOutreach(profile, roleTitle, companyName, jdText, tabUrl, isEasyApply) {
+    latestInspectedRoleTitle = roleTitle;
+    latestInspectedCompanyName = companyName;
+    const sig = evaluateSidePanelChannelSignal(roleTitle, companyName, jdText, tabUrl, isEasyApply);
+    latestChannelSignal = sig;
+
+    if (elInspectorChannelRadar) {
+      const styles =
+        sig.tone === 'err'
+          ? { bg: '#fef2f2', border: '#fecaca', color: '#991b1b' }
+          : sig.tone === 'ok'
+            ? { bg: '#ecfdf5', border: '#a7f3d0', color: '#065f46' }
+            : sig.tone === 'warn'
+              ? { bg: '#fffbeb', border: '#fde68a', color: '#92400e' }
+              : { bg: '#eff6ff', border: '#bfdbfe', color: '#1e40af' };
+      elInspectorChannelRadar.style.display = 'block';
+      elInspectorChannelRadar.style.background = styles.bg;
+      elInspectorChannelRadar.style.border = `1px solid ${styles.border}`;
+      elInspectorChannelRadar.style.color = styles.color;
+      elInspectorChannelRadar.textContent = `${sig.badge} — ${sig.advice}`;
+    }
+
+    if (elFindNativeAtsBtn) {
+      elFindNativeAtsBtn.style.display = sig.isAggregator ? 'block' : 'none';
+    }
+
+    const kit = buildSidePanelBackchannelKit(profile, roleTitle, companyName, jdText, tabUrl);
+    latestBackchannelKit = kit;
+
+    if (elReferralBlurbText) elReferralBlurbText.value = kit.referralBlurb;
+    if (elHmPitchText) elHmPitchText.value = kit.hmPitch;
+    if (elHmPitchTitle) {
+      elHmPitchTitle.textContent = `2. Hiring Manager Pitch (${kit.hmWordCount}w · target ≤150w)`;
+    }
+    if (elTaPingText) elTaPingText.value = kit.taPing;
+
+    const hold = await readReferralHoldForJob(companyName, roleTitle);
+    if (elHoldBadge && elHoldDesc && elToggleHoldBtn) {
+      if (hold.isHeld) {
+        elHoldBadge.textContent = `🔒 48h Referral Hold (${hold.hoursRemaining}h left)`;
+        elHoldDesc.textContent = `Cold auto-submit is paused for ${normalizeBrandCompanyName(companyName) || companyName} so you don't lock out ATS referral attribution. Release below once you have a referral link.`;
+        elToggleHoldBtn.textContent = '🔓 Release 48h Hold (Ready to Submit)';
+        elToggleHoldBtn.style.background = '#0f766e';
+      } else {
+        elHoldBadge.textContent = '5x–15x Referral Multiplier';
+        elHoldDesc.textContent =
+          'Submitting cold to Greenhouse/Lever/Ashby locks out employee referral attribution. Hold cold auto-submit for 48h while pinging a 1st/2nd° contact first.';
+        elToggleHoldBtn.textContent = '🔒 Hold 48h for Referral First';
+        elToggleHoldBtn.style.background = '#5b21b6';
+      }
+    }
+  }
+
   async function inspectActiveTab() {
     currentTargetTab = await resolveActiveTargetTab();
     if (!currentTargetTab || !currentTargetTab.id) {
@@ -1127,6 +1421,8 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
       elSurfaceBadge.textContent = 'No Web Tab';
       elInspectorRole.textContent = 'Open a LinkedIn Job or Company Career Page';
       elInspectorCompany.textContent = 'Switch to a job posting tab to inspect.';
+      if (elInspectorChannelRadar) elInspectorChannelRadar.style.display = 'none';
+      if (elFindNativeAtsBtn) elFindNativeAtsBtn.style.display = 'none';
       elInspectorCv.textContent = 'Tailored CV: —';
       elInspectorA11y.textContent = 'Accessibility Tree: 0 form fields · 0 wizard buttons';
       return;
@@ -1145,6 +1441,8 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
       elSurfaceBadge.textContent = '🛡 Account-Safe Boundary';
       elInspectorRole.textContent = 'LinkedIn Non-Jobs Page Protected';
       elInspectorCompany.textContent = 'RoleCraft strictly operates only on linkedin.com/jobs/* and Company Career Sites.';
+      if (elInspectorChannelRadar) elInspectorChannelRadar.style.display = 'none';
+      if (elFindNativeAtsBtn) elFindNativeAtsBtn.style.display = 'none';
       elInspectorCv.textContent = 'Tailored CV: Protected off /jobs';
       elInspectorA11y.textContent = 'Open linkedin.com/jobs to activate.';
       return;
@@ -1155,6 +1453,8 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
       elSurfaceBadge.textContent = 'RoleCraft Studio';
       elInspectorRole.textContent = 'RoleCraft Career Asset & ATS Studio';
       elInspectorCompany.textContent = 'Master CV & Verified Receipts synced with Side Panel.';
+      if (elInspectorChannelRadar) elInspectorChannelRadar.style.display = 'none';
+      if (elFindNativeAtsBtn) elFindNativeAtsBtn.style.display = 'none';
       elInspectorCv.textContent = `Active Profile: ${candName}`;
       elInspectorA11y.textContent = 'Open a LinkedIn Job or Company Career Website tab to run the Form Agent.';
       return;
@@ -1184,6 +1484,14 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
       }`;
       elInspectorCv.textContent = `📄 ${cvName}`;
       elInspectorA11y.textContent = `JD Read: ${(inspectedJob?.job_description || '').length.toLocaleString()} chars · Auto-follows Apply ↗ tabs`;
+      await renderSidePanelStrategyAndOutreach(
+        stored?.rolecraftMasterProfile,
+        roleTitle,
+        compName,
+        inspectedJob?.job_description || '',
+        tabUrl,
+        true,
+      );
       return;
     }
 
@@ -1246,6 +1554,14 @@ Return JSON: { "executive_summary": "...", "tailored_cv_markdown": "...", "cover
     elInspectorA11y.textContent = `${stepLbl}${fieldCount} form controls · ${btnCount} wizard buttons${
       inspectedSnapshot?.hasCaptcha ? ' · 🛡 CAPTCHA Present' : ''
     }${knockoutNote}`;
+    await renderSidePanelStrategyAndOutreach(
+      stored?.rolecraftMasterProfile,
+      roleTitle,
+      cleanComp,
+      inspectedJob?.job_description || '',
+      tabUrl,
+      false,
+    );
   }
 
   /**
@@ -2519,12 +2835,28 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
           `Free ATS Preview: ${freePreview.match_score}% Match · ${reason} to unlock Tailored CV & AI Form Agent.`,
         );
       }
+      const activeHold = await readReferralHoldForJob(
+        latestInspectedCompanyName,
+        latestInspectedRoleTitle,
+      );
+      if (activeHold.isHeld && currentSurface === 'linkedin_jobs') {
+        throw new Error(
+          `🔒 48h Referral Hold Active (${activeHold.hoursRemaining}h left) — Cold LinkedIn submission paused so you don't lock out referral attribution. Release Hold in the 🤝 Outreach tab once ready.`,
+        );
+      }
       if (currentSurface === 'linkedin_jobs') {
         await runAgentOnLinkedInTab(currentTargetTab.id, { forceFreshCv });
       } else {
+        if (activeHold.isHeld) {
+          await appendTrace(
+            '48h Referral Hold Active',
+            `Filling CV & fields while pausing final cold Submit (${activeHold.hoursRemaining}h left on referral hold).`,
+            'warn',
+          );
+        }
         await runCompanyA11yStepAgent(currentTargetTab.id, {
           forceFreshCv,
-          allowAutoSubmit: autoSubmitEnabled,
+          allowAutoSubmit: activeHold.isHeld ? false : autoSubmitEnabled,
         });
       }
     } catch (err) {
@@ -2839,6 +3171,58 @@ Return JSON: { "decisions": [ { "id": "...", "answer": "..." } ] }`;
     chrome.storage.local.set({ rolecraftSidePanelJobQueue: [] });
     setStatusBanner(elQueueStatus, 'Queue cleared.', 'info');
   });
+
+  elFindNativeAtsBtn?.addEventListener('click', () => {
+    if (latestChannelSignal?.nativeAtsXrayUrl) {
+      chrome.tabs.create({ url: latestChannelSignal.nativeAtsXrayUrl });
+    }
+  });
+
+  elToggleHoldBtn?.addEventListener('click', async () => {
+    const comp = latestInspectedCompanyName || 'Hiring Company';
+    const role = latestInspectedRoleTitle || 'Target Role';
+    const cur = await readReferralHoldForJob(comp, role);
+    await setReferralHoldForJob(comp, role, !cur.isHeld);
+    await inspectActiveTab();
+  });
+
+  document.getElementById('sp-find-referrers-btn')?.addEventListener('click', () => {
+    if (latestBackchannelKit?.findReferrersUrl) {
+      chrome.tabs.create({ url: latestBackchannelKit.findReferrersUrl });
+    }
+  });
+  document.getElementById('sp-find-hm-btn')?.addEventListener('click', () => {
+    if (latestBackchannelKit?.findHmUrl) {
+      chrome.tabs.create({ url: latestBackchannelKit.findHmUrl });
+    }
+  });
+  document.getElementById('sp-find-ta-btn')?.addEventListener('click', () => {
+    if (latestBackchannelKit?.findTaUrl) {
+      chrome.tabs.create({ url: latestBackchannelKit.findTaUrl });
+    }
+  });
+
+  function bindCopyBtn(btnId, textareaEl) {
+    const btn = document.getElementById(btnId);
+    if (!btn || !textareaEl) return;
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(textareaEl.value || '');
+        const prev = btn.textContent;
+        btn.textContent = '✓ Copied';
+        window.setTimeout(() => {
+          btn.textContent = prev;
+        }, 1600);
+      } catch {
+        textareaEl.select();
+        document.execCommand('copy');
+      }
+    });
+  }
+
+  bindCopyBtn('sp-copy-referral-btn', elReferralBlurbText);
+  bindCopyBtn('sp-copy-hm-btn', elHmPitchText);
+  bindCopyBtn('sp-copy-ta-btn', elTaPingText);
 
   chrome.storage.onChanged.addListener((_changes, area) => {
     if (area === 'local') {
