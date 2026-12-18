@@ -27,7 +27,7 @@
   let referralHoldsMap = {};
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.7.3 (Native ATS Router, Referral Lock & Rust Engine): click 🎯 Native ATS, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
+    'Mission Control v1.7.4 (Original Company Finder, Native ATS Router & Rust Engine): click 🌐 Original Company Site, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
   const WITHOUT_SPONSORSHIP_CLAUSE_RE =
     /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
   const VISA_SPONSORSHIP_NO_Q_RE =
@@ -4184,16 +4184,192 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
 
     const cleanSearchComp = normalizeBrandCompanyName(shownCompanyName);
     const atsSitesQuery =
-      '(site:boards.greenhouse.io OR site:job-boards.greenhouse.io OR site:jobs.ashbyhq.com OR site:jobs.lever.co OR site:*.myworkdayjobs.com OR site:jobs.smartrecruiters.com OR site:apply.workable.com OR site:*.teamtailor.com OR site:*.pinpointhq.com)';
+      '(site:boards.greenhouse.io OR site:job-boards.greenhouse.io OR site:jobs.ashbyhq.com OR site:jobs.lever.co OR site:*.myworkdayjobs.com OR site:jobs.smartrecruiters.com OR site:apply.workable.com OR site:*.teamtailor.com OR site:*.pinpointhq.com OR inurl:/careers/)';
     const validCompForXray =
       cleanSearchComp && !/^(?:hiring organization|hiring company|linkedin|company)$/i.test(cleanSearchComp)
         ? cleanSearchComp
         : '';
     const nativeAtsXrayUrl = `https://www.google.com/search?q=${encodeURIComponent(
       validCompForXray
-        ? `"${validCompForXray}" "${shownRoleTitle}" ${atsSitesQuery} -site:linkedin.com -site:indeed.com`
-        : `"${shownRoleTitle}" ${atsSitesQuery} -site:linkedin.com`,
+        ? `"${validCompForXray}" "${shownRoleTitle}" ${atsSitesQuery} -site:linkedin.com -site:indeed.com -site:reed.co.uk`
+        : `"${shownRoleTitle}" ${atsSitesQuery} -site:linkedin.com -site:indeed.com -site:reed.co.uk`,
     )}`;
+
+    const origLookupKey =
+      !isSettingsPage && !isExternalCompanyRole && validCompForXray
+        ? `${validCompForXray.toLowerCase()}::${String(shownRoleTitle || '').trim().toLowerCase()}`
+        : '';
+    const resolvedOrigCompany = origLookupKey
+      ? window.__rcOriginalCompanyLookupMap?.get(origLookupKey) || null
+      : null;
+
+    if (origLookupKey && !window.__rcOriginalCompanyLookupMap?.has(origLookupKey)) {
+      if (!window.__rcOriginalCompanyLookupMap) {
+        window.__rcOriginalCompanyLookupMap = new Map();
+      }
+      window.__rcOriginalCompanyLookupMap.set(origLookupKey, { status: 'searching' });
+      void (async () => {
+        const agencyRe =
+          /\b(?:recruitment|recruiters?|resourcing|staffing|talent\s+partners?|stonor\s+search|executive\s+search|personnel|hays|michael\s+page|robert\s+half|adecco|randstad)\b/i;
+        if (agencyRe.test(validCompForXray)) {
+          window.__rcOriginalCompanyLookupMap.set(origLookupKey, { status: 'none' });
+          return;
+        }
+        const brandSlug = validCompForXray
+          .toLowerCase()
+          .replace(/\b(?:limited|ltd|plc|inc|corp|group|uk|global|technologies|technology)\b/g, ' ')
+          .replace(/[^a-z0-9]+/g, '');
+        if (!brandSlug || brandSlug.length < 2) {
+          window.__rcOriginalCompanyLookupMap.set(origLookupKey, { status: 'none' });
+          return;
+        }
+
+        const roleNouns = new Set([
+          'manager', 'engineer', 'developer', 'analyst', 'director', 'executive',
+          'consultant', 'designer', 'specialist', 'lead', 'architect', 'officer',
+          'coordinator', 'accountant', 'associate', 'head', 'partner', 'scientist',
+        ]);
+        const noise = new Set(['the', 'and', 'for', 'with', 'in', 'at', 'of', 'uk', 'london', 'hybrid', 'remote', 'full', 'time', 'verification']);
+        const tokenize = (t) => {
+          const words = String(t || '')
+            .toLowerCase()
+            .replace(/\([^)]*\)/g, ' ')
+            .split(/[^a-z0-9]+/)
+            .filter((w) => w.length >= 2 && !noise.has(w))
+            .map((w) => (w.endsWith('s') && w.length > 4 && !w.endsWith('ss') ? w.slice(0, -1) : w));
+          const uniq = Array.from(new Set(words));
+          return { tokens: uniq, nouns: uniq.filter((w) => roleNouns.has(w)) };
+        };
+        const targetTok = tokenize(shownRoleTitle);
+        const scoreTitle = (candTitle) => {
+          const a = String(shownRoleTitle || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          const b = String(candTitle || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          if (!a || !b) return 0;
+          if (a === b) return 1;
+          const candTok = tokenize(candTitle);
+          if (!targetTok.tokens.length || !candTok.tokens.length) return 0;
+          if (
+            targetTok.nouns.length > 0 &&
+            candTok.nouns.length > 0 &&
+            !targetTok.nouns.some((n) => candTok.nouns.includes(n))
+          ) {
+            return 0;
+          }
+          const setB = new Set(candTok.tokens);
+          const ov = targetTok.tokens.filter((w) => setB.has(w)).length;
+          if (!ov) return 0;
+          const f1 = (2 * (ov / targetTok.tokens.length) * (ov / candTok.tokens.length)) /
+            (ov / targetTok.tokens.length + ov / candTok.tokens.length);
+          return b.includes(a) || a.includes(b) ? Math.max(f1, 0.86) : f1;
+        };
+
+        const isAggregatorUrl = (u) =>
+          /linkedin\.com|indeed\.|reed\.co\.uk|cv-library\.co\.uk|totaljobs\.com|glassdoor\.|jobicy\.com|remotive\.com/i.test(
+            String(u || ''),
+          );
+
+        const candidates = [];
+        try {
+          const stored = await new Promise((r) =>
+            chrome.storage.local.get(['rolecraftLiveCompanyPosts'], r),
+          );
+          for (const item of stored?.rolecraftLiveCompanyPosts || []) {
+            if (!item?.job_url || isAggregatorUrl(item.job_url)) continue;
+            const cKey = String(item.company_name || '')
+              .toLowerCase()
+              .replace(/\b(?:limited|ltd|plc|inc|corp|group|uk|global|technologies|technology)\b/g, ' ')
+              .replace(/[^a-z0-9]+/g, '');
+            if (cKey && (cKey === brandSlug || cKey.includes(brandSlug) || brandSlug.includes(cKey))) {
+              candidates.push({
+                title: item.job_title || '',
+                url: item.job_url,
+                ats: item.ats_platform || 'Company Website',
+              });
+            }
+          }
+        } catch {
+          // Ignore storage error
+        }
+
+        const fetchJsonFast = async (u) => {
+          const ctrl = new AbortController();
+          const t = window.setTimeout(() => ctrl.abort(), 2200);
+          try {
+            const r = await fetch(u, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
+            if (!r.ok) return null;
+            return await r.json();
+          } catch {
+            return null;
+          } finally {
+            window.clearTimeout(t);
+          }
+        };
+
+        if (candidates.length === 0) {
+          const [gh, ashby, sr] = await Promise.all([
+            fetchJsonFast(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(brandSlug)}/jobs`),
+            fetchJsonFast(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(brandSlug)}`),
+            fetchJsonFast(
+              `https://api.smartrecruiters.com/v1/companies/${encodeURIComponent(brandSlug)}/postings?limit=25&q=${encodeURIComponent(shownRoleTitle || '')}`,
+            ),
+          ]);
+          for (const j of gh?.jobs || []) {
+            if (j?.title && j?.absolute_url) {
+              candidates.push({ title: j.title, url: j.absolute_url, ats: 'Greenhouse', boardUrl: `https://job-boards.greenhouse.io/${brandSlug}` });
+            }
+          }
+          for (const j of ashby?.jobs || []) {
+            if (j?.title && (j?.jobUrl || j?.id)) {
+              candidates.push({
+                title: j.title,
+                url: j.jobUrl || `https://jobs.ashbyhq.com/${brandSlug}/${j.id}`,
+                ats: 'Ashby',
+                boardUrl: `https://jobs.ashbyhq.com/${brandSlug}`,
+              });
+            }
+          }
+          for (const j of sr?.content || []) {
+            if (j?.name && j?.id) {
+              candidates.push({
+                title: j.name,
+                url: `https://jobs.smartrecruiters.com/${j.company?.identifier || brandSlug}/${j.id}`,
+                ats: 'SmartRecruiters',
+                boardUrl: `https://jobs.smartrecruiters.com/${j.company?.identifier || brandSlug}`,
+              });
+            }
+          }
+        }
+
+        let best = null;
+        let bestSc = 0;
+        for (const c of candidates) {
+          const sc = scoreTitle(c.title);
+          if (sc > bestSc) {
+            bestSc = sc;
+            best = c;
+          }
+        }
+
+        if (best && bestSc >= 0.66) {
+          window.__rcOriginalCompanyLookupMap.set(origLookupKey, {
+            status: 'verified_exact_role',
+            url: best.url,
+            ats: best.ats,
+            title: best.title,
+            boardUrl: best.boardUrl || '',
+          });
+        } else if (candidates.length > 0 && candidates[0].boardUrl) {
+          window.__rcOriginalCompanyLookupMap.set(origLookupKey, {
+            status: 'verified_company_board',
+            boardUrl: candidates[0].boardUrl,
+            ats: candidates[0].ats,
+          });
+        } else {
+          window.__rcOriginalCompanyLookupMap.set(origLookupKey, { status: 'none' });
+        }
+        renderWidget();
+      })();
+    }
 
     const liRadar =
       ageHours !== null && ageHours >= 30 * 24
@@ -4376,7 +4552,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.7.3 · Licensed Engine</span>
+            <span>RoleCraft Auto-Pilot v1.7.4 · Licensed Engine</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
@@ -4404,6 +4580,20 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           ${
             !isSettingsPage
               ? `<div id="rc-linkedin-channel-radar" style="background:${liRadar.bg};border:1px solid ${liRadar.border};color:${liRadar.color};border-radius:6px;padding:5px 7px;font-size:10.5px;font-weight:600;line-height:1.32;margin-bottom:3px;">${escAttr(liRadar.label)}</div>`
+              : ''
+          }
+
+          ${
+            !isSettingsPage && resolvedOrigCompany?.status === 'verified_exact_role'
+              ? `
+            <div id="rc-linkedin-original-company-banner" style="background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;border-radius:6px;padding:6px 8px;margin-bottom:3px;font-size:10.5px;line-height:1.35;">
+              <div style="font-weight:700;">🌐 AI Found Original Company Website (${escAttr(resolvedOrigCompany.ats)}):</div>
+              <div style="margin-bottom:5px;">Matched <strong>${escAttr(resolvedOrigCompany.title)}</strong> directly on ${escAttr(validCompForXray || activeJob.company_name)}'s official career site.</div>
+              <button id="rc-apply-original-company-btn" class="rc-ext-btn rc-ext-btn-success" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} style="margin:0;padding:5px 8px;font-size:11px;">
+                🌐 Tailor CV &amp; Auto-Fill Original Company Site ↗
+              </button>
+            </div>
+          `
               : ''
           }
 
@@ -4453,8 +4643,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
             !isSettingsPage
               ? `
             <div class="rc-ext-row" style="margin-bottom:2px;">
-              <button id="rc-bypass-easy-apply-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="background:#eef2ff;border-color:#c7d2fe;color:#312e81;" title="Bypass LinkedIn Easy Apply (<1% cold conversion on 300+ queues) and locate this employer's canonical Greenhouse, Ashby, Lever, Workday or SmartRecruiters requisition">
-                🎯 Native Company ATS ↗
+              <button id="rc-bypass-easy-apply-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="background:#eef2ff;border-color:#c7d2fe;color:#312e81;" title="Bypass LinkedIn Easy Apply (<1% cold conversion on 300+ queues) and open this employer's official career portal">
+                ${
+                  resolvedOrigCompany?.status === 'verified_company_board'
+                    ? `🌐 ${escAttr(resolvedOrigCompany.ats)} Board ↗`
+                    : '🎯 Native Company ATS ↗'
+                }
               </button>
               <button id="rc-linkedin-outreach-kit-btn" class="rc-ext-btn rc-ext-btn-secondary" type="button" style="background:#f5f3ff;border-color:#c4b5fd;color:#4c1d95;" title="Open 48-Hour Pre-ATS Referral Lock + 15s Referral Blurb + 150w Hiring Manager Pitch">
                 ${activeHold.isHeld ? `🔒 Hold (${activeHold.hoursRemaining}h)` : '🤝 Referral &amp; HM Kit'}
@@ -4574,10 +4768,59 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       };
     }
 
+    const origApplyBtn = document.getElementById('rc-apply-original-company-btn');
+    if (origApplyBtn && resolvedOrigCompany?.url) {
+      origApplyBtn.onclick = async () => {
+        if (busy) return;
+        busy = true;
+        statusTone = 'ok';
+        statusText = `Tailoring "${previewFilename}" & launching Original ${resolvedOrigCompany.ats} Career Page…`;
+        renderWidget();
+        try {
+          const pkg = await createOptimisedAtsCvForActiveJob();
+          cachedPackage = pkg;
+          await new Promise((resolve) =>
+            chrome.storage.local.set(
+              {
+                rolecraftPendingCompanyDraft: {
+                  ...pkg,
+                  job_url: resolvedOrigCompany.url,
+                  mode: 'company_site',
+                  launchedFromLinkedInApply: true,
+                  autoSubmitOnCompanySite: Boolean(autoSubmitEnabled),
+                  stagedAt: Date.now(),
+                },
+              },
+              resolve,
+            ),
+          );
+          const launchUrl = resolvedOrigCompany.url.includes('#')
+            ? resolvedOrigCompany.url
+            : `${resolvedOrigCompany.url}#rc_company_apply=1`;
+          window.open(launchUrl, '_blank', 'noopener,noreferrer');
+          statusTone = 'ok';
+          statusText = `✓ Launched Original ${resolvedOrigCompany.ats} Career Website & staged "${pkg.pdf_filename}" for auto-fill!`;
+        } catch (err) {
+          statusTone = 'err';
+          statusText = err instanceof Error ? err.message : 'Could not open Original Company Website.';
+        } finally {
+          busy = false;
+          renderWidget();
+        }
+      };
+    }
+
     const bypassBtn = document.getElementById('rc-bypass-easy-apply-btn');
     if (bypassBtn) {
       bypassBtn.onclick = () => {
-        window.open(nativeAtsXrayUrl, '_blank', 'noopener,noreferrer');
+        const target =
+          resolvedOrigCompany?.status === 'verified_exact_role' && resolvedOrigCompany.url
+            ? resolvedOrigCompany.url
+            : resolvedOrigCompany?.status === 'verified_company_board' &&
+                resolvedOrigCompany.boardUrl
+              ? resolvedOrigCompany.boardUrl
+              : nativeAtsXrayUrl;
+        window.open(target, '_blank', 'noopener,noreferrer');
       };
     }
 

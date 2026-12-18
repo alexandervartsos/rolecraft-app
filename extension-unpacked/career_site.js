@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.7.3';
+  const EXT_VERSION = '1.7.4';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const REFERRAL_HOLDS_KEY = 'rolecraftReferralHoldsV170';
@@ -60,6 +60,23 @@
     { re: /eightfold\.ai$/i, name: 'Eightfold' },
     { re: /avature\.net$/i, name: 'Avature' },
   ];
+
+  const JOB_BOARD_HOST_PATTERNS = [
+    { re: /(?:^|\.)indeed\.[a-z.]+$/i, name: 'Indeed' },
+    { re: /(?:^|\.)reed\.co\.uk$/i, name: 'Reed.co.uk' },
+    { re: /(?:^|\.)cv-library\.co\.uk$/i, name: 'CV-Library' },
+    { re: /(?:^|\.)totaljobs\.com$/i, name: 'Totaljobs' },
+    { re: /(?:^|\.)glassdoor\.[a-z.]+$/i, name: 'Glassdoor' },
+    { re: /(?:^|\.)welcometothejungle\.com$|(?:^|\.)otta\.com$/i, name: 'Welcome to the Jungle' },
+    { re: /(?:^|\.)wellfound\.com$/i, name: 'Wellfound' },
+  ];
+
+  function detectKnownJobBoardFromHost(h) {
+    for (const entry of JOB_BOARD_HOST_PATTERNS) {
+      if (entry.re.test(h)) return entry.name;
+    }
+    return '';
+  }
 
   const STOP_WORDS = new Set([
     'the', 'and', 'for', 'with', 'you', 'your', 'our', 'are', 'will', 'this', 'that', 'from', 'have',
@@ -309,6 +326,27 @@
       return true;
     }
     if (doesPendingCompanyDraftMatchPage(pendingDraft)) return true;
+    const knownJobBoard = detectKnownJobBoardFromHost(hostLower);
+    if (knownJobBoard) {
+      const pq = `${window.location.pathname || ''}${window.location.search || ''}`;
+      if (knownJobBoard === 'Indeed') {
+        return /\/viewjob\b/i.test(pq) || /[?&](?:jk|vjk)=[a-z0-9]{8,28}\b/i.test(pq);
+      }
+      if (knownJobBoard === 'Reed.co.uk') {
+        return /^\/jobs\/[^/]+\/\d{5,15}\b/i.test(window.location.pathname || '');
+      }
+      if (knownJobBoard === 'CV-Library') {
+        return /^\/job\/\d{5,15}\//i.test(window.location.pathname || '');
+      }
+      if (knownJobBoard === 'Totaljobs') {
+        return /^\/job\/[^/]+\/.*job\d{5,15}/i.test(window.location.pathname || '');
+      }
+      if (knownJobBoard === 'Glassdoor') {
+        return /\/job-listing\//i.test(pq) || /[?&]jobListingId=\d{6,15}\b/i.test(pq);
+      }
+      return hasSchemaOrgJobPosting();
+    }
+
     if (hasSchemaOrgJobPosting()) return true;
     if (hasEmbeddedAtsIframe()) return true;
 
@@ -1261,8 +1299,6 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       const host = u.hostname.toLowerCase().replace(/^www\./, '');
       if (
         host.endsWith('linkedin.com') ||
-        host.includes('indeed.') ||
-        host.includes('glassdoor.') ||
         host.includes('google.') ||
         host.includes('facebook.') ||
         host.includes('twitter.') ||
@@ -1272,6 +1308,27 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         return null;
       }
       const path = u.pathname.replace(/\/+$/, '');
+      if (host.includes('indeed.')) {
+        const jk = u.searchParams.get('jk') || u.searchParams.get('vjk');
+        if (jk && /^[a-z0-9]{8,28}$/i.test(jk)) {
+          return `https://${u.hostname.toLowerCase()}/viewjob?jk=${jk}`;
+        }
+        return null;
+      }
+      if (host.endsWith('reed.co.uk')) {
+        return /^\/jobs\/[^/]+\/\d{5,15}$/i.test(path) ? `https://www.reed.co.uk${path}` : null;
+      }
+      if (host.endsWith('cv-library.co.uk')) {
+        return /^\/job\/\d{5,15}\/[^/]+/i.test(path) ? `https://www.cv-library.co.uk${path}` : null;
+      }
+      if (host.endsWith('totaljobs.com')) {
+        return /^\/job\/[^/]+\/.*job\d{5,15}/i.test(path)
+          ? `https://www.totaljobs.com${path}`
+          : null;
+      }
+      if (host.includes('glassdoor.')) {
+        return /\/job-listing\//i.test(path) ? cleanPageUrl(u.toString()) : null;
+      }
       if (host.includes('greenhouse.io') || /[?&]gh_jid=\d{5,15}\b/i.test(u.search)) {
         return /\/jobs\/\d{5,15}\b/i.test(path) || /[?&]gh_jid=\d{5,15}\b/i.test(u.search)
           ? cleanPageUrl(u.toString())
@@ -1305,6 +1362,9 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
   }
 
   function inferBrandCompanyFromDomOrHost() {
+    if (detectKnownJobBoardFromHost(hostLower)) {
+      return '';
+    }
     const ogSite =
       document
         .querySelector('meta[property="og:site_name"], meta[name="application-name"]')
@@ -1331,13 +1391,15 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
   async function harvestCompanyCareerBoardLinksIfIndexPage() {
     try {
       const pathAndQuery = `${window.location.pathname}${window.location.search}`.toLowerCase();
+      const activeJobBoard = detectKnownJobBoardFromHost(hostLower);
       const isGoogleCareerSearch =
         /(?:^|\.)google\./i.test(hostLower) &&
         pathAndQuery.startsWith('/search') &&
-        /(?:greenhouse|lever|ashby|workday|smartrecruiters|workable|careers)/i.test(
+        /(?:greenhouse|lever|ashby|workday|smartrecruiters|workable|careers|indeed|reed)/i.test(
           decodeURIComponent(window.location.search || ''),
         );
       const isCareerBoardOrAts =
+        Boolean(activeJobBoard) ||
         Boolean(detectKnownAtsFromHost(hostLower)) ||
         /^(?:careers|jobs|talent|work|join)\./i.test(hostLower) ||
         /\/(?:careers?|jobs?|vacancies|openings|positions)\b/i.test(pathAndQuery) ||
@@ -1345,22 +1407,108 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
       if (!isCareerBoardOrAts) return;
 
-      const pageCompany = isGoogleCareerSearch ? '' : inferBrandCompanyFromDomOrHost();
+      const pageCompany = isGoogleCareerSearch || activeJobBoard ? '' : inferBrandCompanyFromDomOrHost();
       const harvested = [];
       const seenUrls = new Set();
+      const selfUrl = cleanPageUrl(window.location.href);
 
-      const anchors = Array.from(document.querySelectorAll('a[href]')).slice(0, 350);
+      // 1. Dedicated structured card harvester for Indeed ([data-jk] cards + split-pane #jobDescriptionText)!
+      if (activeJobBoard === 'Indeed') {
+        const jkNodes = Array.from(document.querySelectorAll('[data-jk]')).slice(0, 35);
+        const activeVjk = new URLSearchParams(window.location.search).get('vjk') || '';
+        const paneDesc =
+          document.getElementById('jobDescriptionText')?.innerText?.trim() || '';
+        const paneTitle = (
+          document.querySelector(
+            '.jobsearch-JobInfoHeader-title, [data-testid="jobsearch-JobInfoHeader-title"]',
+          )?.textContent || ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        const paneComp = (
+          document.querySelector('[data-testid="inlineHeader-companyName"]')?.textContent || ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        for (const card of jkNodes) {
+          const jk = card.getAttribute('data-jk') || '';
+          if (!jk || !/^[a-z0-9]{8,28}$/i.test(jk)) continue;
+          const jobUrl = `https://${window.location.hostname.toLowerCase()}/viewjob?jk=${jk}`;
+          if (seenUrls.has(jobUrl)) continue;
+          const titleEl =
+            card.querySelector('h2 a span[title], h2 span[title], a.jcs-JobTitle, h2') || null;
+          const title = (
+            titleEl?.getAttribute?.('title') ||
+            titleEl?.textContent ||
+            ''
+          )
+            .replace(/\s+/g, ' ')
+            .trim();
+          if (!title || title.length < 3) continue;
+          const compEl = card.querySelector(
+            '[data-testid="company-name"], .companyName, .company_location [data-testid="company-name"]',
+          );
+          const locEl = card.querySelector(
+            '[data-testid="text-location"], .companyLocation',
+          );
+          const comp = (compEl?.textContent || 'Hiring Employer').replace(/\s+/g, ' ').trim();
+          const loc = (locEl?.textContent || 'United Kingdom').replace(/\s+/g, ' ').trim();
+          const cardSnippet = (card.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+          const isActivePaneMatch =
+            activeVjk === jk ||
+            card.classList.contains('vjs-highlight') ||
+            Boolean(card.querySelector('[aria-pressed="true"]')) ||
+            (!activeVjk &&
+              paneTitle &&
+              normStr(paneTitle) === normStr(title) &&
+              (!paneComp || normStr(paneComp) === normStr(comp)));
+          const fullDesc =
+            isActivePaneMatch && paneDesc.length >= 90
+              ? paneDesc.slice(0, 5500)
+              : `${title} at ${comp} (${loc}). ${cardSnippet}`;
+          seenUrls.add(jobUrl);
+          harvested.push({
+            job_id: `indeed-${jk}`,
+            job_title: title,
+            company_name: comp,
+            location: loc,
+            work_mode: /\bhybrid\b/i.test(loc + ' ' + cardSnippet)
+              ? 'Hybrid'
+              : /\bremote\b/i.test(loc + ' ' + cardSnippet)
+                ? 'Remote'
+                : '',
+            ats_platform: 'Indeed',
+            source_board: 'Indeed',
+            posted_at: 'Live on Indeed',
+            posted_iso: new Date().toISOString(),
+            job_url: jobUrl,
+            easy_apply: false,
+            description: fullDesc,
+            job_description: fullDesc,
+          });
+        }
+      }
+
+      // 2. Universal anchor & card harvester across Reed.co.uk, CV-Library, Totaljobs, Corporate /careers, ATS roots & Google X-Ray!
+      const anchors = Array.from(document.querySelectorAll('a[href]')).slice(0, 380);
       for (const a of anchors) {
-        if (harvested.length >= 40) break;
+        if (harvested.length >= 45) break;
         const verifiedUrl = isSpecificJobLinkForHarvest(a.getAttribute('href') || '');
-        if (!verifiedUrl || seenUrls.has(verifiedUrl)) continue;
+        if (!verifiedUrl || verifiedUrl === selfUrl || seenUrls.has(verifiedUrl)) continue;
 
         const rawLines = String(a.innerText || a.textContent || '')
           .split(/\r?\n/)
           .map((s) => s.replace(/\s+/g, ' ').trim())
           .filter(Boolean);
         const h3 = a.querySelector('h1, h2, h3, h4');
-        const candidateTitle = (h3?.textContent || rawLines[0] || '').replace(/\s+/g, ' ').trim();
+        const candidateTitle = (
+          a.getAttribute('title') ||
+          h3?.textContent ||
+          rawLines[0] ||
+          ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
         if (
           candidateTitle.length < 4 ||
           candidateTitle.length > 110 ||
@@ -1372,19 +1520,40 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         }
         seenUrls.add(verifiedUrl);
         const uObj = new URL(verifiedUrl);
-        const plat = detectKnownAtsFromHost(uObj.hostname.toLowerCase()) || 'Company Website';
+        const uHost = uObj.hostname.toLowerCase();
+        const boardPlat = detectKnownJobBoardFromHost(uHost);
+        const plat = boardPlat || detectKnownAtsFromHost(uHost) || 'Company Website';
         const seg0 = uObj.pathname.split('/').filter(Boolean)[0] || '';
+
+        const cardContainer = a.closest('article, li, [data-qa*="job-card"], .job-card') || a.parentElement;
+        const cardCompanyEl = cardContainer?.querySelector?.(
+          '[data-qa*="company"], [data-qa*="posted-by"] a, .gtmJobListingPostedBy, [data-testid="company-name"], .companyName',
+        );
+        const cardLocEl = cardContainer?.querySelector?.(
+          '[data-qa*="location"], [data-testid="text-location"], .job-metadata__item--location',
+        );
+        const cardText = (cardContainer?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 520);
+
         const inferredComp =
+          (cardCompanyEl?.textContent || '').replace(/\s+/g, ' ').trim() ||
           pageCompany ||
-          (plat !== 'Company Website' && seg0 && seg0.toLowerCase() !== 'j'
+          (!boardPlat && plat !== 'Company Website' && seg0 && seg0.toLowerCase() !== 'j'
             ? seg0.charAt(0).toUpperCase() + seg0.slice(1)
-            : uObj.hostname.replace(/^(?:www|careers|jobs)\./i, '').split('.')[0]);
+            : boardPlat
+              ? 'Hiring Employer'
+              : uHost.replace(/^(?:www|careers|jobs)\./i, '').split('.')[0]);
         const locLine =
+          (cardLocEl?.textContent || '').replace(/\s+/g, ' ').trim() ||
           rawLines.find((ln) =>
             /\b(?:london|united kingdom|uk|remote|hybrid|manchester|bristol|edinburgh|cambridge|dublin|new york)\b/i.test(
               ln,
             ),
-          ) || '';
+          ) ||
+          '';
+
+        const descVal = cardText
+          ? `${candidateTitle} at ${inferredComp || 'Company'} (${locLine || 'United Kingdom'}). ${cardText}`
+          : `${candidateTitle} at ${inferredComp || 'Company'} (${locLine || 'Direct Career Page'}). Direct portal: ${verifiedUrl}`;
 
         harvested.push({
           job_id: `company-idx-${Math.abs(
@@ -1393,17 +1562,19 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           job_title: candidateTitle.replace(/\s+[|-]\s+.*$/, '').trim() || candidateTitle,
           company_name: inferredComp || 'Target Company',
           location: locLine || 'United Kingdom',
-          work_mode: /\bhybrid\b/i.test(locLine)
+          work_mode: /\bhybrid\b/i.test(locLine + ' ' + cardText)
             ? 'Hybrid'
-            : /\bremote\b/i.test(locLine)
+            : /\bremote\b/i.test(locLine + ' ' + cardText)
               ? 'Remote'
               : '',
           ats_platform: plat,
-          posted_at: `Live ${plat}`,
+          source_board: boardPlat || undefined,
+          posted_at: `Live on ${plat}`,
           posted_iso: new Date().toISOString(),
           job_url: verifiedUrl,
           easy_apply: false,
-          description: `${candidateTitle} at ${inferredComp || 'Company'} (${locLine || 'Direct Company Career Page'}). Direct portal: ${verifiedUrl}`,
+          description: descVal,
+          job_description: descVal,
         });
       }
 
@@ -1418,16 +1589,27 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       for (const p of prev) {
         if (p?.job_url) existingByUrl.set(cleanPageUrl(p.job_url), p);
       }
-      let added = 0;
+      let changed = false;
       const merged = [...prev];
       for (const h of harvested) {
-        if (!existingByUrl.has(h.job_url)) {
+        const cleanKey = cleanPageUrl(h.job_url);
+        const existingItem = existingByUrl.get(cleanKey);
+        if (!existingItem) {
           merged.unshift(h);
-          existingByUrl.set(h.job_url, h);
-          added += 1;
+          existingByUrl.set(cleanKey, h);
+          changed = true;
+        } else if (
+          String(h.description || '').length > String(existingItem.description || '').length + 25
+        ) {
+          const idx = merged.findIndex((m) => cleanPageUrl(m?.job_url) === cleanKey);
+          if (idx !== -1) {
+            merged[idx] = { ...existingItem, ...h };
+            existingByUrl.set(cleanKey, merged[idx]);
+            changed = true;
+          }
         }
       }
-      if (added > 0) {
+      if (changed) {
         chrome.storage.local.set({ rolecraftLiveCompanyPosts: merged.slice(0, 180) });
       }
     } catch {

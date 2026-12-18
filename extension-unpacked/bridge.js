@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '1.7.3';
+  const EXT_VERSION = '1.7.4';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
   const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
   const LIVE_COMPANY_POSTS_KEY = 'rolecraft.live_company_posts.v1';
@@ -70,6 +70,31 @@
         }
       }
       chrome.storage.local.set(updates);
+
+      // Bi-directional merge of live company & job-board posts so LinkedIn content.js can cross-match Original Company Websites!
+      const rawLocalCo = window.localStorage.getItem(LIVE_COMPANY_POSTS_KEY);
+      if (rawLocalCo) {
+        const localCoList = JSON.parse(rawLocalCo);
+        if (Array.isArray(localCoList) && localCoList.length > 0) {
+          chrome.storage.local.get(['rolecraftLiveCompanyPosts'], (res) => {
+            if (chrome.runtime.lastError) return;
+            const extList = Array.isArray(res?.rolecraftLiveCompanyPosts)
+              ? res.rolecraftLiveCompanyPosts
+              : [];
+            const seen = new Set();
+            const merged = [];
+            for (const p of [...extList, ...localCoList]) {
+              const k = normalizeJobUrlKey(p?.job_url) || String(p?.job_id || '').trim();
+              if (!k || seen.has(k)) continue;
+              seen.add(k);
+              merged.push(p);
+            }
+            if (merged.length > extList.length) {
+              chrome.storage.local.set({ rolecraftLiveCompanyPosts: merged.slice(0, 220) });
+            }
+          });
+        }
+      }
     } catch {
       // Ignore storage parse errors
     }
@@ -120,15 +145,32 @@
             } catch {
               existingCo = [];
             }
-            const seenCo = new Set();
-            const mergedCo = [];
+            const existingLenByKey = new Map();
+            for (const ep of Array.isArray(existingCo) ? existingCo : []) {
+              const ek = normalizeJobUrlKey(ep?.job_url) || String(ep?.job_id || '').trim();
+              if (ek) existingLenByKey.set(ek, String(ep?.description || ep?.job_description || '').length);
+            }
+            const byKey = new Map();
+            let descriptionUpgraded = false;
             for (const p of [...companyPosts, ...(Array.isArray(existingCo) ? existingCo : [])]) {
               const k = normalizeJobUrlKey(p?.job_url) || String(p?.job_id || '').trim();
-              if (!k || seenCo.has(k)) continue;
-              seenCo.add(k);
-              mergedCo.push(p);
+              if (!k) continue;
+              const pLen = String(p?.description || p?.job_description || '').length;
+              const prevEntry = byKey.get(k);
+              if (!prevEntry) {
+                byKey.set(k, p);
+                if (existingLenByKey.has(k) && pLen > (existingLenByKey.get(k) || 0) + 20) {
+                  descriptionUpgraded = true;
+                }
+              } else {
+                const prevLen = String(prevEntry?.description || prevEntry?.job_description || '').length;
+                if (pLen > prevLen) {
+                  byKey.set(k, p);
+                }
+              }
             }
-            if (mergedCo.length !== existingCo.length) {
+            const mergedCo = Array.from(byKey.values());
+            if (mergedCo.length !== existingCo.length || descriptionUpgraded) {
               window.localStorage.setItem(
                 LIVE_COMPANY_POSTS_KEY,
                 JSON.stringify(mergedCo.slice(0, 200)),

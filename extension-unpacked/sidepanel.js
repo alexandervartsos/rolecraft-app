@@ -1,9 +1,9 @@
-// RoleCraft Companion v1.7.3 — Native ATS Easy-Apply Bypass, Batch Auto-Apply Queue, FIFO Freshness & Ghost-Job Radar, 48h Referral Lock & HM Pitch Kit, Honest ATS Scoring & AI Form Agent
+// RoleCraft Companion v1.7.4 — Multi-Board Discovery (Indeed, Reed, Company Sites, LinkedIn), Original Company Website Resolver, Batch Auto-Apply & AI Form Agent
 // Zero browser disk-download API calls, zero disk PDF clutter, zero Adobe popups, strict LinkedIn /jobs boundary,
 // and strict anti-CAPTCHA compliance (pauses immediately whenever human verification is detected).
 
 (() => {
-  const EXT_VERSION = '1.7.3';
+  const EXT_VERSION = '1.7.4';
   const STUDIO_LIVE_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const MAX_WIZARD_STEPS = 10;
