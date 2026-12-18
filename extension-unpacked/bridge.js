@@ -1,5 +1,5 @@
 (() => {
-  const EXT_VERSION = '1.7.1';
+  const EXT_VERSION = '1.7.2';
   const VAULT_KEY = 'rolecraft.browser_engine.vault.v2';
   const LIVE_POSTS_KEY = 'rolecraft.live_linkedin_posts.v1';
   const LIVE_COMPANY_POSTS_KEY = 'rolecraft.live_company_posts.v1';
@@ -85,27 +85,60 @@
             ? res.rolecraftLiveLinkedInPosts
             : [];
           if (livePosts.length > 0) {
-            window.localStorage.setItem(LIVE_POSTS_KEY, JSON.stringify(livePosts.slice(0, 200)));
-            window.dispatchEvent(
-              new CustomEvent('ROLECRAFT_LIVE_POSTS_SYNCED', {
-                detail: { count: livePosts.length },
-              }),
-            );
+            let existingLi = [];
+            try {
+              existingLi = JSON.parse(window.localStorage.getItem(LIVE_POSTS_KEY) || '[]') || [];
+            } catch {
+              existingLi = [];
+            }
+            const seenLi = new Set();
+            const mergedLi = [];
+            for (const p of [...livePosts, ...(Array.isArray(existingLi) ? existingLi : [])]) {
+              const k = String(p?.job_id || p?.job_url || '').trim();
+              if (!k || seenLi.has(k)) continue;
+              seenLi.add(k);
+              mergedLi.push(p);
+            }
+            if (mergedLi.length !== existingLi.length) {
+              window.localStorage.setItem(LIVE_POSTS_KEY, JSON.stringify(mergedLi.slice(0, 200)));
+              window.dispatchEvent(
+                new CustomEvent('ROLECRAFT_LIVE_POSTS_SYNCED', {
+                  detail: { count: mergedLi.length },
+                }),
+              );
+            }
           }
 
           const companyPosts = Array.isArray(res?.rolecraftLiveCompanyPosts)
             ? res.rolecraftLiveCompanyPosts
             : [];
           if (companyPosts.length > 0) {
-            window.localStorage.setItem(
-              LIVE_COMPANY_POSTS_KEY,
-              JSON.stringify(companyPosts.slice(0, 200)),
-            );
-            window.dispatchEvent(
-              new CustomEvent('ROLECRAFT_COMPANY_POSTS_SYNCED', {
-                detail: { count: companyPosts.length },
-              }),
-            );
+            let existingCo = [];
+            try {
+              existingCo =
+                JSON.parse(window.localStorage.getItem(LIVE_COMPANY_POSTS_KEY) || '[]') || [];
+            } catch {
+              existingCo = [];
+            }
+            const seenCo = new Set();
+            const mergedCo = [];
+            for (const p of [...companyPosts, ...(Array.isArray(existingCo) ? existingCo : [])]) {
+              const k = normalizeJobUrlKey(p?.job_url) || String(p?.job_id || '').trim();
+              if (!k || seenCo.has(k)) continue;
+              seenCo.add(k);
+              mergedCo.push(p);
+            }
+            if (mergedCo.length !== existingCo.length) {
+              window.localStorage.setItem(
+                LIVE_COMPANY_POSTS_KEY,
+                JSON.stringify(mergedCo.slice(0, 200)),
+              );
+              window.dispatchEvent(
+                new CustomEvent('ROLECRAFT_COMPANY_POSTS_SYNCED', {
+                  detail: { count: mergedCo.length },
+                }),
+              );
+            }
           }
         },
       );
@@ -256,6 +289,16 @@
         if (changes.rolecraftSyncedApplications) {
           syncApplicationsFromExtensionStorage();
         }
+        if (changes.rolecraftBatchLastOutcome?.newValue) {
+          syncApplicationsFromExtensionStorage();
+          window.postMessage(
+            {
+              type: 'ROLECRAFT_BATCH_ROLE_OUTCOME',
+              outcome: changes.rolecraftBatchLastOutcome.newValue,
+            },
+            '*',
+          );
+        }
         if (changes.rolecraftLiveLinkedInPosts || changes.rolecraftLiveCompanyPosts) {
           syncLivePostsFromExtensionStorage();
         }
@@ -302,6 +345,89 @@
             },
             '*',
           );
+        });
+        return;
+      }
+
+      if (msg.type === 'ROLECRAFT_BATCH_STAGE_AND_OPEN' && msg.payload) {
+        const payload = {
+          ...msg.payload,
+          batchAutoApply: true,
+          stagedAt: Date.now(),
+        };
+        const isCompanySite =
+          payload.mode === 'company_site' ||
+          (payload.job_url && !/(?:^|\.)linkedin\.com/i.test(String(payload.job_url)));
+
+        const activeBatchReq = {
+          requestId: payload.requestId || '',
+          savedApplicationId: payload.saved_application_id || '',
+          jobUrl: payload.job_url || '',
+          jobTitle: payload.job_title || '',
+          companyName: payload.company_name || '',
+          startedAt: Date.now(),
+        };
+
+        const storageUpdate = isCompanySite
+          ? {
+              rolecraftPendingCompanyDraft: payload,
+              rolecraftLatestDraft: payload,
+              rolecraftActiveBatchRequest: activeBatchReq,
+            }
+          : {
+              rolecraftPendingDraft: payload,
+              rolecraftLatestDraft: payload,
+              rolecraftActiveBatchRequest: activeBatchReq,
+            };
+
+        chrome.storage.local.set(storageUpdate, () => {
+          if (chrome.runtime.lastError) {
+            window.postMessage(
+              {
+                type: 'ROLECRAFT_BATCH_LAUNCH_ACK',
+                requestId: payload.requestId || '',
+                version: EXT_VERSION,
+                ok: false,
+                tabId: null,
+                error: chrome.runtime.lastError.message,
+              },
+              '*',
+            );
+            return;
+          }
+          chrome.runtime.sendMessage(
+            {
+              action: 'ROLECRAFT_BATCH_LAUNCH_TAB',
+              targetUrl: msg.targetUrl || payload.job_url,
+              previousTabId: msg.previousTabId || null,
+              requestId: payload.requestId || '',
+            },
+            (resp) => {
+              window.postMessage(
+                {
+                  type: 'ROLECRAFT_BATCH_LAUNCH_ACK',
+                  requestId: payload.requestId || '',
+                  version: EXT_VERSION,
+                  ok: Boolean(resp?.ok),
+                  tabId: resp?.tabId || null,
+                  error: resp?.error || chrome.runtime.lastError?.message || null,
+                },
+                '*',
+              );
+            },
+          );
+        });
+        return;
+      }
+
+      if (msg.type === 'ROLECRAFT_BATCH_CLEANUP') {
+        chrome.storage.local.remove('rolecraftActiveBatchRequest', () => {
+          if (msg.closeTabId) {
+            chrome.runtime.sendMessage({
+              action: 'ROLECRAFT_BATCH_CLOSE_TAB',
+              tabId: msg.closeTabId,
+            });
+          }
         });
         return;
       }

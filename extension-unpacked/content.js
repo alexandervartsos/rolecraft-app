@@ -27,7 +27,7 @@
   let referralHoldsMap = {};
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.7.1 (Native ATS Router, Referral Lock & Rust Engine): click 🎯 Native ATS, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
+    'Mission Control v1.7.2 (Native ATS Router, Referral Lock & Rust Engine): click 🎯 Native ATS, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
   const WITHOUT_SPONSORSHIP_CLAUSE_RE =
     /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
   const VISA_SPONSORSHIP_NO_Q_RE =
@@ -53,6 +53,36 @@
   let lastPdfHeaderVerified = false;
   let autoOpenArmed = false;
   let autoOpenAttempts = 0;
+  let noEasyApplyChecks = 0;
+
+  async function reportBatchOutcomeIfActive(status, extra = {}) {
+    try {
+      const st = await new Promise((resolve) =>
+        chrome.storage.local.get(['rolecraftActiveBatchRequest'], resolve),
+      );
+      const req = st?.rolecraftActiveBatchRequest;
+      if (!req?.requestId || Date.now() - Number(req.startedAt || 0) > 4 * 60 * 1000) {
+        return;
+      }
+      await new Promise((resolve) =>
+        chrome.storage.local.set(
+          {
+            rolecraftBatchLastOutcome: {
+              requestId: req.requestId,
+              savedApplicationId: req.savedApplicationId || '',
+              status,
+              jobUrl: window.location.href,
+              ...extra,
+              completedAt: Date.now(),
+            },
+          },
+          resolve,
+        ),
+      );
+    } catch {
+      // Non-blocking
+    }
+  }
   let autoAdvanceAttempts = 0;
   let postResumeAdvanceAttempts = 0;
   let attachInFlight = false;
@@ -2610,8 +2640,9 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         submitted_at: nowIso,
       };
 
+      const existingSavedId = String(pkg.saved_application_id || '').trim();
       const trackedRecord = {
-        id: jobId ? `app-linkedin-${jobId}` : `app-linkedin-${Date.now()}`,
+        id: existingSavedId || (jobId ? `app-linkedin-${jobId}` : `app-linkedin-${Date.now()}`),
         profile_id: profile?.id || 'prof-primary-master',
         profile_name: profile?.name || profile?.full_name || 'Primary Master CV',
         job_title: jobTitle,
@@ -2665,7 +2696,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.7.1 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.7.2 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -2690,7 +2721,8 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       const existingIdx = prevList.findIndex(
         (a) =>
           a &&
-          (a.id === trackedRecord.id ||
+          ((existingSavedId && a.id === existingSavedId) ||
+            a.id === trackedRecord.id ||
             (jobId && String(a.job_url || '').includes(jobId)) ||
             (normStr(a.company_name) === normStr(companyName) &&
               normStr(a.job_title) === normStr(jobTitle))),
@@ -2700,6 +2732,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         nextList[existingIdx] = {
           ...nextList[existingIdx],
           ...trackedRecord,
+          id: existingSavedId || nextList[existingIdx].id || trackedRecord.id,
           created_at: nextList[existingIdx].created_at || nowIso,
         };
       } else {
@@ -2712,14 +2745,29 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
 
       // Sync verified delivery receipt to local Rust desktop SQLite Tracker when connected
       if (latestLicenseGateState?.baseUrl) {
-        callLocalDaemonRpc('/api/applications', {
+        const rpcPath = existingSavedId
+          ? `/api/applications/${encodeURIComponent(existingSavedId)}`
+          : '/api/applications';
+        const rpcMethod = existingSavedId ? 'PUT' : 'POST';
+        callLocalDaemonRpc(rpcPath, {
           baseUrl: latestLicenseGateState.baseUrl,
-          method: 'POST',
+          method: rpcMethod,
           headers: { 'Content-Type': 'application/json' },
           body: trackedRecord,
           timeoutMs: 3000,
         }).catch(() => {});
       }
+
+      await reportBatchOutcomeIfActive('applied', {
+        deliveryVerified: true,
+        confirmationSignal: deliveryReceipt.confirmation_signal,
+        pdfFilename: deliveryReceipt.cv_filename_sent,
+        cvByteSize: deliveryReceipt.cv_byte_size,
+        coverLetterSent: deliveryReceipt.cover_letter_sent,
+        coverLetterFilename: deliveryReceipt.cover_letter_filename,
+        atsPlatform: 'LinkedIn Easy Apply',
+        screeningQuestionsAnswered: deliveryReceipt.screening_questions_answered,
+      });
     } catch {
       // Non-blocking tracker sync
     }
@@ -2889,13 +2937,81 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
       statusTone = '';
       statusText = `Paused before Submit — answer LinkedIn's required field (${res.errorText || 'check modal'}), then RoleCraft will finish submitting "${shownName}"!`;
       renderWidget();
+      void reportBatchOutcomeIfActive('needs_review', {
+        reason: `Required LinkedIn modal field needs input (${res.errorText || 'check modal'})`,
+        pdfFilename: shownName,
+      });
       return;
+    }
+
+    if (res.state === 'no_modal' && autoOpenArmed) {
+      if (res.hasEasyApplyButton) {
+        noEasyApplyChecks = 0;
+      } else {
+        noEasyApplyChecks += 1;
+        if (noEasyApplyChecks >= 2) {
+          const extApplyBtn = findExternalCompanyApplyButtonLocal();
+          if (extApplyBtn || scrapedJobCache?.has_external_apply_button) {
+            autoOpenArmed = false;
+            noEasyApplyChecks = 0;
+            statusTone = 'ok';
+            statusText = `External ATS posting detected — clicking Apply ↗ & handing "${shownName}" off to Company Career Auto-Pilot…`;
+            renderWidget();
+            void (async () => {
+              await new Promise((resolve) =>
+                chrome.storage.local.set(
+                  {
+                    rolecraftPendingCompanyDraft: {
+                      ...pkg,
+                      mode: 'company_site',
+                      launchedFromLinkedInApply: true,
+                      autoSubmitOnCompanySite: Boolean(autoSubmitEnabled),
+                      stagedAt: Date.now(),
+                    },
+                  },
+                  resolve,
+                ),
+              );
+              let clicked = false;
+              try {
+                const extResp = await chrome.runtime.sendMessage({
+                  action: 'ROLECRAFT_CLICK_EXTERNAL_APPLY',
+                });
+                clicked = Boolean(extResp?.ok && extResp.clicked);
+              } catch {
+                clicked = false;
+              }
+              if (!clicked && extApplyBtn) {
+                extApplyBtn.click();
+                clicked = true;
+              }
+              if (!clicked) {
+                await reportBatchOutcomeIfActive('needs_review', {
+                  reason: 'Click LinkedIn Apply ↗ button in open tab to open employer ATS',
+                  pdfFilename: shownName,
+                });
+              }
+            })();
+            return;
+          }
+          if (noEasyApplyChecks >= 5) {
+            autoOpenArmed = false;
+            noEasyApplyChecks = 0;
+            void reportBatchOutcomeIfActive('needs_review', {
+              reason: 'No active Easy Apply button on LinkedIn posting (role may be closed, already applied, or require sign-in)',
+              pdfFilename: shownName,
+            });
+            return;
+          }
+        }
+      }
     }
 
     if (res.state === 'attached' || res.state === 'already_attached') {
       pdfAttachedSignature = sig;
       autoOpenArmed = false;
       autoOpenAttempts = 0;
+      noEasyApplyChecks = 0;
       autoAdvanceAttempts = 0;
       chrome.storage.local.remove('rolecraftPendingDraft');
       statusTone = 'ok';
@@ -2907,6 +3023,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     }
 
     if (res.state === 'clicked_easy_apply') {
+      noEasyApplyChecks = 0;
       autoOpenAttempts += 1;
       if (autoOpenAttempts >= 4) {
         autoOpenArmed = false;
@@ -4259,7 +4376,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.7.1 · Licensed Engine</span>
+            <span>RoleCraft Auto-Pilot v1.7.2 · Licensed Engine</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>

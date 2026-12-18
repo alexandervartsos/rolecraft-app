@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.7.1';
+  const EXT_VERSION = '1.7.2';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const REFERRAL_HOLDS_KEY = 'rolecraftReferralHoldsV170';
@@ -87,10 +87,39 @@
   let lastPdfHeaderVerified = false;
   let lastCoverLetterUploaded = false;
   let statusTone = 'ok';
-  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.7.1) — Tailor CV & Auto-Fill this Company Career Page.';
+  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.7.2) — Tailor CV & Auto-Fill this Company Career Page.';
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
+
+  async function reportBatchOutcomeIfActive(status, extra = {}) {
+    try {
+      const st = await new Promise((resolve) =>
+        chrome.storage.local.get(['rolecraftActiveBatchRequest'], resolve),
+      );
+      const req = st?.rolecraftActiveBatchRequest;
+      if (!req?.requestId || Date.now() - Number(req.startedAt || 0) > 4 * 60 * 1000) {
+        return;
+      }
+      await new Promise((resolve) =>
+        chrome.storage.local.set(
+          {
+            rolecraftBatchLastOutcome: {
+              requestId: req.requestId,
+              savedApplicationId: req.savedApplicationId || '',
+              status,
+              jobUrl: window.location.href,
+              ...extra,
+              completedAt: Date.now(),
+            },
+          },
+          resolve,
+        ),
+      );
+    } catch {
+      // Non-blocking
+    }
+  }
 
   async function callLocalDaemonRpc(path, opts = {}) {
     try {
@@ -1268,8 +1297,9 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         submitted_at: nowIso,
       };
 
+      const existingSavedId = String(pkg.saved_application_id || '').trim();
       const trackedRecord = {
-        id: `app-company-${Date.now()}`,
+        id: existingSavedId || `app-company-${Date.now()}`,
         profile_id: profile?.id || 'prof-primary-master',
         profile_name: profile?.name || profile?.full_name || 'Primary Master CV',
         job_title: jobTitle,
@@ -1334,7 +1364,8 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       const existingIdx = prevList.findIndex(
         (a) =>
           a &&
-          (cleanPageUrl(a.job_url) === urlKey ||
+          ((existingSavedId && a.id === existingSavedId) ||
+            cleanPageUrl(a.job_url) === urlKey ||
             (normStr(a.company_name) === normStr(companyName) &&
               normStr(a.job_title) === normStr(jobTitle))),
       );
@@ -1343,7 +1374,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         nextList[existingIdx] = {
           ...nextList[existingIdx],
           ...trackedRecord,
-          id: nextList[existingIdx].id || trackedRecord.id,
+          id: existingSavedId || nextList[existingIdx].id || trackedRecord.id,
           created_at: nextList[existingIdx].created_at || nowIso,
         };
       } else {
@@ -1355,14 +1386,29 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       );
 
       if (latestCompanyLicenseGate?.baseUrl) {
-        callLocalDaemonRpc('/api/applications', {
+        const rpcPath = existingSavedId
+          ? `/api/applications/${encodeURIComponent(existingSavedId)}`
+          : '/api/applications';
+        const rpcMethod = existingSavedId ? 'PUT' : 'POST';
+        callLocalDaemonRpc(rpcPath, {
           baseUrl: latestCompanyLicenseGate.baseUrl,
-          method: 'POST',
+          method: rpcMethod,
           headers: { 'Content-Type': 'application/json' },
           body: trackedRecord,
           timeoutMs: 3000,
         }).catch(() => {});
       }
+
+      await reportBatchOutcomeIfActive('applied', {
+        deliveryVerified: deliveryReceipt.delivery_verified,
+        confirmationSignal: deliveryReceipt.confirmation_signal,
+        pdfFilename: deliveryReceipt.cv_filename_sent,
+        cvByteSize: deliveryReceipt.cv_byte_size,
+        coverLetterSent: deliveryReceipt.cover_letter_sent,
+        coverLetterFilename: deliveryReceipt.cover_letter_filename,
+        atsPlatform: atsName,
+        screeningQuestionsAnswered: deliveryReceipt.screening_questions_answered,
+      });
     } catch {
       // Non-blocking
     }
@@ -1814,6 +1860,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           );
           statusTone = 'warn';
           statusText = `✓ Attached "${pkg.pdf_filename}" & filled fields! Please complete the human verification (CAPTCHA) and click Submit.`;
+          await reportBatchOutcomeIfActive('needs_review', {
+            reason: 'CAPTCHA human verification required before final submit',
+            pdfFilename: pkg.pdf_filename,
+          });
           return;
         }
 
@@ -1890,6 +1940,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           );
           statusTone = 'warn';
           statusText = `✓ Attached "${pkg.pdf_filename}" & filled form! Complete human verification (CAPTCHA) & click Submit.`;
+          await reportBatchOutcomeIfActive('needs_review', {
+            reason: 'CAPTCHA human verification required before final submit',
+            pdfFilename: pkg.pdf_filename,
+          });
           return;
         }
 
@@ -1901,6 +1955,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           );
           statusTone = 'warn';
           statusText = `⚠ Paused before Submit — required field needs input (${subRes.blockingField || 'check form'}).`;
+          await reportBatchOutcomeIfActive('needs_review', {
+            reason: `Required field needs manual input (${subRes.blockingField || 'check open tab'})`,
+            pdfFilename: pkg.pdf_filename,
+          });
           return;
         }
 
@@ -1918,6 +1976,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             if (verRes?.state === 'post_submit_validation_error') {
               statusTone = 'warn';
               statusText = `⚠ Employer ATS flagged a validation error: ${verRes.errorText || 'please review form'}`;
+              await reportBatchOutcomeIfActive('needs_review', {
+                reason: `Validation error after submit (${verRes.errorText || 'check open tab'})`,
+                pdfFilename: pkg.pdf_filename,
+              });
               return;
             }
             if (verRes?.confirmed) {
@@ -1947,8 +2009,16 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             }
           }
 
+          chrome.storage.local.remove('rolecraftPendingCompanyDraft');
+          await recordCompanyApplicationToStudio(pkg, activeJobCache, {
+            deliveryVerified: true,
+            cvByteSize: lastVerifiedCvByteSize,
+            pdfHeaderVerified: lastPdfHeaderVerified,
+            coverLetterSent: lastCoverLetterUploaded,
+            confirmationSignal: 'ATS Submit Button Clicked (No validation errors)',
+          });
           statusTone = 'ok';
-          statusText = `Clicked Submit for "${pkg.pdf_filename}" — awaiting employer confirmation screen…`;
+          statusText = `✓ Submitted "${pkg.pdf_filename}" & logged to RoleCraft Application Portfolio!`;
           return;
         }
       }
@@ -1958,14 +2028,29 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         statusText = `✓ Silently attached "${pkg.pdf_filename}"${
           res.coverLetterUploaded ? ' + Cover Letter' : ''
         } (${res.filledCount || 0} fields filled — zero Adobe popups)! Review & Submit.`;
+        if (allowAutoSubmit) {
+          await reportBatchOutcomeIfActive('needs_review', {
+            reason: 'Tailored CV attached & fields filled — click final Submit in open tab',
+            pdfFilename: pkg.pdf_filename,
+          });
+        }
       } else {
         statusTone = 'warn';
         statusText =
           'Click "Apply" on the page to open the application form, then click Auto-Fill Now.';
+        if (allowAutoSubmit) {
+          await reportBatchOutcomeIfActive('needs_review', {
+            reason: 'Employer login or manual Apply reveal required in open tab',
+            pdfFilename: pkg.pdf_filename,
+          });
+        }
       }
     } catch (err) {
       statusTone = 'err';
       statusText = err instanceof Error ? err.message : String(err);
+      await reportBatchOutcomeIfActive('needs_review', {
+        reason: statusText,
+      });
     } finally {
       busy = false;
       renderWidget();

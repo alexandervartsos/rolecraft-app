@@ -3895,6 +3895,61 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.action === 'ROLECRAFT_BATCH_LAUNCH_TAB') {
+    (async () => {
+      try {
+        const targetUrl = String(msg?.targetUrl || '').trim();
+        if (!/^https?:\/\//i.test(targetUrl)) {
+          sendResponse({ ok: false, error: 'Invalid batch target URL' });
+          return;
+        }
+        if (isDisallowedLinkedInUrl(targetUrl)) {
+          sendResponse({ ok: false, error: 'LinkedIn non-jobs surfaces are strictly excluded' });
+          return;
+        }
+        const prevTabId = Number(msg?.previousTabId || 0);
+        if (prevTabId > 0) {
+          try {
+            const existing = await chrome.tabs.get(prevTabId);
+            if (existing?.id) {
+              const updated = await chrome.tabs.update(existing.id, {
+                url: targetUrl,
+                active: true,
+              });
+              sendResponse({ ok: true, tabId: updated?.id || existing.id, reused: true });
+              return;
+            }
+          } catch {
+            // Previous worker tab was closed by user; open a fresh worker tab below
+          }
+        }
+        const created = await chrome.tabs.create({
+          url: targetUrl,
+          active: true,
+        });
+        sendResponse({ ok: true, tabId: created?.id || null, reused: false });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.action === 'ROLECRAFT_BATCH_CLOSE_TAB') {
+    (async () => {
+      try {
+        const closeId = Number(msg?.tabId || 0);
+        if (closeId > 0) {
+          await chrome.tabs.remove(closeId).catch(() => {});
+        }
+        sendResponse({ ok: true });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
   const explicitTabId = Number(msg?.tabId || 0);
   const tabId = explicitTabId > 0 ? explicitTabId : sender?.tab?.id;
   if (!tabId) {
