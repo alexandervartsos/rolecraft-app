@@ -1327,7 +1327,9 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           : null;
       }
       if (host.includes('glassdoor.')) {
-        return /\/job-listing\//i.test(path) ? cleanPageUrl(u.toString()) : null;
+        return /\/job-listing\//i.test(path) || /[?&]jobListingId=\d{6,15}\b/i.test(u.search)
+          ? cleanPageUrl(u.toString())
+          : null;
       }
       if (host.includes('greenhouse.io') || /[?&]gh_jid=\d{5,15}\b/i.test(u.search)) {
         return /\/jobs\/\d{5,15}\b/i.test(path) || /[?&]gh_jid=\d{5,15}\b/i.test(u.search)
@@ -1482,6 +1484,70 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             posted_at: 'Live on Indeed',
             posted_iso: new Date().toISOString(),
             job_url: jobUrl,
+            easy_apply: false,
+            description: fullDesc,
+            job_description: fullDesc,
+          });
+        }
+      }
+
+      // 1b. Dedicated structured card harvester for Glassdoor ([data-test="jobListing"] + split-pane description)!
+      if (activeJobBoard === 'Glassdoor') {
+        const gdCards = Array.from(
+          document.querySelectorAll('[data-test="jobListing"], li[data-jobid]'),
+        ).slice(0, 30);
+        const gdPaneDesc = (
+          document.querySelector(
+            '[data-test="jobDescriptionContent"], .JobDetails_jobDescription__uW_fK, [class*="JobDetails_jobDescription"]',
+          )?.innerText || ''
+        ).trim();
+        const gdPaneTitle = (
+          document.querySelector(
+            '[data-test="job-title"], h1[id*="jd-job-title"], [class*="JobDetails_jobTitle"]',
+          )?.textContent || ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim();
+        for (const card of gdCards) {
+          const linkEl = card.querySelector('a[data-test="job-title"], a[href*="job-listing"], a[href*="jobListingId="]');
+          const verifiedUrl = linkEl ? isSpecificJobLinkForHarvest(linkEl.getAttribute('href') || '') : null;
+          if (!verifiedUrl || seenUrls.has(verifiedUrl)) continue;
+          const title = (linkEl?.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!title || title.length < 3) continue;
+          const compEl = card.querySelector(
+            '[data-test="emp-name"], [class*="EmployerProfile_compactEmployerName"]',
+          );
+          const locEl = card.querySelector(
+            '[data-test="emp-location"], [class*="JobCard_location"]',
+          );
+          const comp = (compEl?.textContent || 'Hiring Employer').replace(/\s+/g, ' ').trim();
+          const loc = (locEl?.textContent || 'United Kingdom').replace(/\s+/g, ' ').trim();
+          const cardSnippet = (card.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+          const isPaneMatch =
+            card.getAttribute('data-selected') === 'true' ||
+            (gdPaneTitle && normStr(gdPaneTitle) === normStr(title));
+          const fullDesc =
+            isPaneMatch && gdPaneDesc.length >= 90
+              ? gdPaneDesc.slice(0, 5500)
+              : `${title} at ${comp} (${loc}). ${cardSnippet}`;
+          seenUrls.add(verifiedUrl);
+          harvested.push({
+            job_id: `glassdoor-${Math.abs(
+              Array.from(verifiedUrl).reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 17),
+            )}`,
+            job_title: title,
+            company_name: comp,
+            location: loc,
+            work_mode: /\bhybrid\b/i.test(loc + ' ' + cardSnippet)
+              ? 'Hybrid'
+              : /\bremote\b/i.test(loc + ' ' + cardSnippet)
+                ? 'Remote'
+                : '',
+            ats_platform: 'Glassdoor',
+            source_board: 'Glassdoor',
+            posted_at: 'Live on Glassdoor',
+            posted_iso: new Date().toISOString(),
+            job_url: verifiedUrl,
             easy_apply: false,
             description: fullDesc,
             job_description: fullDesc,
