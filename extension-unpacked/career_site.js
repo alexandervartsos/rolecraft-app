@@ -14,7 +14,7 @@
     return;
   }
 
-  const EXT_VERSION = '1.7.2';
+  const EXT_VERSION = '1.7.3';
   const LOCAL_DAEMON_CANDIDATES = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
   const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const REFERRAL_HOLDS_KEY = 'rolecraftReferralHoldsV170';
@@ -87,7 +87,7 @@
   let lastPdfHeaderVerified = false;
   let lastCoverLetterUploaded = false;
   let statusTone = 'ok';
-  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.7.2) — Tailor CV & Auto-Fill this Company Career Page.';
+  let statusText = 'Ready (RoleCraft Studio & Rust Engine v1.7.3) — Tailor CV & Auto-Fill this Company Career Page.';
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
@@ -1231,6 +1231,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         ? stored.rolecraftLiveCompanyPosts
         : [];
       const urlKey = cleanPageUrl(job.job_url || window.location.href);
+      const descText = String(job.job_description || '').slice(0, 10000);
       const record = {
         job_id: `company-live-${normStr(job.company_name).replace(/\s+/g, '-')}-${normStr(job.job_title).replace(/\s+/g, '-').slice(0, 32)}`,
         job_title: job.job_title,
@@ -1240,14 +1241,197 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         work_mode: job.work_mode || 'Unspecified',
         ats_platform: job.ats_platform || 'Company Career Site',
         posted_at: 'Live company page',
+        posted_iso: new Date().toISOString(),
         job_url: urlKey,
-        job_description: String(job.job_description || '').slice(0, 10000),
+        description: descText,
+        job_description: descText,
         captured_at: new Date().toISOString(),
       };
-      const next = [record, ...prev.filter((p) => p && cleanPageUrl(p.job_url) !== urlKey)].slice(0, 120);
+      const next = [record, ...prev.filter((p) => p && cleanPageUrl(p.job_url) !== urlKey)].slice(0, 160);
       chrome.storage.local.set({ rolecraftLiveCompanyPosts: next });
     } catch {
       // Non-blocking
+    }
+  }
+
+  function isSpecificJobLinkForHarvest(rawHref) {
+    try {
+      const u = new URL(rawHref, window.location.href);
+      if (!/^https?:$/i.test(u.protocol)) return null;
+      const host = u.hostname.toLowerCase().replace(/^www\./, '');
+      if (
+        host.endsWith('linkedin.com') ||
+        host.includes('indeed.') ||
+        host.includes('glassdoor.') ||
+        host.includes('google.') ||
+        host.includes('facebook.') ||
+        host.includes('twitter.') ||
+        host.includes('x.com') ||
+        host.includes('youtube.')
+      ) {
+        return null;
+      }
+      const path = u.pathname.replace(/\/+$/, '');
+      if (host.includes('greenhouse.io') || /[?&]gh_jid=\d{5,15}\b/i.test(u.search)) {
+        return /\/jobs\/\d{5,15}\b/i.test(path) || /[?&]gh_jid=\d{5,15}\b/i.test(u.search)
+          ? cleanPageUrl(u.toString())
+          : null;
+      }
+      if (host.includes('ashbyhq.com') || host.includes('lever.co')) {
+        return /^\/[^/]+\/[0-9a-f]{8}-[0-9a-f-]{20,40}/i.test(path)
+          ? cleanPageUrl(u.toString())
+          : null;
+      }
+      if (host.includes('smartrecruiters.com')) {
+        return /^\/[^/]+\/\d{8,20}/i.test(path) ? cleanPageUrl(u.toString()) : null;
+      }
+      if (host.includes('workable.com')) {
+        return /\/j\/[A-Za-z0-9]{6,20}/i.test(path) ? cleanPageUrl(u.toString()) : null;
+      }
+      if (host.includes('myworkdayjobs.com')) {
+        return /\/job\/.+/i.test(path) ? cleanPageUrl(u.toString()) : null;
+      }
+      if (
+        /\/(?:careers?|jobs?|vacancies|openings|positions)\/[^/]{4,}/i.test(path) &&
+        !/\/(?:search|all|locations|teams|culture|benefits|about|login|signin)$/i.test(path) &&
+        (path.split('/').filter(Boolean).length >= 3 || /\d{4,15}/.test(path + u.search))
+      ) {
+        return cleanPageUrl(u.toString());
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  function inferBrandCompanyFromDomOrHost() {
+    const ogSite =
+      document
+        .querySelector('meta[property="og:site_name"], meta[name="application-name"]')
+        ?.getAttribute('content') || '';
+    const cleanedOg = normalizeBrandCompanyName(ogSite);
+    if (cleanedOg && cleanedOg.length >= 2 && cleanedOg.length <= 44) {
+      return cleanedOg;
+    }
+    const knownAts = detectKnownAtsFromHost(hostLower);
+    if (knownAts) {
+      const seg0 = (window.location.pathname || '').split('/').filter(Boolean)[0] || '';
+      if (seg0 && !/^(?:embed|jobs?|j|search|en-us|en-gb)$/i.test(seg0)) {
+        return seg0.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      }
+    }
+    const cleanHost = hostLower
+      .replace(/^(?:www|careers?|jobs?|apply|talent|work|join)\./i, '')
+      .split('.')[0];
+    return cleanHost
+      ? cleanHost.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+      : '';
+  }
+
+  async function harvestCompanyCareerBoardLinksIfIndexPage() {
+    try {
+      const pathAndQuery = `${window.location.pathname}${window.location.search}`.toLowerCase();
+      const isGoogleCareerSearch =
+        /(?:^|\.)google\./i.test(hostLower) &&
+        pathAndQuery.startsWith('/search') &&
+        /(?:greenhouse|lever|ashby|workday|smartrecruiters|workable|careers)/i.test(
+          decodeURIComponent(window.location.search || ''),
+        );
+      const isCareerBoardOrAts =
+        Boolean(detectKnownAtsFromHost(hostLower)) ||
+        /^(?:careers|jobs|talent|work|join)\./i.test(hostLower) ||
+        /\/(?:careers?|jobs?|vacancies|openings|positions)\b/i.test(pathAndQuery) ||
+        isGoogleCareerSearch;
+
+      if (!isCareerBoardOrAts) return;
+
+      const pageCompany = isGoogleCareerSearch ? '' : inferBrandCompanyFromDomOrHost();
+      const harvested = [];
+      const seenUrls = new Set();
+
+      const anchors = Array.from(document.querySelectorAll('a[href]')).slice(0, 350);
+      for (const a of anchors) {
+        if (harvested.length >= 40) break;
+        const verifiedUrl = isSpecificJobLinkForHarvest(a.getAttribute('href') || '');
+        if (!verifiedUrl || seenUrls.has(verifiedUrl)) continue;
+
+        const rawLines = String(a.innerText || a.textContent || '')
+          .split(/\r?\n/)
+          .map((s) => s.replace(/\s+/g, ' ').trim())
+          .filter(Boolean);
+        const h3 = a.querySelector('h1, h2, h3, h4');
+        const candidateTitle = (h3?.textContent || rawLines[0] || '').replace(/\s+/g, ' ').trim();
+        if (
+          candidateTitle.length < 4 ||
+          candidateTitle.length > 110 ||
+          /^(?:apply|apply now|view job|learn more|read more|see all|careers|jobs|sign in)$/i.test(
+            candidateTitle,
+          )
+        ) {
+          continue;
+        }
+        seenUrls.add(verifiedUrl);
+        const uObj = new URL(verifiedUrl);
+        const plat = detectKnownAtsFromHost(uObj.hostname.toLowerCase()) || 'Company Website';
+        const seg0 = uObj.pathname.split('/').filter(Boolean)[0] || '';
+        const inferredComp =
+          pageCompany ||
+          (plat !== 'Company Website' && seg0 && seg0.toLowerCase() !== 'j'
+            ? seg0.charAt(0).toUpperCase() + seg0.slice(1)
+            : uObj.hostname.replace(/^(?:www|careers|jobs)\./i, '').split('.')[0]);
+        const locLine =
+          rawLines.find((ln) =>
+            /\b(?:london|united kingdom|uk|remote|hybrid|manchester|bristol|edinburgh|cambridge|dublin|new york)\b/i.test(
+              ln,
+            ),
+          ) || '';
+
+        harvested.push({
+          job_id: `company-idx-${Math.abs(
+            Array.from(verifiedUrl).reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 11),
+          )}`,
+          job_title: candidateTitle.replace(/\s+[|-]\s+.*$/, '').trim() || candidateTitle,
+          company_name: inferredComp || 'Target Company',
+          location: locLine || 'United Kingdom',
+          work_mode: /\bhybrid\b/i.test(locLine)
+            ? 'Hybrid'
+            : /\bremote\b/i.test(locLine)
+              ? 'Remote'
+              : '',
+          ats_platform: plat,
+          posted_at: `Live ${plat}`,
+          posted_iso: new Date().toISOString(),
+          job_url: verifiedUrl,
+          easy_apply: false,
+          description: `${candidateTitle} at ${inferredComp || 'Company'} (${locLine || 'Direct Company Career Page'}). Direct portal: ${verifiedUrl}`,
+        });
+      }
+
+      if (harvested.length === 0) return;
+      const stored = await new Promise((resolve) =>
+        chrome.storage.local.get(['rolecraftLiveCompanyPosts'], resolve),
+      );
+      const prev = Array.isArray(stored?.rolecraftLiveCompanyPosts)
+        ? stored.rolecraftLiveCompanyPosts
+        : [];
+      const existingByUrl = new Map();
+      for (const p of prev) {
+        if (p?.job_url) existingByUrl.set(cleanPageUrl(p.job_url), p);
+      }
+      let added = 0;
+      const merged = [...prev];
+      for (const h of harvested) {
+        if (!existingByUrl.has(h.job_url)) {
+          merged.unshift(h);
+          existingByUrl.set(h.job_url, h);
+          added += 1;
+        }
+      }
+      if (added > 0) {
+        chrome.storage.local.set({ rolecraftLiveCompanyPosts: merged.slice(0, 180) });
+      }
+    } catch {
+      // Non-blocking passive index harvest
     }
   }
 
@@ -3026,6 +3210,9 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     }
 
     const pending = stored?.rolecraftPendingCompanyDraft;
+    window.setTimeout(() => {
+      void harvestCompanyCareerBoardLinksIfIndexPage();
+    }, 700);
     if (!shouldActivateCareerAgent(pending)) {
       return;
     }

@@ -1,4 +1,4 @@
-// RoleCraft v1.7.2 Offscreen Loopback Bridge (chrome-extension:// origin)
+// RoleCraft v1.7.3 Offscreen Loopback Bridge (chrome-extension:// origin)
 // Communicates strictly with the user's local RoleCraft Rust desktop daemon (127.0.0.1:8080 / :8081)
 // from the extension's own chrome-extension:// origin so HTTPS career pages never trigger browser LNA prompts.
 (() => {

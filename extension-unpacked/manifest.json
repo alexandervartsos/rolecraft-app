@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RoleCraft — Chrome Side Panel, AI Step-by-Step Form Agent & Verified ATS Delivery",
-  "version": "1.7.2",
+  "version": "1.7.3",
   "description": "Chrome Side Panel Mission Control + AI Form Agent — Native ATS Easy-Apply Bypass, Batch Auto-Apply Queue, FIFO & Ghost-Job Radar, 48h Referral Lock & HM Pitch Kit.",
   "permissions": ["activeTab", "tabs", "sidePanel", "storage", "scripting", "debugger", "offscreen"],
   "host_permissions": [
@@ -15,7 +15,7 @@
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "RoleCraft v1.7.2 — Native ATS Router, Batch Auto-Apply & AI Form Agent",
+    "default_title": "RoleCraft v1.7.3 — Native ATS Router, Batch Auto-Apply & AI Form Agent",
     "default_popup": "popup.html"
   },
   "content_scripts": [

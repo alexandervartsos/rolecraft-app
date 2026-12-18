@@ -27,7 +27,7 @@
   let referralHoldsMap = {};
   let statusTone = 'ok';
   let statusText =
-    'Mission Control v1.7.2 (Native ATS Router, Referral Lock & Rust Engine): click 🎯 Native ATS, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
+    'Mission Control v1.7.3 (Native ATS Router, Referral Lock & Rust Engine): click 🎯 Native ATS, 🤝 Referral Kit, Apply ↗, or Easy Apply (zero Adobe popups).';
   const WITHOUT_SPONSORSHIP_CLAUSE_RE =
     /\bwithout\s+(?:requiring\s+|needing\s+|the\s+need\s+for\s+|any\s+|employer\s+|company\s+)?(?:visa\s+|work\s+permit\s+|immigration\s+|employment\s+)?sponsorship\b/i;
   const VISA_SPONSORSHIP_NO_Q_RE =
@@ -2696,7 +2696,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
           delivery_receipt: deliveryReceipt,
         },
         delivery_receipt: deliveryReceipt,
-        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.7.2 (${pkg.pdf_filename}${
+        notes: `✓ CV Receipt Verified on LinkedIn Easy Apply via RoleCraft Auto-Pilot v1.7.3 (${pkg.pdf_filename}${
           coverSent ? ` + ${pkg.cover_letter_filename}` : ''
         }${answeredQs.length > 0 ? ` · ${answeredQs.length} screening Qs answered` : ''} · ${deliveryReceipt.confirmation_signal}).`,
         applied_at: nowIso,
@@ -4376,7 +4376,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.7.2 · Licensed Engine</span>
+            <span>RoleCraft Auto-Pilot v1.7.3 · Licensed Engine</span>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
             <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
