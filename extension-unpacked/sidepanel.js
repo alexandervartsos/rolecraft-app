@@ -265,12 +265,12 @@
       !/^(?:hiring company|employer|company|unknown|target company|careers|jobs)$/i.test(cleanCompany)
         ? cleanCompany
         : cleanRole || 'Tailored';
-    return `${baseLabel}_${compactPersonName(candidateName)}_CV.pdf`;
+    return `${compactPersonName(candidateName)}(${baseLabel}).pdf`;
   }
 
   function buildCompanyUserCoverLetterFilename(candidateName, jobTitle, companyName) {
     return buildCompanyUserCvFilename(candidateName, jobTitle, companyName).replace(
-      /_CV\.pdf$/i,
+      /(?:_CV)?\.pdf$/i,
       '_CoverLetter.pdf',
     );
   }

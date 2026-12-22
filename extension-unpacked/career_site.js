@@ -423,12 +423,12 @@
         ? cleanCompany
         : cleanRole || 'Tailored';
     const userCompact = compactPersonName(candidateName);
-    return `${baseLabel}_${userCompact}_CV.pdf`;
+    return `${userCompact}(${baseLabel}).pdf`;
   }
 
   function buildCompanyUserCoverLetterFilename(candidateName, jobTitle, companyName) {
     return buildCompanyUserCvFilename(candidateName, jobTitle, companyName).replace(
-      /_CV\.pdf$/i,
+      /(?:_CV)?\.pdf$/i,
       '_CoverLetter.pdf',
     );
   }

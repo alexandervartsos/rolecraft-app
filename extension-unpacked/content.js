@@ -1552,12 +1552,14 @@
     const validRole =
       jobTitle && !isInvalidScrapedJobTitle(jobTitle) ? cleanCompany(jobTitle, 36) : '';
 
-    // Format strictly as "<Company Name>_<UserName>_CV.pdf" or "<Company Name>_<UserName>_CoverLetter.pdf"
+    // Format strictly as "<UserName>(<Company Name>).pdf" (e.g. "AlexanderVartsos(Legora).pdf")
+    // or "<UserName>(<Company Name>)_CoverLetter.pdf" for non-CV suffixes.
+    const suffixPart = suffix && suffix !== 'CV' ? `_${suffix}` : '';
     if (validComp) {
-      return `${validComp}_${compactUserName}_${suffix}.pdf`;
+      return `${compactUserName}(${validComp})${suffixPart}.pdf`;
     }
     if (validRole) {
-      return `${validRole}_${compactUserName}_${suffix}.pdf`;
+      return `${compactUserName}(${validRole})${suffixPart}.pdf`;
     }
     return `${compactUserName}_${suffix}.pdf`;
   }
@@ -4681,7 +4683,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
               }
             </button>
 
-            <button id="rc-universal-apply-btn" class="rc-ext-btn rc-ext-btn-linkedin-apply" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} title="Expands full JD, tailors ATS CV (<Company>_<YourName>_CV.pdf) in memory, clicks LinkedIn's Apply / Easy Apply button, uploads CV, and answers UK Right-to-Work &amp; employer questions">
+            <button id="rc-universal-apply-btn" class="rc-ext-btn rc-ext-btn-linkedin-apply" type="button" ${busy || autoBuildInFlight ? 'disabled' : ''} title="Expands full JD, tailors ATS CV (<YourName>(<Company>).pdf) in memory, clicks LinkedIn's Apply / Easy Apply button, uploads CV, and answers UK Right-to-Work &amp; employer questions">
               ${
                 busy || autoBuildInFlight
                   ? '<span>Tailoring ATS CV &amp; Applying…</span>'
