@@ -17,11 +17,44 @@
   const LIVE_STUDIO_FALLBACK_URL = 'https://alexandervartsos.github.io/rolecraft-app/';
   const MAX_AUTO_APPLIES_PER_10_MIN = 8;
   const REFERRAL_HOLDS_KEY = 'rolecraftReferralHoldsV170';
+  const TAB_PAUSED_SESSION_KEY = 'rolecraftPausedForTabV1';
+  let rolecraftPausedForTab = false;
+  try {
+    rolecraftPausedForTab = window.sessionStorage.getItem(TAB_PAUSED_SESSION_KEY) === '1';
+  } catch {
+    rolecraftPausedForTab = false;
+  }
   let minimized = false;
   let busy = false;
   // Account-Safe Browse Mode: off while casually browsing search results; automatically runs when user clicks Easy Apply, clicks ⚡ in widget, or opens via Studio (?rc_auto_attach=1)
   let handsFreeEnabled = false;
   let autoSubmitEnabled = true;
+
+  function setRolecraftTabPaused(paused, { render = true } = {}) {
+    rolecraftPausedForTab = Boolean(paused);
+    try {
+      if (rolecraftPausedForTab) {
+        window.sessionStorage.setItem(TAB_PAUSED_SESSION_KEY, '1');
+      } else {
+        window.sessionStorage.removeItem(TAB_PAUSED_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+    if (rolecraftPausedForTab) {
+      autoOpenArmed = false;
+      busy = false;
+      statusTone = 'ok';
+      statusText = 'RoleCraft is paused on this tab — browse freely.';
+    } else {
+      minimized = false;
+      statusTone = 'ok';
+      statusText = 'RoleCraft resumed on this tab.';
+    }
+    if (render) {
+      renderWidget();
+    }
+  }
   let syncedCandidateName = '';
   let syncedMasterProfile = null;
   let referralHoldsMap = {};
@@ -3623,7 +3656,7 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
   // 2. Throttles idle DOM reads to >= 1250ms while browsing; steps faster (750ms) only when an Easy Apply modal is actively open.
   // 3. Enforces MAX_AUTO_APPLIES_PER_10_MIN velocity guard so rapid auto-apply bursts never risk LinkedIn account flags.
   window.setInterval(async () => {
-    if (document.hidden) {
+    if (document.hidden || rolecraftPausedForTab) {
       return;
     }
     const onJobsSurface =
@@ -4039,16 +4072,35 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     }
     root.style.display = '';
 
+    if (rolecraftPausedForTab) {
+      root.innerHTML = `
+        <button id="rc-resume-tab-btn" class="rc-ext-pill-collapsed rc-ext-pill-paused" type="button" title="RoleCraft is toggled OFF on this tab. Click to turn back ON.">
+          <span class="rc-ext-badge">RC</span>
+          <span>RoleCraft Off · Turn On</span>
+        </button>
+      `;
+      document.getElementById('rc-resume-tab-btn').onclick = () => {
+        setRolecraftTabPaused(false);
+      };
+      return;
+    }
+
     if (minimized) {
       root.innerHTML = `
-        <button id="rc-expand-btn" class="rc-ext-pill-collapsed" type="button">
-          <span class="rc-ext-badge">RC</span>
-          <span>RoleCraft Auto-Pilot ${handsFreeEnabled ? 'ON' : 'OFF'}</span>
-        </button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="rc-expand-btn" class="rc-ext-pill-collapsed" type="button">
+            <span class="rc-ext-badge">RC</span>
+            <span>RoleCraft Auto-Pilot ${handsFreeEnabled ? 'ON' : 'OFF'}</span>
+          </button>
+          <button id="rc-min-toggle-off-btn" class="rc-ext-pill-collapsed rc-ext-pill-off-icon" type="button" title="Toggle RoleCraft OFF on this tab">⏻ Off</button>
+        </div>
       `;
       document.getElementById('rc-expand-btn').onclick = () => {
         minimized = false;
         renderWidget();
+      };
+      document.getElementById('rc-min-toggle-off-btn').onclick = () => {
+        setRolecraftTabPaused(true);
       };
       return;
     }
@@ -4554,11 +4606,12 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Auto-Pilot v1.7.4 · Licensed Engine</span>
+            <span class="rc-ext-brand-title">RoleCraft v1.7.4</span>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
-            <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
+          <div class="rc-ext-header-actions">
+            <button id="rc-toggle-off-btn" class="rc-ext-min-btn rc-ext-off-btn" type="button" title="Toggle RoleCraft OFF on this tab — pauses auto-apply &amp; autofill">⏻ Off</button>
+            <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control">🧭 Panel</button>
+            <button id="rc-min-btn" class="rc-ext-min-btn" type="button" title="Minimize widget">—</button>
           </div>
         </div>
         <div class="rc-ext-body">
@@ -4760,6 +4813,13 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     if (unlockLicBtn) {
       unlockLicBtn.onclick = () => {
         openLocalLicenseSignInPage(latestLicenseGateState?.baseUrl || null);
+      };
+    }
+
+    const toggleOffBtn = document.getElementById('rc-toggle-off-btn');
+    if (toggleOffBtn) {
+      toggleOffBtn.onclick = () => {
+        setRolecraftTabPaused(true);
       };
     }
 
@@ -4974,18 +5034,30 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.action === 'ROLECRAFT_GET_TAB_PAUSED') {
+        sendResponse({ ok: true, paused: rolecraftPausedForTab });
+        return false;
+      }
+      if (msg?.action === 'ROLECRAFT_SET_TAB_PAUSED') {
+        setRolecraftTabPaused(Boolean(msg.paused));
+        sendResponse({ ok: true, paused: rolecraftPausedForTab });
+        return false;
+      }
       if (msg?.action === 'ROLECRAFT_PREVIEW_TAILORED_CV') {
+        if (rolecraftPausedForTab) setRolecraftTabPaused(false, { render: false });
         minimized = false;
         renderWidget();
         openTailoredCvPreviewModal().then(() => sendResponse({ ok: true }));
         return true;
       }
       if (msg?.action === 'ROLECRAFT_CREATE_NEW_TAILORED_CV') {
+        if (rolecraftPausedForTab) setRolecraftTabPaused(false, { render: false });
         minimized = false;
         runCreateNewTailoredCvForJob().then(() => sendResponse({ ok: true }));
         return true;
       }
       if (msg?.action === 'ROLECRAFT_TRIGGER_AUTOFILL') {
+        if (rolecraftPausedForTab) setRolecraftTabPaused(false, { render: false });
         minimized = false;
         runReadJdCreateAtsCvAndUpload().then(() => sendResponse({ ok: true }));
         return true;
@@ -4999,6 +5071,10 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
     if (document.hidden) return;
     if (window.location.href !== prevHref) {
       prevHref = window.location.href;
+      if (rolecraftPausedForTab) {
+        renderWidget();
+        return;
+      }
       roleTitleOverride = '';
       companyNameOverride = '';
       showRoleEditor = false;
@@ -5020,6 +5096,10 @@ Return JSON: { "answers": [ { "key": "<question key>", "answer": "<answer>" } ] 
   }, 1100);
 
   if (window.location.pathname.startsWith('/jobs')) {
-    loadInitialDraftsAndCheckAutoAttach();
+    if (rolecraftPausedForTab) {
+      renderWidget();
+    } else {
+      loadInitialDraftsAndCheckAutoAttach();
+    }
   }
 })();

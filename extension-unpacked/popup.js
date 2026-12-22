@@ -92,6 +92,38 @@ chrome.storage.local.get(
       if (/(?:^|\.)linkedin\.com/i.test(tabUrl)) {
         if (companyBtn) companyBtn.style.display = 'none';
       }
+      const toggleTabBtn = document.getElementById('toggle-tab-paused-btn');
+      if (toggleTabBtn && tab?.id && /^https?:\/\//i.test(tabUrl)) {
+        let isTabPaused = false;
+        const syncToggleBtnUi = () => {
+          toggleTabBtn.classList.toggle('is-paused', isTabPaused);
+          toggleTabBtn.textContent = isTabPaused
+            ? '⏻ Turn RoleCraft Back ON (This Tab)'
+            : '⏻ Turn Off RoleCraft on This Tab';
+        };
+        try {
+          const resp = await chrome.tabs.sendMessage(tab.id, { action: 'ROLECRAFT_GET_TAB_PAUSED' });
+          isTabPaused = Boolean(resp?.paused);
+        } catch {
+          isTabPaused = false;
+        }
+        syncToggleBtnUi();
+        toggleTabBtn.onclick = async () => {
+          const nextPaused = !isTabPaused;
+          try {
+            const resp = await chrome.tabs.sendMessage(tab.id, {
+              action: 'ROLECRAFT_SET_TAB_PAUSED',
+              paused: nextPaused,
+            });
+            isTabPaused = resp?.ok ? Boolean(resp.paused) : nextPaused;
+          } catch {
+            isTabPaused = nextPaused;
+          }
+          syncToggleBtnUi();
+        };
+      } else if (toggleTabBtn) {
+        toggleTabBtn.style.display = 'none';
+      }
     } catch {
       // Ignore
     }

@@ -84,6 +84,15 @@
     'across', 'about', 'role', 'team', 'work', 'working', 'company', 'business', 'experience', 'years',
   ]);
 
+  const TAB_PAUSED_SESSION_KEY = 'rolecraftPausedForTabV1';
+  let rolecraftPausedForTab = false;
+  try {
+    rolecraftPausedForTab = window.sessionStorage.getItem(TAB_PAUSED_SESSION_KEY) === '1';
+  } catch {
+    rolecraftPausedForTab = false;
+  }
+  let autofillRunToken = 0;
+  let pendingAutoRunTimer = null;
   let manualActivationForced = false;
   let widgetActive = false;
   let minimized = false;
@@ -108,6 +117,69 @@
   const aiAttemptedQuestionKeys = new Set();
   const trackerLoggedKeys = new Set();
   let autoRunExecutedForUrl = '';
+  let autoRunExecutedForJobKey = '';
+
+  function getCanonicalJobUrlKey(rawUrl) {
+    try {
+      const u = new URL(rawUrl || window.location.href);
+      const normPath = u.pathname
+        .replace(/\/+(?:application|apply|form|submit)\/?$/i, '')
+        .replace(/\/+$/, '');
+      return `${u.hostname.toLowerCase()}${normPath.toLowerCase()}`;
+    } catch {
+      return String(rawUrl || window.location.href).split(/[?#]/)[0].toLowerCase();
+    }
+  }
+
+  function setRolecraftTabPaused(paused, { render = true } = {}) {
+    rolecraftPausedForTab = Boolean(paused);
+    try {
+      if (rolecraftPausedForTab) {
+        window.sessionStorage.setItem(TAB_PAUSED_SESSION_KEY, '1');
+      } else {
+        window.sessionStorage.removeItem(TAB_PAUSED_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+
+    if (rolecraftPausedForTab) {
+      autofillRunToken += 1;
+      if (pendingAutoRunTimer) {
+        window.clearTimeout(pendingAutoRunTimer);
+        pendingAutoRunTimer = null;
+      }
+      busy = false;
+      autoRunExecutedForUrl = window.location.href;
+      autoRunExecutedForJobKey = getCanonicalJobUrlKey(window.location.href);
+      statusTone = 'ok';
+      statusText = 'RoleCraft is paused on this tab — browse freely.';
+      try {
+        chrome.storage.local.get(['rolecraftPendingCompanyDraft'], (st) => {
+          if (doesPendingCompanyDraftMatchPage(st?.rolecraftPendingCompanyDraft)) {
+            chrome.storage.local.remove('rolecraftPendingCompanyDraft');
+          }
+        });
+      } catch {
+        // Ignore
+      }
+    } else {
+      widgetActive = true;
+      minimized = false;
+      autoRunExecutedForUrl = window.location.href;
+      autoRunExecutedForJobKey = getCanonicalJobUrlKey(window.location.href);
+      statusTone = 'ok';
+      statusText = 'RoleCraft resumed on this tab — click any button below when ready.';
+      if (!activeJobCache) {
+        void scrapeCompanyJobMultiFrame().then(() => renderWidget());
+      }
+    }
+
+    if (render) {
+      widgetActive = true;
+      renderWidget();
+    }
+  }
 
   async function reportBatchOutcomeIfActive(status, extra = {}) {
     try {
@@ -2031,7 +2103,9 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
   }
 
   async function runCompanySiteAutofillFlow({ forceFreshCv = false, allowAutoSubmit = false } = {}) {
-    if (busy) return;
+    if (rolecraftPausedForTab || busy) return;
+    const myRunToken = ++autofillRunToken;
+    const isAborted = () => rolecraftPausedForTab || myRunToken !== autofillRunToken;
     busy = true;
     statusTone = 'ok';
     statusText = forceFreshCv
@@ -2041,6 +2115,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
     try {
       const pkg = await prepareCompanyApplicationPackage(forceFreshCv);
+      if (isAborted()) return;
       cachedPackage = pkg;
 
       emitAgentProgress(
@@ -2052,6 +2127,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       );
 
       const sendAutofillPass = async (openFormIfClosed, forceReattachFiles) => {
+        if (isAborted()) return null;
         const resp = await chrome.runtime.sendMessage({
           action: 'ROLECRAFT_COMPANY_SITE_AUTOFILL',
           payload: {
@@ -2086,10 +2162,12 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
       // Multi-Step Accessibility-Tree Wizard Loop (up to 8 wizard pages: Step 1 -> Save & Continue -> Step 2 -> ... -> Submit)
       for (let wizardStep = 1; wizardStep <= 8; wizardStep++) {
+        if (isAborted()) return;
         let stepRes = await sendAutofillPass(
           wizardStep === 1,
           forceFreshCv && wizardStep === 1,
         );
+        if (isAborted()) return;
 
         if (stepRes?.state === 'opened_apply_form') {
           statusText = 'Opened application form — attaching Tailored CV & filling fields…';
@@ -2100,7 +2178,9 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             'info',
           );
           await new Promise((r) => window.setTimeout(r, 750));
+          if (isAborted()) return;
           stepRes = await sendAutofillPass(false, wizardStep === 1);
+          if (isAborted()) return;
         }
 
         if (stepRes?.cvByteSize) lastVerifiedCvByteSize = stepRes.cvByteSize;
@@ -2117,8 +2197,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           statusText = `Step ${wizardStep}: Solving ${stepRes.unansweredQuestions.length} screening question(s) from Master CV…`;
           renderWidget();
           const solved = await solveCustomCompanyQuestions(stepRes.unansweredQuestions, pkg);
+          if (isAborted()) return;
           if (solved.length > 0) {
             const followUp = await sendAutofillPass(false, false);
+            if (isAborted()) return;
             if (followUp) {
               if (followUp.cvByteSize) lastVerifiedCvByteSize = followUp.cvByteSize;
               if (followUp.pdfHeaderVerified) lastPdfHeaderVerified = true;
@@ -2312,6 +2394,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           );
 
         if (nextOrReviewBtn) {
+          if (isAborted()) return;
           clickedWizardNodeIds.add(`${wizardStep}:${nextOrReviewBtn.id}`);
           statusTone = 'ok';
           statusText = `Step ${wizardStep} complete — clicking "${nextOrReviewBtn.label}"…`;
@@ -2336,12 +2419,15 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
             [nextOrReviewBtn.label],
           );
           await new Promise((r) => window.setTimeout(r, 550));
+          if (isAborted()) return;
           continue;
         }
 
         // Reached the final wizard step (no more Next / Save & Continue buttons)
         break;
       }
+
+      if (isAborted()) return;
 
       if (
         allowAutoSubmit &&
@@ -2350,9 +2436,11 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       ) {
         let subRes = null;
         for (let attempt = 0; attempt < 7; attempt++) {
+          if (isAborted()) return;
           const subResp = await chrome.runtime.sendMessage({
             action: 'ROLECRAFT_COMPANY_SITE_SUBMIT',
           });
+          if (isAborted()) return;
           subRes = subResp?.ok ? subResp.result : null;
           if (subRes?.state !== 'upload_in_progress') {
             break;
@@ -2363,6 +2451,8 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
           renderWidget();
           await new Promise((r) => window.setTimeout(r, 450));
         }
+
+        if (isAborted()) return;
 
         if (subRes?.state === 'captcha_paused') {
           emitAgentProgress(
@@ -2478,13 +2568,16 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         }
       }
     } catch (err) {
+      if (isAborted()) return;
       statusTone = 'err';
       statusText = err instanceof Error ? err.message : String(err);
       await reportBatchOutcomeIfActive('needs_review', {
         reason: statusText,
       });
     } finally {
-      busy = false;
+      if (myRunToken === autofillRunToken) {
+        busy = false;
+      }
       renderWidget();
     }
   }
@@ -3124,16 +3217,35 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     }
 
+    if (rolecraftPausedForTab) {
+      root.innerHTML = `
+        <button id="rc-resume-tab-btn" class="rc-ext-pill-collapsed rc-ext-pill-paused" type="button" title="RoleCraft is toggled OFF on this tab (auto-fill &amp; tab switching paused). Click to turn back ON.">
+          <span class="rc-ext-badge">RC</span>
+          <span>RoleCraft Off · Turn On</span>
+        </button>
+      `;
+      document.getElementById('rc-resume-tab-btn').onclick = () => {
+        setRolecraftTabPaused(false);
+      };
+      return;
+    }
+
     if (minimized) {
       root.innerHTML = `
-        <button id="rc-expand-btn" class="rc-ext-pill-collapsed" type="button">
-          <span class="rc-ext-badge">RC</span>
-          <span>RoleCraft Company Auto-Pilot</span>
-        </button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="rc-expand-btn" class="rc-ext-pill-collapsed" type="button">
+            <span class="rc-ext-badge">RC</span>
+            <span>RoleCraft Company Auto-Pilot</span>
+          </button>
+          <button id="rc-min-toggle-off-btn" class="rc-ext-pill-collapsed rc-ext-pill-off-icon" type="button" title="Toggle RoleCraft OFF on this tab">⏻ Off</button>
+        </div>
       `;
       document.getElementById('rc-expand-btn').onclick = () => {
         minimized = false;
         renderWidget();
+      };
+      document.getElementById('rc-min-toggle-off-btn').onclick = () => {
+        setRolecraftTabPaused(true);
       };
       return;
     }
@@ -3170,11 +3282,12 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         <div class="rc-ext-header">
           <div class="rc-ext-brand">
             <span class="rc-ext-badge">RC</span>
-            <span>RoleCraft Company Auto-Pilot v${EXT_VERSION}</span>
+            <span class="rc-ext-brand-title">RoleCraft v${EXT_VERSION}</span>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control" style="width:auto;padding:2px 6px;font-size:10.5px;font-weight:700;">🧭 Panel</button>
-            <button id="rc-min-btn" class="rc-ext-min-btn" type="button">—</button>
+          <div class="rc-ext-header-actions">
+            <button id="rc-toggle-off-btn" class="rc-ext-min-btn rc-ext-off-btn" type="button" title="Toggle RoleCraft OFF on this tab — stops auto-fill and prevents jumping back to the application">⏻ Off</button>
+            <button id="rc-open-panel-btn" class="rc-ext-min-btn" type="button" title="Open Side Panel Mission Control">🧭 Panel</button>
+            <button id="rc-min-btn" class="rc-ext-min-btn" type="button" title="Minimize widget">—</button>
           </div>
         </div>
         <div class="rc-ext-body">
@@ -3307,6 +3420,13 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
       };
     }
 
+    const toggleOffBtn = document.getElementById('rc-toggle-off-btn');
+    if (toggleOffBtn) {
+      toggleOffBtn.onclick = () => {
+        setRolecraftTabPaused(true);
+      };
+    }
+
     const openPanelBtn = document.getElementById('rc-open-panel-btn');
     if (openPanelBtn) {
       openPanelBtn.onclick = () => {
@@ -3407,10 +3527,11 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
   document.addEventListener(
     'submit',
     () => {
-      if (!cachedPackage || busy) return;
+      if (rolecraftPausedForTab || !cachedPackage || busy) return;
       const snapPkg = cachedPackage;
       const snapJob = activeJobCache;
       window.setTimeout(async () => {
+        if (rolecraftPausedForTab) return;
         try {
           const verResp = await chrome.runtime.sendMessage({
             action: 'ROLECRAFT_COMPANY_SITE_VERIFY_CONFIRMATION',
@@ -3433,6 +3554,12 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
   );
 
   async function initCareerSiteAgent() {
+    if (rolecraftPausedForTab) {
+      widgetActive = true;
+      renderWidget();
+      return;
+    }
+
     const stored = await new Promise((resolve) =>
       chrome.storage.local.get(
         [
@@ -3444,6 +3571,11 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         resolve,
       ),
     );
+    if (rolecraftPausedForTab) {
+      widgetActive = true;
+      renderWidget();
+      return;
+    }
     if (stored?.rolecraftMasterProfile) {
       syncedMasterProfile = stored.rolecraftMasterProfile;
       if (stored.rolecraftMasterProfile.full_name) {
@@ -3459,7 +3591,9 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
     const pending = stored?.rolecraftPendingCompanyDraft;
     window.setTimeout(() => {
-      void harvestCompanyCareerBoardLinksIfIndexPage();
+      if (!rolecraftPausedForTab) {
+        void harvestCompanyCareerBoardLinksIfIndexPage();
+      }
     }, 700);
     if (!shouldActivateCareerAgent(pending)) {
       return;
@@ -3467,6 +3601,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
     widgetActive = true;
     await scrapeCompanyJobMultiFrame();
+    if (rolecraftPausedForTab) {
+      renderWidget();
+      return;
+    }
     renderWidget();
 
     const launchedWithHashFlag =
@@ -3477,14 +3615,23 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         Date.now() - Number(pending.stagedAt || 0) <= 2 * 60 * 1000,
     );
     const hasMatchingStagedDraft = doesPendingCompanyDraftMatchPage(pending);
+    const canonicalJobKey = getCanonicalJobUrlKey(window.location.href);
 
     if (
+      !rolecraftPausedForTab &&
       (launchedWithHashFlag || hasMatchingStagedDraft) &&
-      autoRunExecutedForUrl !== window.location.href
+      autoRunExecutedForUrl !== window.location.href &&
+      autoRunExecutedForJobKey !== canonicalJobKey
     ) {
       autoRunExecutedForUrl = window.location.href;
+      autoRunExecutedForJobKey = canonicalJobKey;
       // Give embedded cross-origin ATS iframes (e.g. Greenhouse/Workable/Ashby embed) a moment to finish mounting
-      window.setTimeout(() => {
+      if (pendingAutoRunTimer) {
+        window.clearTimeout(pendingAutoRunTimer);
+      }
+      pendingAutoRunTimer = window.setTimeout(() => {
+        pendingAutoRunTimer = null;
+        if (rolecraftPausedForTab) return;
         void runCompanySiteAutofillFlow({
           forceFreshCv: false,
           allowAutoSubmit:
@@ -3498,7 +3645,17 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
     chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (msg?.action === 'ROLECRAFT_GET_TAB_PAUSED') {
+        sendResponse({ ok: true, paused: rolecraftPausedForTab });
+        return false;
+      }
+      if (msg?.action === 'ROLECRAFT_SET_TAB_PAUSED') {
+        setRolecraftTabPaused(Boolean(msg.paused));
+        sendResponse({ ok: true, paused: rolecraftPausedForTab });
+        return false;
+      }
       if (msg?.action === 'ROLECRAFT_PREVIEW_TAILORED_CV') {
+        if (rolecraftPausedForTab) setRolecraftTabPaused(false, { render: false });
         manualActivationForced = true;
         widgetActive = true;
         minimized = false;
@@ -3510,6 +3667,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         msg?.action === 'ROLECRAFT_ACTIVATE_COMPANY_WIDGET' ||
         msg?.action === 'ROLECRAFT_TRIGGER_AUTOFILL'
       ) {
+        if (rolecraftPausedForTab) setRolecraftTabPaused(false, { render: false });
         manualActivationForced = true;
         widgetActive = true;
         minimized = false;
@@ -3524,6 +3682,7 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
         return true;
       }
       if (msg?.action === 'ROLECRAFT_CREATE_NEW_TAILORED_CV') {
+        if (rolecraftPausedForTab) setRolecraftTabPaused(false, { render: false });
         manualActivationForced = true;
         widgetActive = true;
         minimized = false;
@@ -3547,6 +3706,10 @@ Return JSON: { "answers": [ { "key": "...", "answer": "..." } ] }`;
     if (document.hidden) return;
     if (window.location.href !== lastHref) {
       lastHref = window.location.href;
+      if (rolecraftPausedForTab) {
+        renderWidget();
+        return;
+      }
       roleTitleOverride = '';
       companyNameOverride = '';
       cachedPackage = null;

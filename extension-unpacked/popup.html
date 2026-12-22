@@ -92,6 +92,17 @@
       font-weight: 700;
       box-shadow: 0 2px 8px rgba(10, 102, 194, 0.25);
     }
+    .tab-toggle-btn {
+      background: #fff1f2;
+      border-color: #fecdd3;
+      color: #9f1239;
+      font-weight: 700;
+    }
+    .tab-toggle-btn.is-paused {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
+    }
   </style>
 </head>
 <body>
@@ -100,6 +111,7 @@
   <div id="license-conn" class="pill ok">✓ Checking RoleCraft Engine…</div>
   <div id="conn" class="pill ok">✓ Checking synced Master CV…</div>
   <button id="unlock-license-btn" class="primary" type="button" style="display:none;background:#1e3a8a;">🔐 Sign In (Google / Apple / LinkedIn) · Free Trial</button>
+  <button id="toggle-tab-paused-btn" class="tab-toggle-btn" type="button" title="Pause or resume RoleCraft auto-fill &amp; navigation on the current browser tab">⏻ Turn Off RoleCraft on This Tab</button>
   <button id="open-sidepanel-btn" class="sidepanel-btn" type="button">🧭 Open Side Panel Mission Control</button>
   <label class="toggle-row" for="handsfree-chk" style="margin-bottom:6px;">
     <span>🤖 Auto-Click LinkedIn Easy Apply on View</span>

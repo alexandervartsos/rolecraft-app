@@ -9,6 +9,10 @@
   color: #16202c;
 }
 
+#rolecraft-ext-root * {
+  box-sizing: border-box;
+}
+
 .rc-ext-card {
   width: 344px;
   background: #ffffff;
@@ -21,7 +25,7 @@
 .rc-ext-header {
   background: #771331;
   color: #ffffff;
-  padding: 10px 14px;
+  padding: 10px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -31,11 +35,27 @@
 .rc-ext-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
   font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.04em;
+  font-size: 12.5px;
+  line-height: 1.25;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+.rc-ext-brand-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rc-ext-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .rc-ext-badge {
@@ -44,22 +64,43 @@
   color: #fff;
   width: 22px;
   height: 22px;
+  flex-shrink: 0;
   border-radius: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 10.5px;
   font-weight: 800;
+  line-height: 1;
 }
 
 .rc-ext-min-btn {
   background: rgba(0, 0, 0, 0.24);
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   border-radius: 5px;
-  padding: 2px 8px;
-  font-size: 11.5px;
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
+}
+
+.rc-ext-min-btn:hover {
+  background: rgba(0, 0, 0, 0.38);
+}
+
+.rc-ext-off-btn {
+  background: rgba(239, 68, 68, 0.26);
+  border-color: rgba(254, 202, 202, 0.55);
+  color: #fff5f5;
+}
+
+.rc-ext-off-btn:hover {
+  background: rgba(220, 38, 38, 0.65);
+  border-color: rgba(254, 202, 202, 0.85);
 }
 
 .rc-ext-body {
@@ -67,6 +108,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  line-height: 1.4;
 }
 
 .rc-ext-role {
@@ -153,6 +195,7 @@
   padding: 8px 10px;
   border-radius: 6px;
   font-size: 12px;
+  line-height: 1.38;
   background: #f2f4f7;
   border: 1px solid #dfe4ea;
   color: #495869;
@@ -179,11 +222,38 @@
   padding: 8px 14px;
   font-weight: 700;
   font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
   box-shadow: 0 8px 24px rgba(119, 19, 49, 0.32);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+
+.rc-ext-pill-paused {
+  background: #334155;
+  border-color: #1e293b;
+  color: #f1f5f9;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.24);
+  opacity: 0.92;
+}
+
+.rc-ext-pill-paused:hover {
+  background: #1e293b;
+  opacity: 1;
+}
+
+.rc-ext-pill-off-icon {
+  background: #991b1b;
+  border-color: #7f1d1d;
+  padding: 8px 11px;
+  font-size: 11.5px;
+  box-shadow: 0 6px 18px rgba(127, 29, 29, 0.28);
+}
+
+.rc-ext-pill-off-icon:hover {
+  background: #7f1d1d;
 }
 
 .rc-ext-btn-preview {
